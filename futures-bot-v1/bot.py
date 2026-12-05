@@ -21,6 +21,7 @@ from controls import read_control
 from market_health import record as record_market_response, record_error as record_market_error
 from symbol_config import ALLOWED_SYMBOLS, DEFAULT_SYMBOLS, margin_asset
 from paper_portfolio import positions_for_display, migrate_paper_state, reserved_margin
+from strategy_v1 import evaluate as evaluate_btcusdc_v1
 
 def env_float(k, d):
     return float(os.getenv(k, d))
@@ -50,7 +51,7 @@ def seconds_until_binance_retry():
     return max(0,int((t-dt.datetime.now(dt.timezone.utc)).total_seconds()))
 
 assert MODE in ("paper", "live"), "MODE must be paper or live"
-assert 1 <= LEVERAGE <= 20, "This bot caps leverage at 20x"
+assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert 0 < RISK_FRACTION <= .03 and 0 < MARGIN_FRACTION <= .20
 assert 0 < DAILY_LOSS_FRACTION <= .20
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
@@ -224,9 +225,10 @@ def price_tick(price, info):
     return format(q,"f")
 
 def levels(side, price, distance):
+    # BTCUSDC Auto V1 baseline target is 1.5R.
     if side=="BUY":
-        return price-distance,price+1.8*distance
-    return price+distance,price-1.8*distance
+        return price-distance,price+1.5*distance
+    return price+distance,price-1.5*distance
 
 def paper_price(api, symbol):
     return api.mark(symbol)
@@ -428,7 +430,7 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        s=signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        s=evaluate_btcusdc_v1(api.candles(sym,"30m"),api.candles(sym,"15m"),\n                              api.candles(sym,"5m"),api.candles(sym,"1m")) if sym=="BTCUSDC" else None
         if s:
             s["symbol"]=sym
             candidates.append(s)

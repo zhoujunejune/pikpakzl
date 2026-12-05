@@ -197,8 +197,9 @@ def tick(api,state,hedge):
         market=markets.get(sym)
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
             continue
-        s=evaluate_btcusdc_v1(api.candles(sym,"30m"),api.candles(sym,"15m"),
-                             api.candles(sym,"5m"),api.candles(sym,"1m")) if sym=="BTCUSDC" else None
+        s=(evaluate_btcusdc_v1(api.candles(sym,"30m"),api.candles(sym,"15m"),
+                             api.candles(sym,"5m"),api.candles(sym,"1m")) if sym=="BTCUSDC"
+           else bot.signal(api.candles(sym,"5m"),api.candles(sym,"1h",90)))
         if not s:continue
         s["symbol"]=sym
         key=str(sym)+"-"+str(s["candle_close"])

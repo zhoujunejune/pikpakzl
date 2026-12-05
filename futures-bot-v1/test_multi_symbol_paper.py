@@ -41,9 +41,14 @@ class MultiSymbolPaperTests(unittest.TestCase):
             return {"symbol":None,"side":"BUY","price":self.api.prices[symbol],
                     "distance":self.api.prices[symbol]*0.004,
                     "strength":0.1,"candle_close":self.candle_close}
+        def build_btcusdc_signal(c30,c15,c5,c1):
+            return {"symbol":"BTCUSDC","side":"BUY","price":self.api.prices["BTCUSDC"],
+                    "distance":self.api.prices["BTCUSDC"]*0.004,
+                    "strength":0.1,"candle_close":self.candle_close}
         self.patchers=[
             patch.object(bot,"MODE","paper"),
             patch.object(bot,"signal",side_effect=build_signal),
+            patch.object(bot,"evaluate_btcusdc_v1",side_effect=build_btcusdc_signal),
             patch.object(bot,"save",lambda state:None),
             patch.object(bot,"read_control",return_value=dict(CONTROL)),
             patch.object(bot,"KILL_FILE",SimpleNamespace(exists=lambda:False))

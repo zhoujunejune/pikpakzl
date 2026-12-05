@@ -33,25 +33,25 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <div><label for="lev">杠杆倍数</label><select id="lev" onchange="markParamsEdited()">
 <option value="1">1×</option><option value="2">2×</option><option value="3">3×</option>
 <option value="5">5×</option><option value="10">10×</option>
-<option value="15">15×</option><option value="20">20×</option></select></div>
+<option value="15">15×</option><option value="20">20×</option><option value="25">25×</option><option value="30">30×</option></select></div>
 <div><label for="marginPct">投资比例 · 每单最多使用可用保证金 (%)</label>
 <input id="marginPct" type="number" min="2" max="20" step="0.5" inputmode="decimal" oninput="markParamsEdited()"></div>
 <div><label for="riskPct">单笔计划风险上限 (%)</label>
-<input id="riskPct" type="number" min="0.1" max="2" step="0.1" inputmode="decimal" oninput="markParamsEdited()"></div>
+<input id="riskPct" type="number" min="0.1" max="0.5" step="0.05" inputmode="decimal" oninput="markParamsEdited()"></div>
 </div>
 <div style="margin:12px 0" class="muted" id="savedParams">正在读取服务器已保存参数…</div>
 <button id="saveParams" onclick="saveParams()" disabled>保存实盘参数</button>
 <div id="paramMessage" role="status" aria-live="polite"></div>
-<small>例如可用余额 100 USDT、投资比例 15%：本单最多使用约 15 USDT 保证金；10× 杠杆对应最多约 150 USDT 名义仓位。最终开仓规模同时受单笔风险上限、策略止损距离和交易所规则限制。USDT 与 USDC 分别计算，不能重复使用。修改只影响之后的新仓，不改已有持仓的杠杆和止盈止损。</small>
+<small>BTCUSDC 使用 USDC 保证金。仓位由账户风险预算与止损距离计算；杠杆仅用于保证金上限，最高30×。单笔计划风险默认0.25%，最终仓位还受交易所数量精度、最低名义价值、可用保证金和强平距离约束。修改只影响之后的新仓。</small>
 </section>
 <section class="card"><h2>引擎和账户</h2>
 <div class="grid"><div class="box"><small>引擎状态</small><b id="engine">—</b></div>
 <div class="box"><small>账户交易准备</small><b id="ready">—</b></div>
-<div class="box"><small>真实 USDT 可用</small><b id="usdt">—</b></div>
+<div class="box"><small>USDT 余额（本策略不使用）</small><b id="usdt">—</b></div>
 <div class="box"><small>真实 USDC 可用</small><b id="usdc">—</b></div>
 </div><div class="muted" id="blocker" style="margin-top:10px"></div></section>
-<section class="card"><h2>三个合约交易对（实时价格）</h2><div id="prices" class="grid">加载中…</div>
-<small>三个交易对独立判断，最多每个币对一个仓位；不设置平仓后冷却，但必须有有效交易信号和足够保证金。</small></section>
+<section class="card"><h2>BTCUSDC 永续合约行情</h2><div id="prices" class="grid">加载中…</div>
+<small>本版本只扫描和交易 BTCUSDC；最多一个机器人持仓，不接管人工仓位。</small></section>
 <section class="card"><h2>交易所实盘持仓与止盈止损</h2><div id="positions">加载中…</div>
 <small>仅显示机器人已记录并核对的持仓。显示价格和浮动盈亏为估算，订单成交以币安记录为准。</small></section>
 <section class="card"><h2>近期实盘平仓记录</h2><div id="trades">加载中…</div>
@@ -114,8 +114,8 @@ async function saveParams(){
  const leverage=Number($("lev").value),margin=Number($("marginPct").value),risk=Number($("riskPct").value);
  if(![1,2,3,5,10,15,20].includes(leverage)||
     !Number.isFinite(margin)||margin<2||margin>20||
-    !Number.isFinite(risk)||risk<0.1||risk>2){
-  $("paramMessage").textContent="参数不合法：杠杆 1/2/3/5/10/15/20×，投资比例 2%–20%，计划风险 0.1%–2%。";return;
+    !Number.isFinite(risk)||risk<0.1||risk>0.5){
+  $("paramMessage").textContent="参数不合法：杠杆最高30×，投资比例 2%–20%，单笔风险 0.1%–0.5%。";return;
  }
  if(liveActive&&!confirm("实盘已经开启。确认更新以后新仓的杠杆、保证金和风险比例？现有持仓不会变化。"))return;
  busy=true;$("saveParams").disabled=true;

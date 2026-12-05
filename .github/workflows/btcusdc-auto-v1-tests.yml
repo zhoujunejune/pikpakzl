@@ -1,0 +1,32 @@
+name: BTCUSDC Auto V1 Tests
+
+on:
+  push:
+    branches:
+      - work/btcusdc-auto-v1-20261206
+    paths:
+      - "futures-bot-v1/**"
+      - ".github/workflows/btcusdc-auto-v1-tests.yml"
+  pull_request:
+    paths:
+      - "futures-bot-v1/**"
+      - ".github/workflows/btcusdc-auto-v1-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r futures-bot-v1/requirements.txt
+      - name: Compile futures bot
+        run: python -m compileall -q futures-bot-v1
+      - name: Run futures bot unit tests
+        working-directory: futures-bot-v1
+        run: python -m unittest discover -v -p "test_*.py"

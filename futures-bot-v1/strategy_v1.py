@@ -155,4 +155,5 @@ def evaluate(candles_30m: list[list[Any]],
         "target": target,
         "candle_close": int(c5[-1][6]),
         "strategy_version": "BTCUSDC_AUTO_V1",
+        "strength": abs(_ema([float(row[4]) for row in _closed(candles_15m)], 9) / _ema([float(row[4]) for row in _closed(candles_15m)], 21) - 1.0),
     }

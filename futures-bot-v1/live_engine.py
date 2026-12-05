@@ -10,6 +10,7 @@ import time
 import uuid
 
 import bot
+from strategy_v1 import evaluate as evaluate_btcusdc_v1
 import live_control
 from controls import read_control
 from position_view import view as position_view
@@ -196,7 +197,7 @@ def tick(api,state,hedge):
         market=markets.get(sym)
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
             continue
-        s=bot.signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        s=evaluate_btcusdc_v1(api.candles(sym,"30m"),api.candles(sym,"15m"),\n                             api.candles(sym,"5m"),api.candles(sym,"1m")) if sym=="BTCUSDC" else None
         if not s:continue
         s["symbol"]=sym
         key=str(sym)+"-"+str(s["candle_close"])

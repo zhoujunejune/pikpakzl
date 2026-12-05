@@ -251,6 +251,6 @@ def snapshot(worker,quotes):
       "preflight":worker.get("preflight"),"halted":state["halt"],
       "pendingOrderUncertain":bool(state["pending"]),
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
-      "strategy":"5m closed breakout + 1h EMA trend; volume >1.3x",
+      "strategy":"BTCUSDC Auto V1: 30m/15m trend + 5m pullback or breakout-retest + 1m confirmation",
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

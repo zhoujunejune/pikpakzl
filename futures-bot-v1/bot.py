@@ -30,7 +30,7 @@ MODE = os.getenv("MODE", "paper").lower()
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://fapi.binance.com").rstrip("/")
 SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).split(",") if s.strip()]
 LEVERAGE = int(os.getenv("LEVERAGE", "10"))
-RISK_FRACTION = env_float("RISK_FRACTION", ".015")
+RISK_FRACTION = env_float("RISK_FRACTION", ".0025")
 MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".15")
 DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".08")
 PAPER_BALANCE = env_float("PAPER_BALANCE", "200")
@@ -430,8 +430,9 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        s=evaluate_btcusdc_v1(api.candles(sym,"30m"),api.candles(sym,"15m"),
-                              api.candles(sym,"5m"),api.candles(sym,"1m")) if sym=="BTCUSDC" else None
+        s=(evaluate_btcusdc_v1(api.candles(sym,"30m"),api.candles(sym,"15m"),
+                              api.candles(sym,"5m"),api.candles(sym,"1m")) if sym=="BTCUSDC"
+           else signal(api.candles(sym,"5m"),api.candles(sym,"1h",90)))
         if s:
             s["symbol"]=sym
             candidates.append(s)

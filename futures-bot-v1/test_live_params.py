@@ -17,18 +17,18 @@ class LiveSizingSettingsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td,patch.object(controls,"CONTROL_FILE",pathlib.Path(td)/"settings.json"):
             original=controls.read_control()
             self.assertEqual(original["leverage"],10)
-            change={"leverage":5,"risk_fraction":0.01,"max_margin_fraction":0.10}
+            change={"leverage":5,"risk_fraction":0.0025,"max_margin_fraction":0.10}
             updated=controls.change("set_params",change)
             self.assertEqual(updated["max_margin_fraction"],0.10)
             self.assertEqual(controls.read_control()["leverage"],5)
             self.assertTrue(controls.read_control()["entry_enabled"])
             with self.assertRaises(ValueError):
-                controls.change("set_params",{"leverage":100,"risk_fraction":.01,"max_margin_fraction":.1})
+                controls.change("set_params",{"leverage":100,"risk_fraction":.0025,"max_margin_fraction":.1})
             self.assertEqual(controls.read_control()["leverage"],5)
     def test_live_status_returns_persisted_risk_and_margin_parameters(self):
         state=live_engine.blank()
         settings={"entry_enabled":True,"emergency_stop":False,"leverage":5,
-                  "risk_fraction":0.0075,"max_margin_fraction":0.1}
+                  "risk_fraction":0.0025,"max_margin_fraction":0.1}
         worker={"running":True,"error":None,"wallet":None,"preflight":None}
         with patch.object(live_engine,"load",return_value=state), \
              patch.object(live_engine.live_control,"read",return_value={"enabled":False}), \

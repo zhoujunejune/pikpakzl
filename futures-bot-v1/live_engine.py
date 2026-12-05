@@ -19,7 +19,31 @@ SYMBOLS=tuple(bot.SYMBOLS)
 
 def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},
-            "day":None,"day_start":None,"history":[]}
+            "day":None,"day_start":None,"daily_entries":0,
+            "consecutive_losses":0,"daily_stop_reason":None,"history":[]}
+
+
+def settled_net_from_fills(fills):
+    """Compute BTCUSDC realized net from exchange fills; refuse ambiguous fees."""
+    if not isinstance(fills,list) or not fills or len(fills)>=1000:
+        raise RuntimeError("Incomplete exchange fill history; manual review required")
+    if any(str(row.get("commissionAsset",""))!="USDC" for row in fills
+           if float(row.get("commission",0))>0):
+        raise RuntimeError("Non-USDC commission asset; cannot safely calculate net PnL")
+    realized=sum(float(row.get("realizedPnl",0)) for row in fills)
+    fees=sum(float(row.get("commission",0)) for row in fills)
+    return realized-fees
+
+
+def apply_closed_trade_result(state, trade, net):
+    state["history"].append({"symbol":trade["symbol"],"side":trade["side"],
+        "entry":trade["entry"],"exit":None,"net":round(float(net),8),
+        "reason":"EXCHANGE_POSITION_CLOSED","at":int(time.time())})
+    state["history"]=state["history"][-300:]
+    state["consecutive_losses"]=state.get("consecutive_losses",0)+1 if net<0 else 0
+    if state["consecutive_losses"]>=2:
+        state["daily_stop_reason"]="two_consecutive_losses"
+
 
 def load():
     if not bot.STATE_FILE.exists():
@@ -72,13 +96,16 @@ def reconcile(api,state,hedge):
                 if str(aid) in current_ids:
                     api.call("DELETE","/fapi/v1/algoOrder",
                              {"symbol":sym,"algoId":aid},signed=True)
-            state["history"].append({"symbol":sym,"side":trade["side"],
-                     "entry":trade["entry"],"exit":None,"net":None,
-                     "reason":"EXCHANGE_POSITION_CLOSED","at":int(time.time())})
-            state["history"]=state["history"][-300:]
+            start_ms=int(trade.get("opened_at_ms",max(0,(int(trade.get("at",0))-2)*1000)))
+            fills=api.call("GET","/fapi/v1/userTrades",
+                           {"symbol":sym,"startTime":start_ms,"limit":1000},signed=True)
+            net=settled_net_from_fills([row for row in fills
+                                        if int(row.get("time",0))>=start_ms])
+            apply_closed_trade_result(state,trade,net)
             del owned[sym]
             persist(state)
-            bot.log("futures_exchange_position_closed",symbol=sym)
+            bot.log("futures_exchange_position_closed",symbol=sym,net=round(net,6),
+                    consecutiveLosses=state["consecutive_losses"])
             continue
         if not trade.get("algo_ids") or str(trade["algo_ids"][0]) not in current_ids:
             halt(state,"Owned position exchange STOP absent: "+sym)
@@ -116,7 +143,9 @@ def enter(api,state,s,qty,info,hedge,leverage):
     except Exception as exc:
         if "-4046" not in str(exc):raise
     cid="ZLF_"+uuid.uuid4().hex[:22]
-    state["pending"]={"symbol":sym,"positionSide":pos_side,"clientId":cid,"at":int(time.time())}
+    opened_at_ms=int(time.time()*1000)
+    state["pending"]={"symbol":sym,"positionSide":pos_side,"clientId":cid,
+                      "at":int(opened_at_ms/1000),"opened_at_ms":opened_at_ms}
     persist(state)
     params={"symbol":sym,"side":s["side"],"type":"MARKET","quantity":str(qty),
             "newClientOrderId":cid,"newOrderRespType":"RESULT"}
@@ -149,7 +178,8 @@ def enter(api,state,s,qty,info,hedge,leverage):
         raise
     state["live_positions"][sym]={"symbol":sym,"side":s["side"],"positionSide":pos_side,
        "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":stop,"tp":tp,
-       "at":int(time.time()),"paper":False,"algo_ids":[protective["algoId"]]}
+       "at":int(time.time()),"opened_at_ms":opened_at_ms,
+       "paper":False,"algo_ids":[protective["algoId"]]}
     state["pending"]=None
     persist(state)
     try:
@@ -182,13 +212,21 @@ def tick(api,state,hedge):
         return
     available,equity=wallet_assets(api)
     today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    total=sum(equity.values())
+    total=equity["USDC"]
+    if total<=0:
+        halt(state,"BTCUSDC USDC wallet unavailable or empty")
+        return
     if state["day"]!=today:
         state["day"]=today
         state["day_start"]=total
+        state["daily_entries"]=0
+        state["consecutive_losses"]=0
+        state["daily_stop_reason"]=None
         persist(state)
     if total < state["day_start"]*(1-bot.DAILY_LOSS_FRACTION):
-        halt(state,"Daily loss threshold breached")
+        halt(state,"BTCUSDC USDC daily loss threshold breached")
+        return
+    if state.get("daily_stop_reason") or state.get("daily_entries",0)>=3:
         return
     markets=api.info()
     candidates=[]
@@ -219,6 +257,8 @@ def tick(api,state,hedge):
                leverage=controls["leverage"])
         if q<=0:continue
         enter(api,state,s,q,market,hedge,controls["leverage"])
+        state["daily_entries"]=state.get("daily_entries",0)+1
+        persist(state)
         available,_=wallet_assets(api)
         # Intentionally no global one-position limit or post-close cooldown.
 
@@ -250,7 +290,15 @@ def snapshot(worker,quotes):
       "latestPrices":quotes,"futuresWallet":public_wallet(worker.get("wallet")),
       "preflight":worker.get("preflight"),"halted":state["halt"],
       "pendingOrderUncertain":bool(state["pending"]),
-      "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
+      "dailyEntries":state.get("daily_entries",0),
+      "dailyEntryLimit":3,
+      "consecutiveLosses":state.get("consecutive_losses",0),
+      "dailyStopReason":state.get("daily_stop_reason"),
+      "dailyLossLimitPercent":round(bot.DAILY_LOSS_FRACTION*100,2),
+      "riskPerTradePercent":round(read_control()["risk_fraction"]*100,2),
+      "leverageMaximum":30,
+      "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"],
+                  "net":r.get("net")} for r in state["history"][-15:]],
       "strategy":"BTCUSDC Auto V1: 30m/15m trend + 5m pullback or breakout-retest + 1m confirmation",
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

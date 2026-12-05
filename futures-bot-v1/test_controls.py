@@ -22,9 +22,9 @@ class DashboardControlTests(unittest.TestCase):
         self.assertTrue(c["emergency_stop"])
         with self.assertRaises(ValueError):controls.change("resume")
     def test_params_bounds(self):
-        c=controls.change("set_params",{"leverage":20,"risk_fraction":.01,"max_margin_fraction":.1})
+        c=controls.change("set_params",{"leverage":20,"risk_fraction":.0025,"max_margin_fraction":.1})
         self.assertEqual(c["leverage"],20)
-        with self.assertRaises(ValueError):controls.change("set_params",{"leverage":99,"risk_fraction":.01,"max_margin_fraction":.1})
+        with self.assertRaises(ValueError):controls.change("set_params",{"leverage":99,"risk_fraction":.0025,"max_margin_fraction":.1})
     def test_cannot_switch_to_live(self):
         with self.assertRaises(ValueError):
             controls.change("set_params",{"leverage":10,"risk_fraction":.01,"max_margin_fraction":.1,"MODE":"live"})

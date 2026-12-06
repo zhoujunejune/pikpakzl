@@ -55,7 +55,7 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 .message{padding:12px;border:1px solid #dcecf8;border-radius:13px;background:#f1f8ff;font-size:12px;color:#52748e;margin-top:10px;line-height:1.65}
 .section-panel{display:none}.section-panel.active{display:block}
 .tabs{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;backdrop-filter:blur(15px);border-top:1px solid #dbeaf4;padding:8px 11px calc(9px + env(safe-area-inset-bottom));z-index:10}
-.tabs-inner{max-width:760px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.tabs-inner{max-width:760px;margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 .tab{border:0;border-radius:14px;background:transparent;color:#7089a4;padding:8px 2px;display:flex;flex-direction:column;gap:3px;align-items:center;font-size:11px;font-weight:680}
 .tab svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.tab.selected{background:#d8edff;color:#147ecb}
 .hero{position:relative;text-align:center;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:26px 12px 20px;overflow:hidden}
@@ -184,6 +184,14 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
  </div>
  <div class="mini" id="eConnectionDetail" role="status" aria-live="polite">正在核验信号接口…</div>
 </section>
+<section id="panel-perpetual" class="section-panel" aria-label="永续模拟机器人">
+ <h1 class="hi">BTC 永续</h1>
+ <p class="desc">独立模拟交易模块 · 与十分钟事件信号分开运行 · 真实下单保持关闭</p>
+ <div class="card" style="padding:10px">
+  <div class="mini" style="padding:6px 5px 11px">模拟自动开仓、持仓止盈止损和交易记录由独立永续服务管理。账户真实仓位或双向持仓模式不会阻断模拟交易。</div>
+  <iframe id="perpetualFrame" src="/perpetual/" title="BTC 永续模拟机器人控制台" loading="lazy" referrerpolicy="same-origin" style="display:block;width:100%;height:calc(100dvh - 175px);min-height:820px;border:0;border-radius:12px;background:#0b1020"></iframe>
+ </div>
+</section>
 <section id="panel-stats" class="section-panel" aria-label="信号统计">
  <h1 class="hi">数据统计</h1><p class="desc" id="eStatsStrategy">正在核实当前策略版本 · 非真实交易收益</p>
  <div class="card">
@@ -239,6 +247,7 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 </div>
 <nav class="tabs" aria-label="底部导航"><div class="tabs-inner">
  <button class="tab selected" data-go="event10" type="button" aria-label="十分钟信号"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l5-5m-5 0v5h5"/></svg>信号</button>
+ <button class="tab" data-go="perpetual" type="button" aria-label="永续机器人"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 3 8-9"/><path d="M15 5h6v6"/></svg>永续</button>
  <button class="tab" data-go="stats" type="button" aria-label="统计"><svg viewBox="0 0 24 24"><path d="M4 20V11m5 9V5m5 15v-8m5 8V8"/><path d="M2 21h20"/></svg>统计</button>
  <button class="tab" data-go="records" type="button" aria-label="记录"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg>记录</button>
  <button class="tab" data-go="more" type="button" aria-label="设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>设置</button>

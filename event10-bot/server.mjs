@@ -13,8 +13,7 @@ const RECEIPT_STATES=new Set(["NOTIFICATION_POSTED_ALARM_STARTED","NOTIFICATION_
 const RECEIPT_FILE=process.env.EVENT10_ALERT_RECEIPTS_FILE||"/var/lib/zl-event10/alert-receipts-v1.ndjson";
 const RECEIPT_MAX_BYTES=2_000_000; // Rotate a bounded client-only audit journal.
 const ALLOWED_ORIGINS=new Set([
-  "https://47-237-188-69.sslip.io",
-  "https://prediction.47-237-188-69.sslip.io"
+  "https://prediction.47-237-135-203.sslip.io"
 ]);
 export function serve(engine,{port=Number(process.env.EVENT10_PORT||13020),host="127.0.0.1"}={}) {
   if(host!=="127.0.0.1")throw Error("LOOPBACK_ONLY");

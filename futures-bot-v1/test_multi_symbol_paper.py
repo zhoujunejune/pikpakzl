@@ -36,10 +36,11 @@ class MultiSymbolPaperTests(unittest.TestCase):
     def setUp(self):
         self.api=FakeAPI()
         self.candle_close=1111
-        def build_signal(c15,c5,c1):
+        def build_signal(c30,c15,c5,c1):
             symbol=c15[0]
             return {"symbol":None,"side":"BUY","price":self.api.prices[symbol],
                     "distance":self.api.prices[symbol]*0.004,
+                    "stop":self.api.prices[symbol]*0.996,"tp":self.api.prices[symbol]*1.0072,
                     "strength":0.1,"candle_close":self.candle_close}
         self.patchers=[
             patch.object(bot,"MODE","paper"),

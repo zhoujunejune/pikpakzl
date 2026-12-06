@@ -175,7 +175,7 @@ def public_snapshot():
             "exchangeAccess":market["status"],
             "leverageConfigured":read_control()["leverage"],
             "leverageMaximum":30,
-            "riskPerTradePercent":round(bot.RISK_FRACTION*100,2),
+            "riskPerTradePercent":round(read_control()["risk_fraction"]*100,2),
             "instanceBootAt":BOOT_AT,
             "serverNow":dt.datetime.now(dt.timezone.utc).isoformat(),
             "note":"Paper trades use reference mark prices, estimated fees, no order-book fill/slippage. Not proof of profit.",

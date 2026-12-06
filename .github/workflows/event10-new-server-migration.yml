@@ -165,6 +165,9 @@ jobs:
           appjs=get_text('/app/app.js')
           version=json.loads(get_text('/app/version.json'))
           assert 'id="panel-event10"' in app and 'id="panel-stats"' in app
+          assert 'id="panel-perpetual"' in app and 'data-go="perpetual"' in app
+          assert 'id="perpetualFrame"' not in app and 'src="/perpetual/"' not in app
+          assert 'href="/perpetual/"' in app and '进入永续控制台' in app
           assert '/app/app.js' in app and 'refreshEvent10Only' in appjs and '/event10/api/status' in appjs
           assert version.get('commit')==os.environ['EXPECTED_APP_SHA']
           assert '__ZL_APP_RELEASE_SHA__' not in appjs

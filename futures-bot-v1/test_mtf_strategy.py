@@ -17,7 +17,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIsNone(signal([], [], [], []))
 
     def test_strategy_version_is_fixed(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_MTF_V1")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_USER_STRATEGY_V1")
 
     def test_flat_market_does_not_force_trade(self):
         rows=[candle(i*60000,100) for i in range(80)]

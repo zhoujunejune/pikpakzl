@@ -1,0 +1,76 @@
+name: Verify new Alibaba perpetual runtime and mobile tab
+
+on:
+  push:
+    branches:
+      - deploy/event10-new-aliyun-20261206
+    paths:
+      - ".github/workflows/zl-futures-new-server-runtime-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the new server's authenticated perpetual runtime and app navigation
+        env:
+          ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64,json,os,urllib.request,urllib.error
+          base='https://prediction.47-237-135-203.sslip.io'
+          password=os.environ['ZL_PANEL_PASSWORD']
+          token='Basic '+base64.b64encode(('zl:'+password).encode()).decode()
+          def get(path,auth=True):
+              headers={'Cache-Control':'no-store'}
+              if auth: headers['Authorization']=token
+              req=urllib.request.Request(base+path,headers=headers)
+              with urllib.request.urlopen(req,timeout=20) as r:return r.status,r.read()
+          try:
+              get('/perpetual/status',False)
+              raise AssertionError('PERPETUAL_STATUS_MUST_REQUIRE_AUTH')
+          except urllib.error.HTTPError as e:
+              assert e.code==401,e.code
+          _,raw=get('/perpetual/status')
+          s=json.loads(raw)
+          assert s.get('mode')=='paper'
+          assert s.get('liveTradingEnabled') is False
+          assert s.get('workerRunning') is True
+          assert s.get('configuredSymbols')==['BTCUSDT','ETHUSDT','BTCUSDC']
+          assert (s.get('marketHealth') or {}).get('status')=='market_data_received'
+          control=s.get('control') or {}
+          assert control.get('entry_enabled') is True,control
+          assert control.get('emergency_stop') is False,control
+          assert (s.get('preflight') or {}).get('blocker') is None
+          _,page=get('/perpetual/')
+          html=page.decode('utf-8')
+          assert '关闭模拟交易' in html and '开启模拟交易' in html
+          assert 'el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;' in html
+          assert 'el("resume").disabled=working||!workerReady||c.entry_enabled||c.emergency_stop;' in html
+          _,app=get('/app/')
+          _,js=get('/app/app.js')
+          _,version=get('/app/version.json')
+          version=json.loads(version)
+          app=app.decode('utf-8');js=js.decode('utf-8')
+          assert 'id="panel-perpetual"' in app and 'data-go="perpetual"' in app
+          assert 'navigate(page)' in js
+          assert len(version.get('commit',''))==40
+          _,event=get('/event10/api/status')
+          event=json.loads(event)
+          assert event.get('ok') is True and event.get('autoTradingEnabled') is False
+          print('NEW_SERVER_PERPETUAL_RUNTIME=HEALTHY')
+          print('NEW_SERVER_PAPER_ENTRY_ENABLED=true')
+          print('NEW_SERVER_PAUSE_BUTTON_ENABLED=true')
+          print('NEW_SERVER_RESUME_BUTTON_DISABLED_WHILE_RUNNING=true')
+          print('NEW_SERVER_REAL_ORDER_SWITCH=false')
+          print('NEW_SERVER_MARKET_DATA=market_data_received')
+          print('NEW_SERVER_HEDGE_MODE_PRECHECK_BLOCKER=none')
+          print('NEW_SERVER_APP_PERPETUAL_TAB=true')
+          print('NEW_SERVER_EVENT10_PRESERVED=true')
+          print('NEW_SERVER_APP_REVISION='+version['commit'])
+          PY

@@ -18,15 +18,15 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(set(snap["symbols"]),{"BTCUSDC"})
         self.assertEqual(snap["symbols"]["BTCUSDC"]["price"],120001.25)
     def test_missing_timestamp_or_bad_values_not_live(self):
-        self.assertEqual(quotes.ingest([{"symbol":"BTCUSDT","markPrice":"1"}],now=1000),0)
-        self.assertIsNone(quotes.current(now=1000)["symbols"]["BTCUSDT"]["price"])
-        self.assertEqual(quotes.ingest([{"symbol":"BTCUSDT","markPrice":"nan","time":1000000}],now=1000),0)
+        self.assertEqual(quotes.ingest([{"symbol":"BTCUSDC","markPrice":"1"}],now=1000),0)
+        self.assertIsNone(quotes.current(now=1000)["symbols"]["BTCUSDC"]["price"])
+        self.assertEqual(quotes.ingest([{"symbol":"BTCUSDC","markPrice":"nan","time":1000000}],now=1000),0)
     def test_outdated_price_is_labeled_stale(self):
-        quotes.ingest([{"symbol":"BTCUSDT","markPrice":"101","time":1000000}],now=1000)
-        self.assertTrue(quotes.current(now=1050)["symbols"]["BTCUSDT"]["stale"])
-        self.assertEqual(quotes.current(now=1050)["symbols"]["BTCUSDT"]["ageSeconds"],50)
+        quotes.ingest([{"symbol":"BTCUSDC","markPrice":"101","time":1000000}],now=1000)
+        self.assertTrue(quotes.current(now=1050)["symbols"]["BTCUSDC"]["stale"])
+        self.assertEqual(quotes.current(now=1050)["symbols"]["BTCUSDC"]["ageSeconds"],50)
     def test_reject_stale_exchange_response(self):
-        self.assertEqual(quotes.ingest([{"symbol":"BTCUSDT","markPrice":"100","time":500000}],now=1000),0)
+        self.assertEqual(quotes.ingest([{"symbol":"BTCUSDC","markPrice":"100","time":500000}],now=1000),0)
     def test_worker_restriction_stops_polling(self):
         class FakeAPI:
             def __init__(self):self.calls=0

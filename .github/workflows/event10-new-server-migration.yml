@@ -118,7 +118,11 @@ jobs:
               raw=base64.b64decode(result.output or '').decode('utf-8','replace')
               for line in raw.splitlines():
                   if line.startswith('EVENT10_'):print(line,flush=True)
-              assert status=='Success' and int(result.exit_code or 0)==0 and 'EVENT10_FRESH_INSTALL_COMPLETE=true' in raw, 'EVENT10_REMOTE_INSTALL_FAILED'
+              if status!='Success' or int(result.exit_code or 0)!=0 or 'EVENT10_FRESH_INSTALL_COMPLETE=true' not in raw:
+                  print('EVENT10_REMOTE_OUTPUT_TAIL_BEGIN')
+                  print(raw[-10000:])
+                  print('EVENT10_REMOTE_OUTPUT_TAIL_END')
+                  raise RuntimeError('EVENT10_REMOTE_INSTALL_FAILED_'+status+'_EXIT_'+str(result.exit_code))
               break
           else:raise RuntimeError('EVENT10_REMOTE_INSTALL_RESULT_UNCONFIRMED')
           PY

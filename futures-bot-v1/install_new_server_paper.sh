@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Install the perpetual engine as a separate PAPER-ONLY service on the new
+# EVENT10 server. Never modifies or restarts the EVENT10 signal processes.
+set -Eeuo pipefail
+exec 2>&1
+test "$(id -u)" -eq 0 || { echo FUTURES_INSTALL_ROOT_REQUIRED; exit 20; }
+[[ "${APP_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || { echo FUTURES_INVALID_APP_SHA; exit 21; }
+test -f /etc/caddy/Caddyfile || { echo FUTURES_EVENT10_CADDY_NOT_FOUND; exit 22; }
+grep -Fq 'prediction.47-237-135-203.sslip.io {' /etc/caddy/Caddyfile || {
+  echo FUTURES_NEW_SERVER_HOST_NOT_FOUND; exit 23;
+}
+echo FUTURES_NEW_SERVER_PRECHECK_OK=true
+echo FUTURES_SOURCE_SHA="$APP_SHA"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get -o DPkg::Lock::Timeout=300 install -y -qq python3-venv ca-certificates curl tar
+echo FUTURES_RUNTIME_PACKAGES_READY=true
+
+if ! id zl-futures >/dev/null 2>&1; then
+  useradd --system --home-dir /var/lib/zl-futures-bot --shell /usr/sbin/nologin --no-create-home zl-futures
+fi
+install -d -m 0750 -o zl-futures -g zl-futures /var/lib/zl-futures-bot
+install -d -m 0755 /opt/zl-futures-bot
+STAGE="$(mktemp -d /tmp/zl-futures-new.XXXXXXXX)"
+trap 'rm -rf "$STAGE"' EXIT
+
+curl -fsSL --retry 3 --max-time 90 \
+  "https://codeload.github.com/zhoujunejune/pikpakzl/tar.gz/$APP_SHA" \
+  -o "$STAGE/source.tar.gz"
+mkdir -p "$STAGE/futures-bot-v1"
+tar -xzf "$STAGE/source.tar.gz" --strip-components=2 \
+  --wildcards -C "$STAGE/futures-bot-v1" '*/futures-bot-v1/*'
+test -s "$STAGE/futures-bot-v1/serve.py"
+test -s "$STAGE/futures-bot-v1/preflight.py"
+test -s "$STAGE/futures-bot-v1/dashboard.py"
+echo FUTURES_SOURCE_ARCHIVE_EXTRACTED=true
+
+# Replace code only. The durable state and control files live outside this tree.
+rm -rf /opt/zl-futures-bot/src.new
+install -d -m 0755 /opt/zl-futures-bot/src.new/futures-bot-v1
+cp -a "$STAGE/futures-bot-v1/." /opt/zl-futures-bot/src.new/futures-bot-v1/
+if test -d /opt/zl-futures-bot/src; then
+  rm -rf /opt/zl-futures-bot/src.previous
+  mv /opt/zl-futures-bot/src /opt/zl-futures-bot/src.previous
+fi
+mv /opt/zl-futures-bot/src.new /opt/zl-futures-bot/src
+python3 -m venv /opt/zl-futures-bot/venv
+/opt/zl-futures-bot/venv/bin/python -m pip install --disable-pip-version-check -q -r /opt/zl-futures-bot/src/futures-bot-v1/requirements.txt
+/opt/zl-futures-bot/venv/bin/python -m compileall -q /opt/zl-futures-bot/src/futures-bot-v1
+echo FUTURES_PYTHON_SOURCE_AND_DEPENDENCIES_OK=true
+
+# Preserve paper journal and owner controls on redeploy; never create or enable
+# the real-order switch. This service is intentionally MODE=paper.
+if test ! -s /var/lib/zl-futures-bot/control.json; then
+  cat >/var/lib/zl-futures-bot/control.json <<'JSON'
+{"entry_enabled":true,"emergency_stop":false,"leverage":10,"risk_fraction":0.015,"max_margin_fraction":0.15}
+JSON
+  chown zl-futures:zl-futures /var/lib/zl-futures-bot/control.json
+  chmod 0600 /var/lib/zl-futures-bot/control.json
+fi
+if test ! -s /var/lib/zl-futures-bot/live-control.json; then
+  cat >/var/lib/zl-futures-bot/live-control.json <<'JSON'
+{"enabled":false,"revision":0}
+JSON
+  chown zl-futures:zl-futures /var/lib/zl-futures-bot/live-control.json
+  chmod 0600 /var/lib/zl-futures-bot/live-control.json
+fi
+chown -R root:root /opt/zl-futures-bot/src
+chmod -R go-w /opt/zl-futures-bot/src
+
+cat >/etc/systemd/system/zl-futures-bot-paper.service <<'EOF'
+[Unit]
+Description=ZL BTC/ETH USD(S)-M Perpetual Bot - isolated PAPER mode
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=zl-futures
+Group=zl-futures
+WorkingDirectory=/opt/zl-futures-bot/src
+Environment=MODE=paper
+Environment=PORT=13022
+Environment=BIND_HOST=127.0.0.1
+Environment=STATE_FILE=/var/lib/zl-futures-bot/futures-state.json
+Environment=KILL_FILE=/var/lib/zl-futures-bot/KILL
+Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json
+Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
+Environment=PAPER_BALANCE=200
+Environment=SYMBOLS=BTCUSDT,ETHUSDT,BTCUSDC
+Environment=LEVERAGE=10
+Environment=RISK_FRACTION=0.015
+Environment=MAX_MARGIN_FRACTION=0.15
+Environment=MAX_DAILY_LOSS_FRACTION=0.08
+Environment=PAPER_TAKER_FEE=0.0005
+Environment=LOOP_SECONDS=30
+ExecStart=/opt/zl-futures-bot/venv/bin/python -u futures-bot-v1/serve.py
+Restart=on-failure
+RestartSec=10
+StartLimitBurst=5
+StartLimitIntervalSec=300
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/zl-futures-bot
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=700M
+[Install]
+WantedBy=multi-user.target
+EOF
+chmod 0644 /etc/systemd/system/zl-futures-bot-paper.service
+
+# Add the authenticated /perpetual/ path without changing EVENT10's routes.
+python3 - <<'PY'
+from pathlib import Path
+p=Path('/etc/caddy/Caddyfile')
+s=p.read_text()
+if 'handle_path /perpetual/* {' not in s:
+    marker='  handle / {\n    reverse_proxy 127.0.0.1:13020\n  }'
+    if marker not in s:
+        raise SystemExit('FUTURES_CADDY_EVENT10_FALLBACK_NOT_FOUND')
+    route='''  handle /perpetual {
+    redir /perpetual/ 308
+  }
+  handle_path /perpetual/* {
+    reverse_proxy 127.0.0.1:13022
+  }
+'''
+    s=s.replace(marker,route+marker,1)
+p.write_text(s)
+PY
+caddy validate --config /etc/caddy/Caddyfile
+systemctl daemon-reload
+systemctl enable zl-futures-bot-paper.service >/dev/null
+systemctl restart zl-futures-bot-paper.service
+systemctl reload caddy
+echo FUTURES_SERVICE_RESTARTED=true
+echo EVENT10_SERVICES_NOT_RESTARTED=true
+
+ready=0
+for attempt in $(seq 1 40); do
+  if curl -fsS --connect-timeout 2 --max-time 4 http://127.0.0.1:13022/healthz -o "$STAGE/health.json" 2>/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+test "$ready" = 1 || {
+  journalctl -u zl-futures-bot-paper.service -n 40 --no-pager -o cat
+  echo FUTURES_LOCAL_HEALTH_FAILED
+  exit 31
+}
+curl -fsS --max-time 8 http://127.0.0.1:13022/status -o "$STAGE/status.json"
+python3 - "$STAGE/status.json" <<'PY'
+import json,sys
+s=json.load(open(sys.argv[1]))
+assert s.get('mode')=='paper',s.get('mode')
+assert s.get('liveTradingEnabled') is False,s.get('liveTradingEnabled')
+assert s.get('configuredSymbols')==['BTCUSDT','ETHUSDT','BTCUSDC']
+assert isinstance(s.get('workerRunning'),bool)
+c=s.get('control') or {}
+assert c.get('emergency_stop') is False
+assert c.get('entry_enabled') is True
+blocker=(s.get('preflight') or {}).get('blocker')
+assert blocker not in ('existing_positions_or_hedge_mode','existing_account_positions'),blocker
+print('FUTURES_LOCAL_HEALTH_OK=true')
+print('FUTURES_MODE=paper')
+print('FUTURES_LIVE_ORDER_SWITCH=false')
+print('FUTURES_WORKER_RUNNING='+str(s.get('workerRunning')).lower())
+print('FUTURES_MARKET_STATUS='+str((s.get('marketHealth') or {}).get('status')))
+print('FUTURES_PREFLIGHT_BLOCKER='+str(blocker))
+print('FUTURES_SYMBOLS=BTCUSDT,ETHUSDT,BTCUSDC')
+PY
+echo FUTURES_NEW_SERVER_INSTALL_COMPLETE=true

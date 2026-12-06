@@ -141,7 +141,6 @@ def public_snapshot():
             "simulatedPnL":round(balance-bot.PAPER_BALANCE,4),
             "closedTrades":len(trades),
             "strategyVersion":"BTCUSDC_USER_STRATEGY_V1",
-            "entriesToday":int(current.get("entries_today",0)),
             "consecutiveLosses":int(current.get("consecutive_losses",0)),
             
             "consecutiveLossLimit":2,

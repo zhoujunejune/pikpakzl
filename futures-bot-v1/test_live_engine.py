@@ -37,7 +37,8 @@ class LiveExecutionSafetyTests(unittest.TestCase):
             "leverage":30,"risk_fraction":.25,"max_margin_fraction":1.0}
         with patch.object(live_engine,"read_control",return_value=controls), \
              patch.object(live_engine.live_control,"read",return_value={"enabled":False}), \
-             patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)):
+             patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)), \
+             patch.object(live_engine,"persist",return_value=None):
             live_engine.tick(api,state,True)
         api.call.assert_not_called()
         api.positions.assert_not_called()

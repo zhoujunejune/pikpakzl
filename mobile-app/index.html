@@ -189,7 +189,12 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
  <p class="desc">独立模拟交易模块 · 与十分钟事件信号分开运行 · 真实下单保持关闭</p>
  <div class="card" style="padding:10px">
   <div class="mini" style="padding:6px 5px 11px">模拟自动开仓、持仓止盈止损和交易记录由独立永续服务管理。账户真实仓位或双向持仓模式不会阻断模拟交易。</div>
-  <iframe id="perpetualFrame" src="/perpetual/" title="BTC 永续模拟机器人控制台" loading="lazy" referrerpolicy="same-origin" style="display:block;width:100%;height:calc(100dvh - 175px);min-height:820px;border:0;border-radius:12px;background:#0b1020"></iframe>
+  <div style="border:1px solid #dceaf5;border-radius:16px;background:#f5faff;padding:20px 16px;text-align:center">
+   <div style="font-size:34px;margin-bottom:8px">📈</div>
+   <strong style="display:block;font-size:17px;margin-bottom:6px">永续模拟交易控制台</strong>
+   <p class="mini" style="margin:0 0 15px">为避免安卓 WebView 拦截嵌入网页，控制台将在当前 App 窗口中完整打开；返回即可回到信号 App。</p>
+   <a href="/perpetual/" class="btn primary full" style="display:block;text-align:center">进入永续控制台</a>
+  </div>
  </div>
 </section>
 <section id="panel-stats" class="section-panel" aria-label="信号统计">

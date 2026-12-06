@@ -94,11 +94,11 @@ jobs:
           remote=f"""#!/bin/bash
           set -Eeuo pipefail
           stage=$(mktemp -d /tmp/event10-new-server.XXXXXXXX)
-          trap 'rm -rf "$stage"' EXIT
           curl -fsSL --retry 3 --max-time 45 "https://raw.githubusercontent.com/zhoujunejune/pikpakzl/{sha}/event10-bot/install_fresh_aliyun.sh" -o "$stage/install.sh"
           export APP_SHA="{sha}"
           export PANEL_HASH='{panel_hash}'
           bash "$stage/install.sh"
+          rm -rf "$stage"
           """
           response=client.run_command(sw.RunCommandRequest(region_id=REGION,
               instance_id=INSTANCE,name='haipai-event10-fresh-install',

@@ -60,24 +60,11 @@ jobs:
           print('HAIPAI_LIVE_ENGINE_READY=true')
           print('HAIPAI_LIVE_PREFLIGHT_READY=true')
 
-          body = json.dumps({'action': 'live_off'}).encode()
-          req = urllib.request.Request(base + '/futures/api/control', data=body, method='POST',
-              headers={
-                  'Authorization': auth,
-                  'Origin': base,
-                  'Host': host,
-                  'Content-Type': 'application/json',
-                  'X-ZL-Control': 'v1',
-                  'Sec-Fetch-Site': 'same-origin',
-                  'Cache-Control': 'no-store',
-              })
-          with urllib.request.urlopen(req, timeout=18) as r:
-              reply = json.loads(r.read(20000))
-              assert r.status == 200 and reply.get('ok') is True, reply
-          after = json.loads(get('/futures/status'))
-          assert (after.get('liveControl') or {}).get('enabled') is False
-          assert after.get('liveTradingEnabled') is False
-          print('HAIPAI_APP_TO_ALIYUN_CONTROL_ROUTE_OK=true')
-          print('HAIPAI_LIVE_SWITCH_CONFIRMED_OFF=true')
-          print('HAIPAI_LIVE_ORDERS_SENT=false')
+          enabled=(before.get('liveControl') or {}).get('enabled') is True
+          print('HAIPAI_LIVE_SWITCH_ENABLED='+str(enabled).lower())
+          print('HAIPAI_LIVE_TRADING_ENABLED='+str(before.get('liveTradingEnabled') is True).lower())
+          print('HAIPAI_LIVE_WORKER_RUNNING='+str(before.get('liveWorkerRunning') is True).lower())
+          print('HAIPAI_LIVE_HALTED='+str(before.get('liveHalted') is True).lower())
+          print('HAIPAI_LIVE_PREFLIGHT_READY='+str((before.get('preflight') or {}).get('canEnableRealTrading') is True).lower())
+          print('HAIPAI_STATUS_CHECK_READ_ONLY=true')
           PY

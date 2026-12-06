@@ -1,0 +1,5 @@
+海派事件合约 Android 客户端新服务器配置
+API Host: https://prediction.47-237-135-203.sslip.io
+Panel/API path: /event10/
+Signal mode: BTC 10-minute event-contract signals only
+Real trading: disabled

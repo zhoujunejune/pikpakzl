@@ -5,6 +5,7 @@ on:
     branches: [deploy/event10-new-aliyun-20261206]
     paths:
       - "event10-bot/**"
+      - "mobile-app/**"
       - "android-app/app/src/main/java/**"
       - ".github/workflows/event10-new-server-migration.yml"
 

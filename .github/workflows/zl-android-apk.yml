@@ -7,9 +7,9 @@ on:
       - '.github/workflows/zl-android-apk.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
-  group: zl-control-android-apk
+  group: haipai-event10-android-stable-release
   cancel-in-progress: false
 jobs:
   build-apk:
@@ -115,73 +115,176 @@ jobs:
             android-app/app/src/main/java/com/zlcontrol/android/SignalAlarmPolicy.java \
             android-app/tests/SignalAlarmPolicyTest.java
           java -cp /tmp/zl-alarm-tests com.zlcontrol.android.SignalAlarmPolicyTest
-      - name: Load persistent Android signing key (secrets only)
-        shell: bash
+      - name: Bootstrap or retrieve persistent Android release key on new Alibaba server
         env:
-          ZL_ANDROID_KEYSTORE_B64: ${{ secrets.ZL_ANDROID_KEYSTORE_B64 }}
-          ZL_ANDROID_STORE_PASSWORD: ${{ secrets.ZL_ANDROID_STORE_PASSWORD }}
-          ZL_ANDROID_KEY_ALIAS: ${{ secrets.ZL_ANDROID_KEY_ALIAS }}
-          ZL_ANDROID_KEY_PASSWORD: ${{ secrets.ZL_ANDROID_KEY_PASSWORD }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: \${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: \${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
         run: |
           set -euo pipefail
-          if [[ -z "$ZL_ANDROID_KEYSTORE_B64" || -z "$ZL_ANDROID_STORE_PASSWORD" || -z "$ZL_ANDROID_KEY_ALIAS" || -z "$ZL_ANDROID_KEY_PASSWORD" ]]; then
-            echo 'ZL_STABLE_SIGNING=false' >> "$GITHUB_ENV"
-            echo 'STABLE_RELEASE_NOT_BUILT: configure four signing secrets; debug APK is NOT suitable for upgrades'
-            exit 0
+          python -m pip install -q alibabacloud_swas_open20200601==4.0.0
+          python - <<'PY'
+          import os,base64,time,secrets,subprocess,pathlib
+          from alibabacloud_swas_open20200601.client import Client
+          from alibabacloud_swas_open20200601 import models as sw
+          from alibabacloud_tea_openapi import models as api
+
+          ak=os.environ.get('ALIBABA_CLOUD_ACCESS_KEY_ID','')
+          sk=os.environ.get('ALIBABA_CLOUD_ACCESS_KEY_SECRET','')
+          if not ak or not sk:
+              raise RuntimeError('ALIYUN_AUTH_MISSING')
+          cli=Client(api.Config(access_key_id=ak,access_key_secret=sk,
+              region_id='ap-southeast-1',endpoint='swas.ap-southeast-1.aliyuncs.com'))
+          instance='bc690db99d43448ea0aed4b55547aafc'
+
+          def cloud(script,label):
+              request=sw.RunCommandRequest(region_id='ap-southeast-1',
+                  instance_id=instance,name=label,type='RunShellScript',
+                  working_user='root',command_content=script,timeout=120)
+              resp=cli.run_command(request)
+              invoke=resp.body.invoke_id
+              if not invoke:
+                  raise RuntimeError('CLOUD_COMMAND_UNAVAILABLE_'+label)
+              for _ in range(45):
+                  time.sleep(2)
+                  z=cli.describe_invocation_result(sw.DescribeInvocationResultRequest(
+                      region_id='ap-southeast-1',instance_id=instance,invoke_id=invoke)).body.invocation_result
+                  if not z:
+                      continue
+                  status=str(z.invocation_status)
+                  if status not in ('Success','Failed','Aborted','ExecutionTimeout',
+                                    'ExitCodeNonzero','ClientNotRunning','InstanceNotRunning'):
+                      continue
+                  if status!='Success' or int(z.exit_code)!=0:
+                      raise RuntimeError('CLOUD_COMMAND_FAILED_'+label+'_'+status)
+                  return base64.b64decode(z.output or '').decode('utf8','replace')
+              raise RuntimeError('CLOUD_COMMAND_TIMEOUT_'+label)
+
+          # New signer namespace: create a fresh certificate once on the new server,
+          # then reuse that exact key for all later APK releases.
+          directory='/root/.haipai-event10-android-release-signing-v143'
+          state=cloud(
+              'set -eu; d='+directory+'; '
+              'if test -s "$d/release.jks" && test -s "$d/password"; then echo PRESENT; '
+              'elif test ! -e "$d/release.jks" && test ! -e "$d/password"; then echo ABSENT; '
+              'else echo INCOMPLETE; exit 9; fi',
+              'haipai-event10-signer-state')
+          keyfile=pathlib.Path(os.environ['RUNNER_TEMP'])/'haipai-event10-v143-release.jks'
+
+          if 'PRESENT' in state:
+              out=cloud(
+                  'set -eu; d='+directory+
+                  '; printf "KEY_B64="; base64 -w0 "$d/release.jks"; echo; '
+                  'printf "PASS_B64="; base64 -w0 "$d/password"; echo',
+                  'haipai-event10-signer-fetch')
+              fields={}
+              for line in out.splitlines():
+                  if line.startswith(('KEY_B64=','PASS_B64=')):
+                      k,v=line.split('=',1)
+                      fields[k]=base64.b64decode(v)
+              if 'KEY_B64' not in fields or 'PASS_B64' not in fields:
+                  raise RuntimeError('STABLE_KEY_RETRIEVAL_FAILED')
+              keyfile.write_bytes(fields['KEY_B64'])
+              password=fields['PASS_B64'].decode()
+              print('ANDROID_SIGNER_REUSED_FROM_NEW_ALIBABA_SERVER=true')
+          elif 'ABSENT' in state:
+              password=secrets.token_urlsafe(40)
+              subprocess.run([
+                  'keytool','-genkeypair','-v','-alias','haipai-event10',
+                  '-keyalg','RSA','-keysize','3072','-sigalg','SHA256withRSA',
+                  '-storetype','PKCS12','-keystore',str(keyfile),
+                  '-storepass',password,'-keypass',password,'-validity','10000',
+                  '-dname','CN=Haipai Event10 Android, OU=Haipai, O=Haipai, C=CN',
+                  '-noprompt'
+              ],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+              contents=base64.b64encode(keyfile.read_bytes()).decode('ascii')
+              pw=base64.b64encode(password.encode()).decode('ascii')
+              script='''#!/bin/bash
+          set -eu
+          umask 077
+          d=/root/.haipai-event10-android-release-signing-v143
+          mkdir -p "$d"
+          if test -e "$d/release.jks" || test -e "$d/password"; then
+              echo 'SIGNER_ALREADY_EXISTS'; exit 3
           fi
-          printf '%s' "$ZL_ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/zl-control-release.jks"
-          chmod 600 "$RUNNER_TEMP/zl-control-release.jks"
-          keytool -list -keystore "$RUNNER_TEMP/zl-control-release.jks" -storepass "$ZL_ANDROID_STORE_PASSWORD" -alias "$ZL_ANDROID_KEY_ALIAS" >/dev/null
-          echo 'ZL_STABLE_SIGNING=true' >> "$GITHUB_ENV"
-          echo "ZL_SIGNING_STORE_FILE=$RUNNER_TEMP/zl-control-release.jks" >> "$GITHUB_ENV"
-          echo "ZL_SIGNING_STORE_PASSWORD=$ZL_ANDROID_STORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ZL_SIGNING_KEY_ALIAS=$ZL_ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ZL_SIGNING_KEY_PASSWORD=$ZL_ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-      - name: Build release-signed APK if key exists, otherwise test-only debug APK
+          printf '%s' 'KEY_REPLACE' | base64 --decode > "$d/release.jks"
+          printf '%s' 'PASS_REPLACE' | base64 --decode > "$d/password"
+          chmod 600 "$d/release.jks" "$d/password"
+          printf 'SIGNER_SAVED=true\\n'
+          '''
+              script=script.replace('KEY_REPLACE',contents).replace('PASS_REPLACE',pw)
+              saved=cloud(script,'haipai-event10-save-new-signer')
+              if 'SIGNER_SAVED=true' not in saved:
+                  raise RuntimeError('SIGNER_PERSISTENCE_NOT_CONFIRMED')
+              print('ANDROID_NEW_STABLE_SIGNER_PERSISTED=true')
+          else:
+              raise RuntimeError('SIGNER_DIRECTORY_INCOMPLETE')
+
+          keyfile.chmod(0o600)
+          subprocess.run(['keytool','-list','-keystore',str(keyfile),
+              '-storepass',password,'-alias','haipai-event10'],check=True,
+              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          print('::add-mask::'+password)
+          with open(os.environ['GITHUB_ENV'],'a') as env:
+              for k,v in [
+                  ('ZL_SIGNING_STORE_FILE',str(keyfile)),
+                  ('ZL_SIGNING_STORE_PASSWORD',password),
+                  ('ZL_SIGNING_KEY_ALIAS','haipai-event10'),
+                  ('ZL_SIGNING_KEY_PASSWORD',password)
+              ]:
+                  env.write(k+'='+v+'\n')
+          print('ANDROID_STABLE_KEY_READY=true')
+          PY
+      - name: Verify release package version
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          g=Path('android-app/app/build.gradle').read_text()
+          m=Path('android-app/app/src/main/AndroidManifest.xml').read_text()
+          assert "applicationId 'com.zlcontrol.android'" in g
+          assert 'versionCode 25' in g and "versionName '1.4.3'" in g
+          assert 'android:label="海派事件合约"' in m
+          print('HAIPAI_EVENT10_V1_4_3_PACKAGE_IDENTITY_OK')
+          PY
+      - name: Build formal release APK (never debug)
         working-directory: android-app
-        shell: bash
         run: |
           set -euo pipefail
-          if [[ "$ZL_STABLE_SIGNING" == true ]]; then
-            gradle --no-daemon --stacktrace :app:assembleRelease
-          else
-            gradle --no-daemon --stacktrace :app:assembleDebug
-          fi
-      - name: Verify APK signing and prepare output
-        shell: bash
+          gradle --no-daemon --stacktrace :app:assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+      - name: Verify signing certificate and publish formal release
         env:
-          ZL_EXPECTED_CERT_SHA256: ${{ vars.ZL_ANDROID_CERT_SHA256 }}
+          GH_TOKEN: \${{ github.token }}
         run: |
           set -euo pipefail
+          apk=android-app/app/build/outputs/apk/release/app-release.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -1)"
+          "$apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-verification.txt"
+          echo 'ANDROID_APKSIGNER_VERIFY_OK=true'
+          sed -n '1,18p' "$RUNNER_TEMP/apk-verification.txt"
+          cert="$(sed -n \
+            -e 's/^V2 Signer: certificate SHA-256 digest: //p' \
+            -e 's/^Signer #1 certificate SHA-256 digest: //p' \
+            "$RUNNER_TEMP/apk-verification.txt" | head -n1)"
+          test -n "$cert"
+          echo "ANDROID_RELEASE_CERT_SHA256=$cert"
           mkdir -p dist
-          if [[ "$ZL_STABLE_SIGNING" == true ]]; then
-            src=android-app/app/build/outputs/apk/release/app-release.apk
-            dest=dist/ZL-Control-v1.4.3-stable-release.apk
-            echo 'ZL_ARTIFACT_NAME=ZL-Control-v1.2.4-STABLE-RELEASE' >> "$GITHUB_ENV"
-            echo 'ZL_RELEASE_UPGRADE_CAPABLE=true' >> "$GITHUB_ENV"
+          cp "$apk" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk
+          sha256sum dist/*.apk
+          tag=haipai-event10-v1.4.3-only-20261206
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
+              --repo "$GITHUB_REPOSITORY" --clobber
           else
-            src=android-app/app/build/outputs/apk/debug/app-debug.apk
-            dest=dist/ZL-Control-v1.4.3-DEBUG-ONLY-NOT-UPGRADEABLE.apk
-            echo 'ZL_ARTIFACT_NAME=ZL-Control-v1.2.4-DEBUG-ONLY-NOT-UPGRADEABLE' >> "$GITHUB_ENV"
-            echo 'ZL_RELEASE_UPGRADE_CAPABLE=false' >> "$GITHUB_ENV"
+            gh release create "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "海派事件合约 v1.4.3 - 新阿里云正式签名版" \
+              --notes "BTC 十分钟事件合约信号版。连接新的阿里云生产服务器；使用保存在新服务器上的持久正式签名。仅提供信号、提醒、记录与胜率统计，不发送实盘订单。"
           fi
-          cp "$src" "$dest"
-          test -s "$dest"
-          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -1)"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
-          "$AAPT" dump badging "$dest" | head -n 7
-          "$APKSIGNER" verify --verbose --print-certs "$dest" | tee "$RUNNER_TEMP/apk-verification.txt"
-          if [[ "$ZL_STABLE_SIGNING" == true && -n "$ZL_EXPECTED_CERT_SHA256" ]]; then
-            actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-verification.txt" | head -n1)"
-            [[ "${actual,,}" == "${ZL_EXPECTED_CERT_SHA256,,}" ]] || {
-              echo 'RELEASE_CERTIFICATE_CHANGED: refusing upgrade artifact'; exit 1;
-            }
-          fi
-          sha256sum "$dest"
-          echo "ZL_RELEASE_UPGRADE_CAPABLE=$ZL_STABLE_SIGNING"
+          echo 'HAIPAI_EVENT10_V1_4_3_FORMAL_RELEASE_PUBLISHED=true'
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ZL_ARTIFACT_NAME }}
-          path: dist/*.apk
+          name: Haipai-Event10-v1.4.3-STABLE-RELEASE
+          path: dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk
           if-no-files-found: error
           retention-days: 90

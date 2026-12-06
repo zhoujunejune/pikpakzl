@@ -1,10 +1,10 @@
 import unittest
 from position_view import view
 
-TRADE={"symbol":"BTCUSDT","side":"BUY","qty":0.01,"entry":100000,
+TRADE={"symbol":"BTCUSDC","side":"BUY","qty":0.01,"entry":100000,
        "stop":99500,"tp":100900,"at":100000,"paper":True}
 def quote(price=None,stale=False):
-    return {"symbols":{"BTCUSDT":{"price":price,"stale":stale,"ageSeconds":10}}}
+    return {"symbols":{"BTCUSDC":{"price":price,"stale":stale,"ageSeconds":10}}}
 
 class PositionViewTests(unittest.TestCase):
     def test_flat_state_is_no_position(self):

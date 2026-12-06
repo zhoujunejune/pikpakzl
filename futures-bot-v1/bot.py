@@ -89,6 +89,8 @@ def load():
         state["balance"]=round(PAPER_BALANCE+(old_balance-old_start),8)
         state["paper_starting_balance"]=PAPER_BALANCE
         state["paper_capital_migrated_from"]=old_start
+        state["day"]=None
+        state["day_start"]=state["balance"]
         state["paper_strategy_version"]="BTCUSDC_MTF_30M_15M_5M_1M_V2"
         save(state)
     return state
@@ -320,7 +322,9 @@ def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_
     if balance<=0 or price<=0 or distance<=0:
         return 0.
     risk_capital=balance if risk_base is None else float(risk_base)
-    risk_notional=risk_capital*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/distance
+    # Include entry and exit taker fees in the fixed principal risk budget.
+    effective_distance=distance+price*TAKER_FEE*2
+    risk_notional=risk_capital*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/effective_distance
     max_margin_notional=balance*(MARGIN_FRACTION if margin_fraction is None else margin_fraction)*(LEVERAGE if leverage is None else leverage)
     desired=min(risk_notional,max_margin_notional)
     filters={x["filterType"]:x for x in sym_info["filters"]}
@@ -589,7 +593,11 @@ def tick(api,state):
             if paper_margin_fraction<=0:
                 log("paper_no_free_margin",symbol=s["symbol"])
                 continue
-        q=quantity_for(wallet,current,s["distance"],markets[s["symbol"]],
+        sizing_distance=abs(current-float(s["stop"])) if MODE=="paper" else s["distance"]
+        if sizing_distance<=0:
+            log("skip_invalid_stop_distance",symbol=s["symbol"])
+            continue
+        q=quantity_for(wallet,current,sizing_distance,markets[s["symbol"]],
                        risk_fraction=control["risk_fraction"] if control else None,
                        margin_fraction=paper_margin_fraction if MODE=="paper" else None,
                        leverage=paper_leverage if MODE=="paper" else None,

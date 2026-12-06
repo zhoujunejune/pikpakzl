@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 test "$(id -u)" -eq 0
 [[ "${APP_SHA:-}" =~ ^[0-9a-f]{40}$ ]]
-case "${PANEL_HASH:-}" in
-  '$2a
+[[ "${#PANEL_HASH}" -eq 60 ]] || { echo EVENT10_PANEL_HASH_LENGTH_INVALID; exit 2; }
+echo EVENT10_PRECHECKS_OK=true
 HOST="prediction.47-237-135-203.sslip.io"
 BASE="https://${HOST}"
 STAGE="$(mktemp -d /tmp/zl-event10-fresh.XXXXXXXX)"

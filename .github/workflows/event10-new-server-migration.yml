@@ -130,6 +130,7 @@ jobs:
       - name: Verify public HTTPS API, pure-rule version and safety state
         env:
           ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+          EXPECTED_APP_SHA: ${{ github.sha }}
         run: |
           python - <<'PY'
           import base64,json,os,time,urllib.request
@@ -156,6 +157,19 @@ jobs:
           assert signals.get('ok') is True and signals.get('autoTradingEnabled') is False
           page=urllib.request.urlopen(urllib.request.Request(base+'/event10/',headers={'Authorization':'Basic '+token}),timeout=20).read().decode()
           assert '海派事件合约' in page
+          def get_text(path):
+              req=urllib.request.Request(base+path,headers={
+                  'Authorization':'Basic '+token,'Cache-Control':'no-store'})
+              with urllib.request.urlopen(req,timeout=20) as r:return r.read().decode('utf-8')
+          app=get_text('/app/')
+          appjs=get_text('/app/app.js')
+          version=json.loads(get_text('/app/version.json'))
+          assert 'id="panel-event10"' in app and 'id="panel-stats"' in app
+          assert '/app/app.js' in app and 'panel-event10' in appjs
+          assert version.get('commit')==os.environ['EXPECTED_APP_SHA']
+          assert '__ZL_APP_RELEASE_SHA__' not in appjs
+          print('EVENT10_MOBILE_APP_STATIC_ROUTE_OK=true')
+          print('EVENT10_MOBILE_APP_REVISION='+version['commit'])
           print('EVENT10_PUBLIC_HTTPS_OK=true')
           print('EVENT10_STRATEGY_VERSION='+s['decisionReviewVersion'])
           print('EVENT10_SIGNAL_API_OK=true')

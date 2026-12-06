@@ -633,7 +633,7 @@ def tick(api,state):
                        margin_fraction=paper_margin_fraction if MODE=="paper" else None,
                        leverage=paper_leverage if MODE=="paper" else None,
                        risk_base=balance if MODE=="paper" else None,
-                        full_margin=MODE=="paper")
+                        full_margin=MODE=="paper" and s["symbol"]=="BTCUSDC" and len(SYMBOLS)==1)
         if q<=0:
             log("skip_below_minimum_order",symbol=s["symbol"])
             continue

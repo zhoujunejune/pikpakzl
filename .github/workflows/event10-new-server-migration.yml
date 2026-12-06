@@ -165,7 +165,7 @@ jobs:
           appjs=get_text('/app/app.js')
           version=json.loads(get_text('/app/version.json'))
           assert 'id="panel-event10"' in app and 'id="panel-stats"' in app
-          assert '/app/app.js' in app and 'panel-event10' in appjs
+          assert '/app/app.js' in app and 'refreshEvent10Only' in appjs and '/event10/api/status' in appjs
           assert version.get('commit')==os.environ['EXPECTED_APP_SHA']
           assert '__ZL_APP_RELEASE_SHA__' not in appjs
           print('EVENT10_MOBILE_APP_STATIC_ROUTE_OK=true')

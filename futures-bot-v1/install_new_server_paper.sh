@@ -34,6 +34,40 @@ tar -xzf "$STAGE/source.tar.gz" --strip-components=2 \
 test -s "$STAGE/futures-bot-v1/serve.py"
 test -s "$STAGE/futures-bot-v1/preflight.py"
 test -s "$STAGE/futures-bot-v1/dashboard.py"
+# Refresh only the static /app assets. Do not restart either EVENT10 service.
+mkdir -p "$STAGE/mobile-app"
+tar -xzf "$STAGE/source.tar.gz" --strip-components=2 \
+  --wildcards -C "$STAGE/mobile-app" '*/mobile-app/*'
+for f in index.html app.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png; do
+  test -s "$STAGE/mobile-app/$f"
+done
+python3 - "$STAGE/mobile-app/index.html" "$STAGE/mobile-app/app.js" \
+  "$STAGE/mobile-app/manifest.webmanifest" "$STAGE/mobile-app/version.json" "$APP_SHA" <<'PY'
+from pathlib import Path
+import json,re,sys
+html=Path(sys.argv[1]).read_text()
+js=Path(sys.argv[2])
+manifest=json.loads(Path(sys.argv[3]).read_text())
+sha=sys.argv[5]
+assert re.fullmatch(r"[a-f0-9]{40}",sha)
+content=js.read_text()
+assert content.count("__ZL_APP_RELEASE_SHA__")==1
+js.write_text(content.replace("__ZL_APP_RELEASE_SHA__",sha))
+assert 'id="panel-perpetual"' in html and '30分钟 / 15分钟 / 5分钟 / 1分钟' in html
+assert '控制连接正常' in js.read_text()
+assert manifest.get("scope")=="/app/" and manifest.get("start_url")=="/app/#event10"
+Path(sys.argv[4]).write_text(json.dumps(
+    {"commit":sha,"updateType":"web","apkReinstallRequired":False},
+    separators=(",",":")))
+assert "__ZL_APP_RELEASE_SHA__" not in js.read_text()
+print("FUTURES_MOBILE_APP_BUNDLE_VALID=true")
+PY
+APP_DIR=/opt/zl-mobile-app
+test -s "$APP_DIR/index.html" || { echo FUTURES_MOBILE_APP_ROUTE_NOT_INSTALLED; exit 34; }
+for f in index.html app.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png version.json; do
+  install -o root -g root -m 0644 "$STAGE/mobile-app/$f" "$APP_DIR/$f"
+done
+echo FUTURES_MOBILE_APP_STATIC_UPDATED=true
 echo FUTURES_SOURCE_ARCHIVE_EXTRACTED=true
 
 # Replace code only. The durable state and control files live outside this tree.

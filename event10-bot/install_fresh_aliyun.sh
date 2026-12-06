@@ -164,7 +164,7 @@ test "$stream_ready" = 1 || { journalctl -u zl-event10-trade-stream -n 40 --no-p
 echo EVENT10_PUBLIC_TRADE_STREAM_CONNECTED=true
 
 # Confirm Caddy route and authentication challenge locally; external TLS is verified by Actions.
-code=$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$HOST:80:127.0.0.1" "http://$HOST/event10/")
+code=$(curl -k -sS --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/event10/")
 test "$code" = 401 || { echo EVENT10_AUTH_ROUTE_BAD_STATUS="$code"; exit 61; }
 echo EVENT10_AUTH_ROUTE_READY=true
 echo EVENT10_FRESH_INSTALL_COMPLETE=true

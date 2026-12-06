@@ -564,12 +564,12 @@ function futuresMoney(value){
 }
 function renderFuturesStatus(s){
  if(!s||typeof s!=="object")throw Error("永续机器人返回数据格式错误");
- const live=s.mode==="live"&&s.liveTradingEnabled===true;
+ const live=s.liveControl?.enabled===true;
  const ctl=s.control||{};
  put("futuresState",s.workerRunning?(s.halted?"已锁定":ctl.entry_enabled===false?"模拟运行·已暂停开仓":"模拟运行·自动开仓中"):"未运行");
  put("futuresMode",s.mode==="paper"?"模拟运行":s.mode==="live"?"实盘引擎（未必已启用）":"未知");
  put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"已关闭（暂停新开仓）":"已开启（自动开仓）");
- put("futuresLiveState",live?"实盘下单已开启":"实盘下单关闭");
+ put("futuresLiveState",!s.liveEngineAvailable?"实盘引擎未安装":!s.liveWorkerRunning?"实盘引擎未运行":live?"实盘下单已开启":"实盘下单关闭");
  put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||"未知");
  // Only authenticated Binance USD-M wallet data is shown here, never paper funds.
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
@@ -614,11 +614,13 @@ function renderFuturesStatus(s){
  put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"暂无记录":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
  const pause=$("futuresPause"),resume=$("futuresResume");
  const liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
+ const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
+ const liveEnabled=s.liveControl?.enabled===true;
  if(liveOn&&liveOff){
-  liveOn.disabled=futuresBusy||s.mode!=="live"||s.workerRunning!==true||s.halted===true||s.liveTradingEnabled===true;
-  liveOff.disabled=futuresBusy||s.mode!=="live"||s.liveTradingEnabled!==true;
-  liveOn.textContent=s.liveTradingEnabled===true?"实盘已开启":"开启实盘";
-  liveOff.textContent=s.liveTradingEnabled===true?"关闭实盘":"实盘已关闭";
+  liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||liveEnabled;
+  liveOff.disabled=futuresBusy||!liveReady||!liveEnabled;
+  liveOn.textContent=liveEnabled?"实盘已开启":"开启实盘";
+  liveOff.textContent=liveEnabled?"关闭实盘":"实盘已关闭";
  }
  const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true;
  pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true;

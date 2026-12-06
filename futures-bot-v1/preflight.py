@@ -55,7 +55,7 @@ def assess(api=None, allow_trade_test=False):
         if allow_trade_test:
             # Test order requires TRADE permission but never enters the matching engine.
             client.call("POST","/fapi/v1/order/test",{
-                "symbol":"BTCUSDT","side":"BUY","type":"MARKET","quantity":"0.002"
+                "symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"
             },signed=True)
             result["tradePermissionTested"]=True
         result["blocker"]="durable_storage_and_live_recovery_not_certified"

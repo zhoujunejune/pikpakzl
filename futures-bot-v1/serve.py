@@ -195,6 +195,7 @@ def public_snapshot():
             "leverageMaximum":30,
             "riskPerTradePercent":25.0,
             "liveEngineAvailable":os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true",
+            "liveTradingEnabled":live_control.read()["enabled"],
             "liveWorkerRunning":LIVE_WORKER["running"],
             "liveWorkerError":LIVE_WORKER["error"],
             "liveControl":live_control.read(),

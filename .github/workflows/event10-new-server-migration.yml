@@ -35,6 +35,7 @@ jobs:
       - name: Verify integrated mobile futures tab
         run: |
           node --check mobile-app/app.js
+          node --test mobile-app/futures-paper-ui.test.mjs
           python3 - <<'PY'
           from pathlib import Path
           html=Path("mobile-app/index.html").read_text()

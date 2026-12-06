@@ -167,8 +167,10 @@ jobs:
           assert 'id="panel-event10"' in app and 'id="panel-stats"' in app
           assert 'id="panel-perpetual"' in app and 'data-go="perpetual"' in app
           assert 'id="perpetualFrame"' not in app and 'src="/perpetual/"' not in app
-          assert 'href="/perpetual/"' in app and '进入永续控制台' in app
+          for marker in ['id="pUsdtWallet"','id="pUsdcWallet"','id="pWalletTotal"','id="pPaperBalance"','id="pPositions"','id="pTrades"','id="pPause"','id="pResume"']:
+            assert marker in app,marker
           assert '/app/app.js' in app and 'refreshEvent10Only' in appjs and '/event10/api/status' in appjs
+          assert 'refreshPerpetualPanel' in appjs and 'fetch("/perpetual/status"' in appjs
           assert version.get('commit')==os.environ['EXPECTED_APP_SHA']
           assert '__ZL_APP_RELEASE_SHA__' not in appjs
           print('EVENT10_MOBILE_APP_STATIC_ROUTE_OK=true')

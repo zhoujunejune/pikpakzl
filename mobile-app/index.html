@@ -201,6 +201,15 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
    <button class="btn" id="futuresResume" type="button" disabled>恢复新开仓</button>
   </div>
  </div>
+ <div class="card" id="futuresRealWalletCard">
+  <div class="card-top"><div class="card-title">币安真实账户余额</div><span class="pill" id="futuresWalletState">读取中</span></div>
+  <div class="kvline"><span class="label">USDT 钱包余额</span><span class="value" id="futuresRealUsdt">—</span></div>
+  <div class="kvline"><span class="label">USDT 可用余额</span><span class="value" id="futuresFreeUsdt">—</span></div>
+  <div class="kvline"><span class="label">USDC 钱包余额</span><span class="value" id="futuresRealUsdc">—</span></div>
+  <div class="kvline"><span class="label">USDC 可用余额</span><span class="value" id="futuresFreeUsdc">—</span></div>
+  <div class="kvline"><strong class="label">合计参考（按1:1估算）</strong><strong class="value" id="futuresRealTotal">—</strong></div>
+  <p class="site-footnote" id="futuresWalletAsOf">币安 U 本位合约账户余额，不包含现货钱包；与模拟资金分开显示。</p>
+ </div>
  <div class="stat-row">
   <div class="stat"><span class="k">当前持仓</span><span class="v" id="futuresPositions">—</span></div>
   <div class="stat"><span class="k">最近记录笔数</span><span class="v" id="futuresClosed">—</span></div>

@@ -1,7 +1,7 @@
 name: Build ZL Control Android APK
 on:
   push:
-    branches: [feature/zl-futures-bot-v1]
+    branches: [feature/zl-futures-bot-v1, deploy/event10-new-aliyun-20261206]
     paths:
       - 'android-app/**'
       - '.github/workflows/zl-android-apk.yml'
@@ -40,7 +40,7 @@ jobs:
             assert k in m
           for k in ('setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)',
                     'onReceivedSslError','handler.cancel()','onReceivedHttpAuthRequest',
-                    'https://','/app/','isTrusted(uri)'):
+                    'https://','/event10/','isTrusted(uri)'):
             assert k in j,k
           assert 'DEEPSEEK_API_KEY' not in j and 'BINANCE_API_KEY' not in j
           service=Path('android-app/app/src/main/java/com/zlcontrol/android/SignalAlertService.java').read_text()
@@ -156,12 +156,12 @@ jobs:
           mkdir -p dist
           if [[ "$ZL_STABLE_SIGNING" == true ]]; then
             src=android-app/app/build/outputs/apk/release/app-release.apk
-            dest=dist/ZL-Control-v1.2.4-stable-release.apk
+            dest=dist/ZL-Control-v1.4.3-stable-release.apk
             echo 'ZL_ARTIFACT_NAME=ZL-Control-v1.2.4-STABLE-RELEASE' >> "$GITHUB_ENV"
             echo 'ZL_RELEASE_UPGRADE_CAPABLE=true' >> "$GITHUB_ENV"
           else
             src=android-app/app/build/outputs/apk/debug/app-debug.apk
-            dest=dist/ZL-Control-v1.2.4-DEBUG-ONLY-NOT-UPGRADEABLE.apk
+            dest=dist/ZL-Control-v1.4.3-DEBUG-ONLY-NOT-UPGRADEABLE.apk
             echo 'ZL_ARTIFACT_NAME=ZL-Control-v1.2.4-DEBUG-ONLY-NOT-UPGRADEABLE' >> "$GITHUB_ENV"
             echo 'ZL_RELEASE_UPGRADE_CAPABLE=false' >> "$GITHUB_ENV"
           fi

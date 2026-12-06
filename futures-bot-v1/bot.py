@@ -459,7 +459,7 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        if MODE=="paper" and sym=="BTCUSDC":
+        if MODE=="paper" and SYMBOLS==["BTCUSDC"] and sym=="BTCUSDC":
             from mtf_strategy import signal as mtf_signal
             s=mtf_signal(api.candles(sym,"30m"),api.candles(sym,"15m"),
                          api.candles(sym,"5m"),api.candles(sym,"1m"))

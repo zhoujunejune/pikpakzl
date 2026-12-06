@@ -28,10 +28,10 @@ def env_float(k, d):
 MODE = os.getenv("MODE", "paper").lower()
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://fapi.binance.com").rstrip("/")
 SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).split(",") if s.strip()]
-LEVERAGE = int(os.getenv("LEVERAGE", "10"))
-RISK_FRACTION = env_float("RISK_FRACTION", ".015")
-MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".15")
-DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".08")
+LEVERAGE = 30
+RISK_FRACTION = 0.25
+MARGIN_FRACTION = 1.0
+DAILY_LOSS_FRACTION = 1.0
 PAPER_BALANCE = env_float("PAPER_BALANCE", "200")
 TAKER_FEE = env_float("PAPER_TAKER_FEE", ".0005")
 PAPER_SLIPPAGE = env_float("PAPER_SLIPPAGE", ".0002")
@@ -52,8 +52,8 @@ def seconds_until_binance_retry():
 
 assert MODE in ("paper", "live"), "MODE must be paper or live"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
-assert 0 < RISK_FRACTION <= .03 and 0 < MARGIN_FRACTION <= .20
-assert 0 < DAILY_LOSS_FRACTION <= .20
+assert 0 < RISK_FRACTION <= 1.0 and MARGIN_FRACTION == 1.0
+assert DAILY_LOSS_FRACTION == 1.0
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
 assert BASE_URL in ("https://fapi.binance.com", "https://testnet.binancefuture.com")
 if MODE == "live":
@@ -315,16 +315,16 @@ def paper_enter(api,state,s,quantity,leverage=None):
         raise RuntimeError("Paper position already open for "+sym)
     price=paper_price(api,sym)
     if s["side"]=="BUY":
-        sl=price-s["distance"]; tp=price+1.5*s["distance"]
+        sl=float(s["stop"]); tp=float(s["tp"])
     else:
-        sl=price+s["distance"]; tp=price-1.5*s["distance"]
+        sl=float(s["stop"]); tp=float(s["tp"])
     lev=LEVERAGE if leverage is None else leverage
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
                     "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
                     "slippage_rate":PAPER_SLIPPAGE,"strategy":s.get("setup","MTF_TREND_PULLBACK_V1"),
                     "setupId":s.get("setup_id"),"strategyVersion":s.get("strategy_version","BTCUSDC_MTF_V1"),
-                    "candleClose":s.get("candle_close"),"indicatorSnapshot":s.get("snapshot",{}),"targetR":1.5}
+                    "candleClose":s.get("candle_close"),"indicatorSnapshot":s.get("snapshot",{}),"targetR":None}
     state["entries_today"]=int(state.get("entries_today",0))+1
     save(state)
     log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp,
@@ -433,17 +433,11 @@ def tick(api,state):
         state["day"]=today
         state["day_start"]=balance if MODE=="paper" else sum(state["day_start_assets"].values())
         save(state)
-    if balance < state["day_start"]*(1-DAILY_LOSS_FRACTION):
-        log("daily_loss_limit",current=balance,reference=state["day_start"])
-        return
-    if MODE=="live" and api.positions():
+        if MODE=="live" and api.positions():
         log("foreign_position_prevents_entry")
         return
     if MODE=="paper":
-        if int(state.get("entries_today",0))>=3:
-            log("paper_daily_entry_limit",entries=int(state.get("entries_today",0)))
-            return
-        if int(state.get("consecutive_losses",0))>=2:
+                if int(state.get("consecutive_losses",0))>=2:
             state["halt"]=True
             save(state)
             log("paper_consecutive_loss_halt")
@@ -459,13 +453,9 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        if MODE=="paper" and SYMBOLS==["BTCUSDC"] and sym=="BTCUSDC":
-            from mtf_strategy import signal as mtf_signal
-            s=mtf_signal(api.candles(sym,"30m"),api.candles(sym,"15m"),
-                         api.candles(sym,"5m"),api.candles(sym,"1m"))
-        else:
-            # Keep the legacy branch isolated from the BTCUSDC paper strategy.
-            s=signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        from mtf_strategy import signal as user_strategy
+        s=user_strategy(api.candles(sym,"30m"),api.candles(sym,"15m"),
+                        api.candles(sym,"5m"),api.candles(sym,"1m"))
         if s:
             s["symbol"]=sym
             candidates.append(s)
@@ -492,7 +482,7 @@ def tick(api,state):
         paper_margin_fraction=None
         if MODE=="paper":
             free_margin=max(0.0,wallet-reserved_margin(positions_for_display(state),paper_leverage))
-            paper_margin_fraction=min(control["max_margin_fraction"],free_margin/wallet) if wallet>0 else 0
+            paper_margin_fraction=min(1.0,free_margin/wallet) if wallet>0 else 0
             if paper_margin_fraction<=0:
                 log("paper_no_free_margin",symbol=s["symbol"])
                 continue

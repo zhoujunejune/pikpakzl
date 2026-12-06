@@ -28,7 +28,7 @@ def env_float(k, d):
 MODE = os.getenv("MODE", "paper").lower()
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://fapi.binance.com").rstrip("/")
 SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).split(",") if s.strip()]
-LEVERAGE = int(os.getenv("LEVERAGE", "10"))
+LEVERAGE = int(os.getenv("LEVERAGE", "30"))
 RISK_FRACTION = env_float("RISK_FRACTION", ".015")
 MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".15")
 DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".08")
@@ -50,7 +50,7 @@ def seconds_until_binance_retry():
     return max(0,int((t-dt.datetime.now(dt.timezone.utc)).total_seconds()))
 
 assert MODE in ("paper", "live"), "MODE must be paper or live"
-assert 1 <= LEVERAGE <= 20, "This bot caps leverage at 20x"
+assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert 0 < RISK_FRACTION <= .03 and 0 < MARGIN_FRACTION <= .20
 assert 0 < DAILY_LOSS_FRACTION <= .20
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
@@ -166,35 +166,71 @@ def atr(klines, n=14):
         trs.append(max(high-low,abs(high-closes[i-1]),abs(low-closes[i-1])))
     return sum(trs[-n:])/n
 
-def signal(c5, c1):
-    # Never use an unclosed candle. No look-ahead and no mandatory direction.
-    if len(c5)<50 or len(c1)<70:
-        return None
-    closed5=c5[:-1]; closed1=c1[:-1]
-    now=closed5[-1]
-    price=float(now[4])
-    look=closed5[-13:-1]
-    avg_vol=sum(float(x[5]) for x in closed5[-21:-1])/20
-    if avg_vol<=0 or float(now[5])<1.3*avg_vol:
-        return None
-    volatility=atr(closed5)
-    if not .0008 < volatility/price < .025:
-        return None
-    closes1=[float(x[4]) for x in closed1]
-    fast=ema(closes1,20); slow=ema(closes1,50)
-    side=None
-    if fast>slow*1.0005 and price>max(float(x[2]) for x in look):
-        side="BUY"
-    elif fast<slow*.9995 and price<min(float(x[3]) for x in look):
-        side="SELL"
-    if side is None:
-        return None
-    # ATR-based stops; no guarantee against gaps, slippage, or liquidation.
-    distance=max(1.5*volatility, price*.004)
-    strength=abs(fast/slow-1)
-    return {"symbol":None,"side":side,"price":price,"distance":distance,
-            "candle_close":int(now[6]),"strength":strength}
+def signal(c15, c5, c1):
+    """BTCUSDC scalping: 15m trend/5-bar levels, 5m retest or breakout, 1m trigger.
 
+    Only closed candles are used. The stop is the recent 5m swing with a small
+    ATR buffer; the take-profit is the requested 15m five-bar level +/- 120 USD.
+    """
+    if min(len(c15),len(c5),len(c1)) < 60:
+        return None
+    m15=c15[:-1]; m5=c5[:-1]; m1=c1[:-1]
+    if len(m15)<55 or len(m5)<25 or len(m1)<3:
+        return None
+    last15=m15[-1]
+    close15=[float(x[4]) for x in m15[-60:]]
+    trend_fast=ema(close15,20); trend_slow=ema(close15,50)
+    if trend_fast>trend_slow:
+        side="BUY"
+    elif trend_fast<trend_slow:
+        side="SELL"
+    else:
+        return None
+
+    level_bars=m15[-5:]
+    resistance=max(float(x[2]) for x in level_bars)
+    support=min(float(x[3]) for x in level_bars)
+
+    close5=[float(x[4]) for x in m5[-50:]]
+    ema5=ema(close5,20)
+    last5=m5[-1]; prev5=m5[-2]
+    last5_close=float(last5[4]); last5_low=float(last5[3]); last5_high=float(last5[2])
+    prior5=m5[-6:-1]
+    atr5=atr(m5)
+    if not math.isfinite(atr5) or atr5<=0:
+        return None
+    if side=="BUY":
+        retest=(last5_low<=ema5*1.0015 and last5_close>ema5 and last5_close>float(prev5[4]))
+        breakout=last5_close>max(float(x[2]) for x in prior5)
+        stop=min(float(x[3]) for x in m5[-5:])-0.15*atr5
+        entry_trigger=float(m1[-1][4])>float(m1[-1][1]) and float(m1[-1][4])>float(m1[-2][2])
+        take_profit=resistance-120.0
+        if not (retest or breakout) or not entry_trigger:
+            return None
+        if not (stop<last5_close<take_profit):
+            return None
+    else:
+        retest=(last5_high>=ema5*0.9985 and last5_close<ema5 and last5_close<float(prev5[4]))
+        breakout=last5_close<min(float(x[3]) for x in prior5)
+        stop=max(float(x[2]) for x in m5[-5:])+0.15*atr5
+        entry_trigger=float(m1[-1][4])<float(m1[-1][1]) and float(m1[-1][4])<float(m1[-2][3])
+        take_profit=support+120.0
+        if not (retest or breakout) or not entry_trigger:
+            return None
+        if not (take_profit<last5_close<stop):
+            return None
+
+    entry=float(m1[-1][4])
+    distance=abs(entry-stop)
+    if distance<=0 or not math.isfinite(distance):
+        return None
+    # The configured position-risk sizing is 1.5% by default and hard-capped
+    # below the user's 25% per-trade principal-loss ceiling.
+    strength=abs(trend_fast/trend_slow-1)+abs(ema5/close5[-1]-1)
+    return {"symbol":None,"side":side,"price":entry,"distance":distance,
+            "stop":stop,"tp":take_profit,"candle_close":int(m1[-1][6]),
+            "strength":strength,"trend15m":side,"resistance15m":resistance,
+            "support15m":support,"entryTimeframe":"1m"}
 def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None):
     if balance<=0 or price<=0 or distance<=0:
         return 0.
@@ -303,7 +339,7 @@ def paper_enter(api,state,s,quantity,leverage=None):
     if sym in positions_for_display(state):
         raise RuntimeError("Paper position already open for "+sym)
     price=paper_price(api,sym)
-    sl,tp=levels(s["side"],price,s["distance"])
+    sl,tp=(float(s["stop"]),float(s["tp"])) if s.get("stop") is not None and s.get("tp") is not None else levels(s["side"],price,s["distance"])
     lev=LEVERAGE if leverage is None else leverage
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
@@ -428,7 +464,7 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        s=signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        s=signal(api.candles(sym,"15m",100),api.candles(sym,"5m",100),api.candles(sym,"1m",100))
         if s:
             s["symbol"]=sym
             candidates.append(s)
@@ -471,7 +507,7 @@ def tick(api,state):
             break
         paper_enter(api,state,s,q,leverage=paper_leverage)
         # No break and no 30-minute cooldown: evaluate all remaining pairs.
-        # Same symbol stays limited to one open position and one signal per 5m bar.
+        # Same symbol stays limited to one open position and one signal per 1m bar.
 
 def main():
     api=API()

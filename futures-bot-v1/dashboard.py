@@ -127,6 +127,12 @@ async function refresh(){
  try{
   const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
   const s=await r.json(),c=s.control||{};
+  // Keep the two entry controls mutually exclusive and reflect the server state.
+  // Running with entries enabled means PAUSE is available and RESUME is disabled.
+  const workerReady=s.workerRunning===true;
+  el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;
+  el("resume").disabled=working||!workerReady||c.entry_enabled||c.emergency_stop;
+  el("stop").disabled=working||!workerReady||c.emergency_stop;
   el("balance").textContent=fmt(s.simulatedBalance)+" U（模拟）";
   const wallet=s.futuresWallet||{},assets=wallet.assets||{},usdt=assets.USDT||{},usdc=assets.USDC||{};
   const money=v=>typeof v==="number"&&Number.isFinite(v)?v.toFixed(4):"—";

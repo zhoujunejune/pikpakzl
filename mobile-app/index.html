@@ -42,6 +42,15 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 .switch-setting input[type="checkbox"]:checked{background:#218bdc;border-color:#218bdc}.switch-setting input[type="checkbox"]:checked:before{transform:translateX(21px)}
 .switch-setting input[type="checkbox"]:disabled{opacity:.45;cursor:not-allowed}.switch-setting input[type="checkbox"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.actions>*{flex:1}.line{height:1px;background:var(--line);margin:15px 0}
+.paper-wallet{border:1px solid #cfe5f7;background:linear-gradient(150deg,#f8fcff,#edf7ff)}
+.paper-equity{margin-top:12px;padding:16px;border-radius:16px;background:#e1f1ff;border:1px solid #c8e4fa;text-align:center}
+.paper-equity small{display:block;color:#527b9d;font-size:12px}.paper-equity strong{display:block;color:#145d91;font-size:34px;line-height:1.25;font-weight:850;font-variant-numeric:tabular-nums;margin:5px 0}.paper-equity span{font-size:11px;color:#6485a0}
+.paper-wallet-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.paper-wallet-item{background:#fff;border:1px solid #e0edf7;border-radius:12px;padding:11px;min-width:0}
+.paper-wallet-item small{display:block;color:#708aa1;font-size:11px}.paper-wallet-item strong{display:block;margin-top:4px;color:#214d70;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.paper-wallet-note{font-size:11px;color:#68849b;line-height:1.6;margin-top:10px}
+.futures-control-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.btn.danger{border-color:#e8bfc4;background:#fff0f1;color:#b23d4a}
 .kvline{display:flex;justify-content:space-between;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);gap:10px;font-size:13px}
 .kvline:last-child{border-bottom:0}.kvline .label{color:var(--sub)}.kvline .value{text-align:right;max-width:66%;overflow-wrap:anywhere}
 .records{display:flex;flex-direction:column;gap:9px}.record{padding:12px;background:#f7fbff;border:1px solid #e7eff7;border-radius:14px}.record-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -195,11 +204,29 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <div class="kvline"><span class="label">实盘下单开关</span><span class="value" id="futuresLiveState">读取中</span></div>
   <div class="kvline"><span class="label">交易所连接</span><span class="value" id="futuresExchange">读取中</span></div>
   <div class="message" id="futuresNotice" role="status" aria-live="polite">正在连接永续机器人服务…</div>
-  <div class="actions">
-   <button class="btn primary" id="futuresRefresh" type="button">刷新状态</button>
-   <button class="btn" id="futuresPause" type="button" disabled>暂停新开仓</button>
-   <button class="btn" id="futuresResume" type="button" disabled>恢复新开仓</button>
+  <button class="btn full" id="futuresRefresh" type="button" style="margin-top:12px">刷新机器人状态</button>
+  <div class="futures-control-actions">
+   <button class="btn primary" id="futuresResume" type="button" disabled>开启模拟交易</button>
+   <button class="btn danger" id="futuresPause" type="button" disabled>关闭模拟交易</button>
   </div>
+  <p class="site-footnote">关闭后停止自动新开仓；已有模拟持仓仍由机器人继续执行止盈止损管理，不会因为关闭按钮而强制平仓。真实币安下单始终关闭。</p>
+ </div>
+ <div class="card paper-wallet" id="futuresPaperWalletCard">
+  <div class="card-top"><div class="card-title">模拟账户余额</div><span class="pill" id="futuresPaperStatus">读取中</span></div>
+  <div class="paper-equity">
+   <small>模拟账户权益（余额 + 浮动盈亏）</small>
+   <strong id="futuresPaperEquity">—</strong>
+   <span>USDC · 独立模拟账本，不是真实币安资金</span>
+  </div>
+  <div class="paper-wallet-grid">
+   <div class="paper-wallet-item"><small>模拟初始本金</small><strong id="futuresPaperStarting">—</strong></div>
+   <div class="paper-wallet-item"><small>模拟账面余额</small><strong id="futuresPaperBalance">—</strong></div>
+   <div class="paper-wallet-item"><small>可用模拟余额</small><strong id="futuresPaperFree">—</strong></div>
+   <div class="paper-wallet-item"><small>已占用保证金</small><strong id="futuresPaperReserved">—</strong></div>
+   <div class="paper-wallet-item"><small>持仓浮动盈亏</small><strong id="futuresPaperUnrealized">—</strong></div>
+   <div class="paper-wallet-item"><small>累计已实现盈亏</small><strong id="futuresPaperRealized">—</strong></div>
+  </div>
+  <p class="paper-wallet-note" id="futuresPaperNote">模拟本金 50 USDC；机器人只交易 BTCUSDC。余额与真实币安钱包完全分开。</p>
  </div>
  <div class="card" id="futuresRealWalletCard">
   <div class="card-top"><div class="card-title">币安真实账户余额</div><span class="pill" id="futuresWalletState">读取中</span></div>

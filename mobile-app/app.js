@@ -566,15 +566,32 @@ function renderFuturesStatus(s){
  if(!s||typeof s!=="object")throw Error("永续机器人返回数据格式错误");
  const live=s.mode==="live"&&s.liveTradingEnabled===true;
  const ctl=s.control||{};
- put("futuresState",s.workerRunning?(s.halted?"已锁定":"运行中"):"未运行");
+ put("futuresState",s.workerRunning?(s.halted?"已锁定":ctl.entry_enabled===false?"模拟运行·已暂停开仓":"模拟运行·自动开仓中"):"未运行");
  put("futuresMode",s.mode==="paper"?"模拟运行":s.mode==="live"?"实盘引擎（未必已启用）":"未知");
- put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"已暂停":"允许新开仓");
+ put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"已关闭（暂停新开仓）":"已开启（自动开仓）");
  put("futuresLiveState",live?"实盘下单已开启":"实盘下单关闭");
  put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||"未知");
  // Only authenticated Binance USD-M wallet data is shown here, never paper funds.
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
  const realWallet=wallet.status==="ok"||wallet.status==="stale";
  const fmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:4});
+ const validNumber=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
+ const paperBalance=Number(s.simulatedBalance),paperStart=Number(s.startingBalance);
+ const paperPositions=Array.isArray(s.positionDetails)?s.positionDetails:[];
+ const floatReady=paperPositions.every(p=>validNumber(p.estimatedNetPnl));
+ const floatingPnl=floatReady?paperPositions.reduce((sum,p)=>sum+Number(p.estimatedNetPnl||0),0):null;
+ const paperEquity=Number.isFinite(paperBalance)&&floatReady?paperBalance+floatingPnl:null;
+ const paperReserved=validNumber(s.paperReservedMargin)?Number(s.paperReservedMargin):null;
+ const paperStatus=$("futuresPaperStatus");
+ put("futuresPaperEquity",paperEquity===null?"行情过期":fmt(paperEquity));
+ put("futuresPaperStarting",validNumber(s.startingBalance)?fmt(paperStart)+" USDC":"—");
+ put("futuresPaperBalance",validNumber(s.simulatedBalance)?fmt(paperBalance)+" USDC":"—");
+ put("futuresPaperFree",validNumber(s.paperFreeMargin)?fmt(s.paperFreeMargin)+" USDC":"—");
+ put("futuresPaperReserved",paperReserved===null?"—":fmt(paperReserved)+" USDC");
+ put("futuresPaperUnrealized",floatingPnl===null?"行情过期":(floatingPnl>0?"+":"")+fmt(floatingPnl)+" USDC");
+ put("futuresPaperRealized",validNumber(s.simulatedPnL)?(Number(s.simulatedPnL)>0?"+":"")+fmt(s.simulatedPnL)+" USDC":"—");
+ put("futuresPaperNote","初始本金 "+(validNumber(s.startingBalance)?fmt(paperStart):"—")+" USDC · 当前余额来自模拟账本 · "+(paperPositions.length?"浮盈按最新标记价估算":"当前空仓，浮动盈亏为 0.00 USDC")+"。");
+ if(paperStatus){paperStatus.className="pill"+(s.mode==="paper"&&s.workerRunning?" good":"");paperStatus.textContent=s.mode!=="paper"?"非模拟模式":!s.workerRunning?"机器人未运行":ctl.emergency_stop?"风控锁定":ctl.entry_enabled===false?"已关闭":"自动开仓中";}
  const usdt=assets.USDT||{},usdc=assets.USDC||{};
  put("futuresRealUsdt",realWallet?fmt(usdt.walletBalance):"—");
  put("futuresFreeUsdt",realWallet?fmt(usdt.availableBalance):"—");
@@ -589,15 +606,16 @@ function renderFuturesStatus(s){
 
  put("futuresPositions",String((s.positions||[]).length));
  const closed=(s.lastTrades||[]);
- put("futuresClosed",String(closed.length));
- put("futuresPnL",futuresMoney(closed.reduce((n,t)=>n+Number(t.net||0),0)));
+ put("futuresClosed",String(s.closedTrades??closed.length));
+ put("futuresPnL",futuresMoney(s.simulatedPnL));
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||10)+"x / 上限30x");
  put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
- put("futuresDailyEntries",String(s.dailyEntries??s.daily_entries??"纸面版暂未统计"));
- put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"实盘风控验收中":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
+ put("futuresDailyEntries",String(s.entriesToday??s.dailyEntries??s.daily_entries??0));
+ put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"暂无记录":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
  const pause=$("futuresPause"),resume=$("futuresResume");
- pause.disabled=futuresBusy||ctl.entry_enabled===false||ctl.emergency_stop===true;
- resume.disabled=futuresBusy||ctl.entry_enabled!==false||ctl.emergency_stop===true;
+ const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true;
+ pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true;
+ resume.disabled=futuresBusy||!canControl||ctl.entry_enabled!==false;
  const pos=$("futuresPositionList");pos.replaceChildren();
  for(const p of (s.positionDetails||s.positions||[])){
   const row=node("div","record-row");
@@ -619,7 +637,7 @@ function renderFuturesStatus(s){
  futuresNotice(s.workerError?"机器人异常："+s.workerError:
   pre.blocker?"当前限制："+pre.blocker:
   live?"实盘开关已开启，请持续监控。":
-  s.mode==="paper"?"模拟模式运行中；真实下单开关保持关闭。":
+  s.mode==="paper"?(ctl.entry_enabled===false?"模拟机器人已关闭自动开仓；已有模拟仓继续按止盈止损规则管理。":"模拟机器人已开启，等待 BTCUSDC 入场信号；真实下单始终关闭。"):
   "服务已连接。");
 }
 async function refreshFutures(){
@@ -645,7 +663,7 @@ async function futuresControl(action){
    body:JSON.stringify({action})});
   const data=await r.json();
   if(!r.ok||data.ok!==true)throw Error(data.error||"HTTP "+r.status);
-  futuresNotice(action==="pause"?"已暂停新开仓，现有持仓继续按保护规则管理。":"已恢复新开仓。");
+  futuresNotice(action==="pause"?"已关闭模拟自动交易：停止新开仓，已有模拟仓继续按止盈止损规则管理。":"已开启模拟自动交易：恢复 BTCUSDC 自动开仓；实盘下单仍保持关闭。");
   await refreshFutures();
  }catch(e){futuresNotice("控制未成功："+String(e).slice(0,150));}
  finally{futuresBusy=false;await refreshFutures();}

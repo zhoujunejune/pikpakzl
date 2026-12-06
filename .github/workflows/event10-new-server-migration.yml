@@ -43,6 +43,11 @@ jobs:
           assert 'data-go="futures"' in html
           assert '/futures/status' in js and '/futures/api/control' in js
           assert 'live_on' not in js
+          assert '开启模拟交易' in html and '关闭模拟交易' in html
+          for key in ('futuresPaperEquity','futuresPaperStarting','futuresPaperBalance','futuresPaperFree','futuresPaperReserved','futuresPaperUnrealized','futuresPaperRealized'):
+            assert f'id="{key}"' in html, key
+          assert 's.simulatedBalance' in js and 's.paperFreeMargin' in js and 's.simulatedPnL' in js
+          print('HAIPAI_FUTURES_PAPER_UI_OK=true')
           print("HAIPAI_MOBILE_FUTURES_TAB_OK=true")
           PY
       - name: Verify BTCUSDC futures bot and paper-only deployment guard

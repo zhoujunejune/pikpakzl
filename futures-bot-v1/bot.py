@@ -28,12 +28,13 @@ def env_float(k, d):
 MODE = os.getenv("MODE", "paper").lower()
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://fapi.binance.com").rstrip("/")
 SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).split(",") if s.strip()]
-LEVERAGE = int(os.getenv("LEVERAGE", "10"))
-RISK_FRACTION = env_float("RISK_FRACTION", ".015")
+LEVERAGE = int(os.getenv("LEVERAGE", "30"))
+RISK_FRACTION = env_float("RISK_FRACTION", ".0025")
 MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".15")
-DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".08")
-PAPER_BALANCE = env_float("PAPER_BALANCE", "200")
+DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".01")
+PAPER_BALANCE = env_float("PAPER_BALANCE", "50")
 TAKER_FEE = env_float("PAPER_TAKER_FEE", ".0005")
+PAPER_SLIPPAGE = env_float("PAPER_SLIPPAGE", ".0002")
 LOOP_SECONDS = max(20, int(os.getenv("LOOP_SECONDS", "30")))
 STATE_FILE = pathlib.Path(os.getenv("STATE_FILE", "./futures-state.json"))
 KILL_FILE = pathlib.Path(os.getenv("KILL_FILE", "./KILL"))
@@ -195,10 +196,12 @@ def signal(c5, c1):
     return {"symbol":None,"side":side,"price":price,"distance":distance,
             "candle_close":int(now[6]),"strength":strength}
 
-def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None):
-    if balance<=0 or price<=0 or distance<=0:
+def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None, cost_rate=0.0):
+    if balance<=0 or price<=0 or distance<=0 or cost_rate<0:
         return 0.
-    risk_notional=balance*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/distance
+    # Estimated round-trip commissions and slippage count against the risk budget.
+    effective_distance=distance+price*cost_rate
+    risk_notional=balance*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/effective_distance
     max_margin_notional=balance*(MARGIN_FRACTION if margin_fraction is None else margin_fraction)*(LEVERAGE if leverage is None else leverage)
     desired=min(risk_notional,max_margin_notional)
     filters={x["filterType"]:x for x in sym_info["filters"]}
@@ -233,8 +236,9 @@ def paper_price(api, symbol):
 
 def pnl(trade, exit_price):
     direction=1 if trade["side"]=="BUY" else -1
+    cost_rate=TAKER_FEE+float(trade.get("slippage_rate",0.0))
     return ((exit_price-trade["entry"])*trade["qty"]*direction
-            - (exit_price+trade["entry"])*trade["qty"]*TAKER_FEE)
+            - (exit_price+trade["entry"])*trade["qty"]*cost_rate)
 
 def reconcile(api,state):
     if MODE=="paper":
@@ -250,6 +254,13 @@ def reconcile(api,state):
                 state["history"].append({"trade":trade,"exit":mark,"net":result,
                     "reason":"STOP" if hit_stop else "TAKE_PROFIT","at":int(time.time())})
                 state["history"]=state["history"][-500:]
+                if result < 0:
+                    state["consecutive_losses"]=int(state.get("consecutive_losses",0))+1
+                    if state["consecutive_losses"] >= 2:
+                        state["halt"]=True
+                        log("two_consecutive_losses_halt",symbol=symbol)
+                else:
+                    state["consecutive_losses"]=0
                 state["paper_positions"].pop(symbol)
                 state["last_exit"]=time.time()  # informational only; no paper cooldown
                 save(state)
@@ -303,13 +314,21 @@ def paper_enter(api,state,s,quantity,leverage=None):
     if sym in positions_for_display(state):
         raise RuntimeError("Paper position already open for "+sym)
     price=paper_price(api,sym)
-    sl,tp=levels(s["side"],price,s["distance"])
+    if s["side"]=="BUY":
+        sl=price-s["distance"]; tp=price+1.5*s["distance"]
+    else:
+        sl=price+s["distance"]; tp=price-1.5*s["distance"]
     lev=LEVERAGE if leverage is None else leverage
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
-                    "leverage":lev,"margin_reserved":round(quantity*price/lev,8)}
+                    "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
+                    "slippage_rate":PAPER_SLIPPAGE,"strategy":s.get("setup","MTF_TREND_PULLBACK_V1"),
+                    "setupId":s.get("setup_id"),"strategyVersion":s.get("strategy_version","BTCUSDC_MTF_V1"),
+                    "candleClose":s.get("candle_close"),"indicatorSnapshot":s.get("snapshot",{}),"targetR":1.5}
+    state["entries_today"]=int(state.get("entries_today",0))+1
     save(state)
-    log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp)
+    log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp,
+        strategy=s.get("setup","MTF_TREND_PULLBACK_V1"),setupId=s.get("setup_id"))
 
 def live_enter(api,state,s,quantity,info):
     symbol=s["symbol"]
@@ -404,6 +423,9 @@ def tick(api,state):
     balance=state["balance"] if MODE=="paper" else sum(live_balances.values())
     if state.get("day")!=today or (MODE=="live" and not isinstance(state.get("day_start_assets"),dict)):
         previous_usdt=state.get("day_start") if MODE=="live" and state.get("day")==today else None
+        if MODE=="paper":
+            state["entries_today"]=0
+            state.setdefault("consecutive_losses",0)
         if MODE=="live":
             state["day_start_assets"]={
                 "USDT":live_balances["USDT"] if previous_usdt is None else float(previous_usdt),
@@ -417,6 +439,15 @@ def tick(api,state):
     if MODE=="live" and api.positions():
         log("foreign_position_prevents_entry")
         return
+    if MODE=="paper":
+        if int(state.get("entries_today",0))>=3:
+            log("paper_daily_entry_limit",entries=int(state.get("entries_today",0)))
+            return
+        if int(state.get("consecutive_losses",0))>=2:
+            state["halt"]=True
+            save(state)
+            log("paper_consecutive_loss_halt")
+            return
     markets=api.info()
     candidates=[]
     for sym in SYMBOLS:
@@ -428,7 +459,13 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        s=signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        if MODE=="paper" and sym=="BTCUSDC":
+            from mtf_strategy import signal as mtf_signal
+            s=mtf_signal(api.candles(sym,"30m"),api.candles(sym,"15m"),
+                         api.candles(sym,"5m"),api.candles(sym,"1m"))
+        else:
+            # Keep the legacy branch isolated from the BTCUSDC paper strategy.
+            s=signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
         if s:
             s["symbol"]=sym
             candidates.append(s)
@@ -462,7 +499,8 @@ def tick(api,state):
         q=quantity_for(wallet,current,s["distance"],markets[s["symbol"]],
                        risk_fraction=control["risk_fraction"] if control else None,
                        margin_fraction=paper_margin_fraction if MODE=="paper" else None,
-                       leverage=paper_leverage if MODE=="paper" else None)
+                       leverage=paper_leverage if MODE=="paper" else None,
+                       cost_rate=(2*(TAKER_FEE+PAPER_SLIPPAGE)) if MODE=="paper" else 0.0)
         if q<=0:
             log("skip_below_minimum_order",symbol=s["symbol"])
             continue

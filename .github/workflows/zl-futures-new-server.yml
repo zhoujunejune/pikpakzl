@@ -168,7 +168,7 @@ jobs:
           assert 'refreshPerpetualPanel' in appjs
           assert '控制连接正常' in appjs
           assert 'USDC（独立模拟本金）' in appjs
-          assert '当前账户本金' in appjs
+          assert '当前本金' in appjs
           assert '30分钟 / 15分钟 / 5分钟 / 1分钟' in app
           for marker in ['id="pUsdtWallet"','id="pUsdcWallet"','id="pWalletTotal"','id="pPaperBalance"','id="pPositions"','id="pTrades"','id="pPause"','id="pResume"']:
               assert marker in app,marker

@@ -90,3 +90,33 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertIsNone(state["pending"])
 
 if __name__=="__main__":unittest.main()
+
+
+class HedgeRecoveryTests(unittest.TestCase):
+    def test_reconstructs_hedge_long_only_with_matching_stop_and_tp(self):
+        from recovery import reconstruct_owned_position
+        p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"0.01","entryPrice":"100"}
+        algos=[
+            {"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG","closePosition":"true",
+             "orderType":"STOP_MARKET","triggerPrice":"95","algoId":11,
+             "clientAlgoId":"ZLS_test","algoStatus":"NEW"},
+            {"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG","closePosition":"true",
+             "orderType":"TAKE_PROFIT_MARKET","triggerPrice":"110","algoId":12,
+             "clientAlgoId":"ZLT_test","algoStatus":"NEW"}]
+        restored=reconstruct_owned_position([p],algos,("BTCUSDC",))
+        self.assertEqual(restored["positionSide"],"LONG")
+        self.assertEqual(restored["side"],"BUY")
+        self.assertEqual(restored["algo_ids"],[11,12])
+
+    def test_rejects_hedge_recovery_when_protection_side_mismatches(self):
+        from recovery import reconstruct_owned_position,ManualReviewRequired
+        p={"symbol":"BTCUSDC","positionSide":"SHORT","positionAmt":"-0.01","entryPrice":"100"}
+        algos=[
+            {"symbol":"BTCUSDC","side":"BUY","positionSide":"BOTH","closePosition":"true",
+             "orderType":"STOP_MARKET","triggerPrice":"105","algoId":11,
+             "clientAlgoId":"ZLS_test","algoStatus":"NEW"},
+            {"symbol":"BTCUSDC","side":"BUY","positionSide":"SHORT","closePosition":"true",
+             "orderType":"TAKE_PROFIT_MARKET","triggerPrice":"90","algoId":12,
+             "clientAlgoId":"ZLT_test","algoStatus":"NEW"}]
+        with self.assertRaises(ManualReviewRequired):
+            reconstruct_owned_position([p],algos,("BTCUSDC",))

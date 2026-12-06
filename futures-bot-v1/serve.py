@@ -250,15 +250,11 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("交易控制仍是暂停或紧急锁定状态")
                     if params["leverage"]!=30 or params["risk_fraction"]!=0.25 or params["max_margin_fraction"]!=1.0:
                         raise ValueError("实盘参数与已确认的模拟盘参数不一致")
-                    api=bot.API();api.server_time()
-                    if api.positions():
-                        raise ValueError("币安账户已有持仓，先人工核对，禁止机器人接管")
-                    if api.algo_open("BTCUSDC"):
-                        raise ValueError("BTCUSDC 存在已有止盈止损单，禁止自动接管")
-                    hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
-                    test={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}
-                    if hedge:test["positionSide"]="LONG"
-                    api.call("POST","/fapi/v1/order/test",test,signed=True)
+                    readiness=assess(allow_trade_test=True)
+                    if not readiness.get("canEnableRealTrading"):
+                        raise ValueError("实盘验收未通过："+str(readiness.get("blocker","unknown")))
+                    if not live_engine.STATE_FILE.exists():
+                        live_engine.persist(live_engine.blank())
                     if not live_engine.STATE_FILE.exists():
                         live_engine.persist(live_engine.blank())
                     result=live_control.save_enabled(True)
@@ -276,17 +272,11 @@ class Handler(BaseHTTPRequestHandler):
                     params=read_control()
                     if params["emergency_stop"] or not params["entry_enabled"]:
                         raise ValueError("交易控制仍是暂停或紧急锁定状态")
-                    api=bot.API()
-                    api.server_time()
-                    hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
-                    if api.positions():
-                        raise ValueError("交易所已有持仓，先核对仓位，禁止机器人接管")
-                    if any(api.algo_open(sym) for sym in bot.SYMBOLS):
-                        raise ValueError("交易所存在原有止盈止损单，禁止自动接管")
-                    test={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}
-                    if hedge:test["positionSide"]="LONG"
-                    # Binance documented test-order endpoint never enters matching engine.
-                    api.call("POST","/fapi/v1/order/test",test,signed=True)
+                    readiness=assess(allow_trade_test=True)
+                    if not readiness.get("canEnableRealTrading"):
+                        raise ValueError("实盘验收未通过："+str(readiness.get("blocker","unknown")))
+                    if not live_engine.STATE_FILE.exists():
+                        live_engine.persist(live_engine.blank())
                     if not bot.STATE_FILE.exists():
                         live_engine.persist(live_engine.blank())
                     result=live_control.save_enabled(True)

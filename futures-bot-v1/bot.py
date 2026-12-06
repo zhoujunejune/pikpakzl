@@ -318,15 +318,18 @@ def signal(c30, c15, c5, c1):
             "strategyVersion":"BTCUSDC_MTF_30M_15M_5M_1M_V2"}
 
 
-def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None, risk_base=None):
+def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None, risk_base=None, full_margin=False):
     if balance<=0 or price<=0 or distance<=0:
         return 0.
     risk_capital=balance if risk_base is None else float(risk_base)
-    # Include entry and exit taker fees in the fixed principal risk budget.
-    effective_distance=distance+price*TAKER_FEE*2
-    risk_notional=risk_capital*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/effective_distance
     max_margin_notional=balance*(MARGIN_FRACTION if margin_fraction is None else margin_fraction)*(LEVERAGE if leverage is None else leverage)
-    desired=min(risk_notional,max_margin_notional)
+    if full_margin:
+        # Use all currently free collateral; monetary stop is calculated after sizing.
+        desired=max_margin_notional
+    else:
+        effective_distance=distance+price*TAKER_FEE*2
+        risk_notional=risk_capital*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/effective_distance
+        desired=min(risk_notional,max_margin_notional)
     filters={x["filterType"]:x for x in sym_info["filters"]}
     lot=filters.get("MARKET_LOT_SIZE") or filters["LOT_SIZE"]
     step=Decimal(str(lot["stepSize"]))
@@ -617,7 +620,7 @@ def tick(api,state):
         paper_margin_fraction=None
         if MODE=="paper":
             free_margin=max(0.0,wallet-reserved_margin(positions_for_display(state),paper_leverage))
-            paper_margin_fraction=min(control["max_margin_fraction"],free_margin/wallet) if wallet>0 else 0
+            paper_margin_fraction=min(1.0,free_margin/wallet) if wallet>0 else 0
             if paper_margin_fraction<=0:
                 log("paper_no_free_margin",symbol=s["symbol"])
                 continue
@@ -629,7 +632,8 @@ def tick(api,state):
                        risk_fraction=control["risk_fraction"] if control else None,
                        margin_fraction=paper_margin_fraction if MODE=="paper" else None,
                        leverage=paper_leverage if MODE=="paper" else None,
-                       risk_base=balance if MODE=="paper" else None)
+                       risk_base=balance if MODE=="paper" else None,
+                        full_margin=MODE=="paper")
         if q<=0:
             log("skip_below_minimum_order",symbol=s["symbol"])
             continue

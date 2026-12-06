@@ -100,7 +100,7 @@ jobs:
           assert 'signalPopup.show(' in service and 'confirmAndOpenBinance' in service
           assert 'sound.stop()' in service and 'activeAlarmSignalId' in service
           assert 'onConfirm(signalId,noticeId)' in popup
-          for check in ('V19 原始信号','反向模式','信号时间','提醒延迟','haipai_up','haipai_down'):
+          for check in ('V40R3 原始信号','反向模式','信号时间','提醒延迟','haipai_up','haipai_down'):
             assert check in popup,check
           print('ZL_CENTER_POPUP_CONFIRM_BINANCE_INVARIANTS_PASS')
           assert 'ZL_SIGNING_STORE_FILE' in Path('android-app/app/build.gradle').read_text()

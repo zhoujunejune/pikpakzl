@@ -384,6 +384,10 @@ def tick(api,state):
             state.pop("halt_reason",None)
         save(state)
     reconcile(api,state)
+    if int(state.get("daily_stop_losses",0))>=2:
+        state["halt"]=True
+        state["halt_reason"]="daily_two_stop_losses"
+        save(state)
     if state.get("halt") or KILL_FILE.exists():
         return
 

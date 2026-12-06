@@ -57,9 +57,11 @@ jobs:
 
           resp = client.list_instances(ListInstancesRequest(page_number=1, page_size=50))
           root = as_map(resp.body)
-          data = root.get("Instances") or root.get("instances") or {}
-          data = as_map(data)
-          items = data.get("Instance") or data.get("instance") or []
+          data = root.get("Instances") or root.get("instances") or []
+          if isinstance(data, dict):
+              items = data.get("Instance") or data.get("instance") or []
+          else:
+              items = data
           if not items:
               print("FAIL: API认证成功，但没有返回轻量服务器列表。")
               print("response_fields=" + ",".join(sorted(root.keys())))

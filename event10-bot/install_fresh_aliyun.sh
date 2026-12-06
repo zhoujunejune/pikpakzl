@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+exec 2>&1
 test "$(id -u)" -eq 0
 [[ "${APP_SHA:-}" =~ ^[0-9a-f]{40}$ ]]
 [[ "${#PANEL_HASH}" -eq 60 ]] || { echo EVENT10_PANEL_HASH_LENGTH_INVALID; exit 2; }

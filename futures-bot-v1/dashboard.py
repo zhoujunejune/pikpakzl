@@ -171,9 +171,9 @@ async function refresh(){
     "尚未收到有效行情";
   if(m.lastRequestError){el("market-age").textContent+=" · 最近请求错误："+m.lastRequestError}
   el("error").style.display=s.workerError?"block":"none";el("error").textContent=s.workerError||"";
-  el("pause").disabled=working||!c.entry_enabled||c.emergency_stop;
-  el("resume").disabled=working||c.entry_enabled||c.emergency_stop;
-  el("stop").disabled=working||c.emergency_stop;
+  el("pause").disabled=working||!controlReady||!c.entry_enabled||c.emergency_stop;
+  el("resume").disabled=working||!controlReady||c.entry_enabled||c.emergency_stop;
+  el("stop").disabled=working||!controlReady||c.emergency_stop;
   const prices=(s.latestPrices&&s.latestPrices.symbols)||{};
   for(const [symbol,prefix] of [["BTCUSDT","btc"],["ETHUSDT","eth"],["BTCUSDC","btcusdc"]]){
     el(prefix+"-label").textContent=symbol+((s.configuredSymbols||[]).includes(symbol)?" · 策略监控":" · 仅行情");

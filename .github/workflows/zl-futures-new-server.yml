@@ -102,6 +102,7 @@ jobs:
       - name: Verify authenticated perpetual page, app tab, and disabled real orders
         env:
           ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+          EXPECTED_APP_SHA: ${{ github.sha }}
         run: |
           python - <<'PY'
           import base64,json,os,time,urllib.request,urllib.error
@@ -162,11 +163,15 @@ jobs:
           assert 'data-go="perpetual"' in app
           assert 'navigate(page)' in appjs
           assert 'refreshPerpetualPanel' in appjs
+          assert '控制连接正常' in appjs
+          assert 'USDC（独立模拟本金）' in appjs
+          assert '固定初始本金' in appjs
+          assert '30分钟 / 15分钟 / 5分钟 / 1分钟' in app
           for marker in ['id="pUsdtWallet"','id="pUsdcWallet"','id="pWalletTotal"','id="pPaperBalance"','id="pPositions"','id="pTrades"','id="pPause"','id="pResume"']:
               assert marker in app,marker
           with urllib.request.urlopen(request('/app/version.json'),timeout=20) as r:
               version=json.load(r)
-          assert isinstance(version.get('commit'),str) and len(version['commit'])==40
+          assert version.get('commit')==os.environ['EXPECTED_APP_SHA']
           assert '__ZL_APP_RELEASE_SHA__' not in appjs
           print('NEW_SERVER_PERPETUAL_ROUTE_AUTHENTICATED=true')
           print('NEW_SERVER_PERPETUAL_MODE='+status['mode'])

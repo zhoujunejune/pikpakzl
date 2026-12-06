@@ -11,7 +11,7 @@ class MtfStrategyTests(unittest.TestCase):
     def test_unclosed_candles_are_excluded(self):
         rows=[candle(1000,100), candle(61000,101)]
         self.assertEqual(len(_closed(rows, now_ms=60000)), 0)
-        self.assertEqual(len(_closed(rows, now_ms=120000)), 2)
+        self.assertEqual(len(_closed(rows, now_ms=122000)), 2)
 
     def test_requires_all_four_timeframes(self):
         self.assertIsNone(signal([], [], [], []))

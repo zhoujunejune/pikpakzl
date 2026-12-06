@@ -37,3 +37,15 @@ test("paper controls remain isolated and live controls are explicit",()=>{
   assert.ok(js.includes('futuresLiveControl(true)')&&js.includes('futuresLiveControl(false)'));
   assert.ok(js.includes('action:enabled?"live_on":"live_off"'));
 });
+
+test("live switch buttons are recalculated after refresh releases the busy lock",()=>{
+  assert.ok(js.includes("function syncFuturesButtons(){"));
+  assert.ok(js.includes("futuresSnapshot=s;"));
+  const start=js.indexOf("async function refreshFutures()");
+  const end=js.indexOf("async function futuresControl(action)",start);
+  const refresh=js.slice(start,end);
+  assert.ok(refresh.includes("futuresSnapshot=null;"));
+  assert.ok(refresh.includes('futuresBusy=false;\n  $("futuresRefresh").disabled=false;'));
+  assert.ok(refresh.includes("syncFuturesButtons();"));
+  assert.ok(refresh.indexOf("futuresBusy=false;")<refresh.lastIndexOf("syncFuturesButtons();"));
+});

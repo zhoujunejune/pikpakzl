@@ -831,7 +831,7 @@ window.addEventListener("pageshow",event=>{
 window.addEventListener("focus",()=>foregroundResume("focus"));
 window.addEventListener("online",()=>foregroundResume("network-online"));
 const initial=location.hash.replace("#","");
-navigate(["event10","stats","records","more"].includes(initial)?initial:"event10");
+navigate(["event10","futures","stats","records","more"].includes(initial)?initial:"event10");
 void refresh();
 void checkHotUpdate();
 setInterval(()=>void refresh(),10000);

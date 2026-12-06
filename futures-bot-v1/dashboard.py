@@ -31,9 +31,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <div class="top"><div><h1>ZL 合约机器人</h1><div class="sub">阿里云 · BTC/ETH · USDT/USDC 永续实验</div></div><span class="pill">仅模拟 · 实盘关闭</span></div>
 
 <nav class="bot-nav" aria-label="选择机器人">
-<a href="/dashboard/" class="active" aria-current="page">合约机器人</a>
-<a href="/prediction/">预测机器人</a>
-<a href="/api-keys/">交易所 API 管理</a>
+<a href="/perpetual/" class="active" aria-current="page">合约机器人</a>
+<a href="/event10/">预测机器人</a>
+<a href="/app/">交易所 API 管理</a>
 </nav>
 <div class="warn">研究测试版：无真实下单。停止新开仓不代表立即平掉已有模拟仓位；“紧急停止”会锁定新开仓，恢复前需人工检查。</div>
 <section class="card quotes">
@@ -125,7 +125,7 @@ const el=id=>document.getElementById(id);let init=false,working=false;
 const safe=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function refresh(){
  try{
-  const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
+  const r=await fetch("/perpetual/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
   const s=await r.json(),c=s.control||{};
   // Paper controls follow the paper entry switch, never the live-account preflight.
   const workerReady=s.workerRunning===true;
@@ -249,7 +249,7 @@ async function refresh(){
 async function act(action,payload){
  if(working)return;working=true;el("message").textContent="正在保存，请稍候…";
  try{
-  const r=await fetch("/api/control",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},body:JSON.stringify({action,payload})});
+  const r=await fetch("/perpetual/api/control",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},body:JSON.stringify({action,payload})});
   const j=await r.json();
   if(!r.ok)throw Error(j.error||"更新失败");
   init=false;el("message").textContent="已保存："+({"pause":"暂停新开仓","resume":"恢复模拟策略","emergency_stop":"已锁定","set_params":"模拟参数已更新"}[action]||action);

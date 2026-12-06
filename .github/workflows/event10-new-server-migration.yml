@@ -42,6 +42,8 @@ jobs:
           assert 'id="panel-futures"' in html
           assert 'data-go="futures"' in html
           assert '/futures/status' in js and '/futures/api/control' in js
+          assert 'id="futuresLiveOn"' in html and 'id="futuresLiveOff"' in html
+          assert 'futuresLiveControl(true)' in js and 'futuresLiveControl(false)' in js
           assert 'live_on' in js and 'live_off' in js
           assert 'futuresLiveControl(true)' in js and 'futuresLiveControl(false)' in js
           assert 'id="futuresLiveOn"' in html and 'id="futuresLiveOff"' in html
@@ -210,6 +212,11 @@ jobs:
           f=get('/futures/status')
           assert f.get('mode')=='paper'
           assert f.get('liveTradingEnabled') is False
+          assert f.get('liveEngineAvailable') is True
+          assert f.get('liveWorkerRunning') is True, f.get('liveWorkerError')
+          assert (f.get('liveControl') or {}).get('enabled') is False
+          assert f.get('liveHalted') is False
+          assert f.get('livePositions') == []
           assert f.get('leverageMaximum')==30
           assert abs(float(f.get('riskPerTradePercent',0))-25.0)<0.001
           assert f.get('startingBalance')==50

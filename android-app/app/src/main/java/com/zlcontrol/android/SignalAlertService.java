@@ -79,9 +79,9 @@ public final class SignalAlertService extends Service {
     // If a request fails, retry after 2s rather than waiting for the old 5s interval.
     private static final int SIGNAL_POLL_SECONDS=2;
     private static final String SIGNAL_FULL_URL="https://prediction.47-237-135-203.sslip.io/event10/api/signals?limit=50&offset=0";
-    private static final String SIGNAL_FAST_URL="https://prediction.47-237-188-69.sslip.io/event10/api/signals?limit=8&offset=0";
-    private static final String SIGNAL_WATCH_URL="https://prediction.47-237-188-69.sslip.io/event10/api/watch?after=";
-    private static final String SIGNAL_RECEIPT_URL="https://prediction.47-237-188-69.sslip.io/event10/api/alert-receipt";
+    private static final String SIGNAL_FAST_URL="https://prediction.47-237-135-203.sslip.io/event10/api/signals?limit=8&offset=0";
+    private static final String SIGNAL_WATCH_URL="https://prediction.47-237-135-203.sslip.io/event10/api/watch?after=";
+    private static final String SIGNAL_RECEIPT_URL="https://prediction.47-237-135-203.sslip.io/event10/api/alert-receipt";
     private ScheduledExecutorService executor;
     private final AlarmPlayer sound=new AlarmPlayer();
     private SignalPopupOverlay signalPopup;
@@ -212,7 +212,7 @@ public final class SignalAlertService extends Service {
         String[] credentials=SecureStore.loadLogin(this);
         if(credentials==null)throw new IllegalStateException("登录信息不可用，请重新登录");
         if(!"https".equalsIgnoreCase(url.getProtocol())||
-           !"prediction.47-237-188-69.sslip.io".equalsIgnoreCase(url.getHost()))
+           !"prediction.47-237-135-203.sslip.io".equalsIgnoreCase(url.getHost()))
             throw new SecurityException("UNTRUSTED_SIGNAL_HOST");
         HttpURLConnection conn=(HttpURLConnection)url.openConnection();
         conn.setInstanceFollowRedirects(false);

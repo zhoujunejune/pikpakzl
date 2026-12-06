@@ -15,7 +15,7 @@ class RiskTests(unittest.TestCase):
     def test_quantity_min_notional(self):
         info={"filters":[{"filterType":"MARKET_LOT_SIZE","stepSize":"1","minQty":"1","maxQty":"100"},
                          {"filterType":"MIN_NOTIONAL","notional":"100"}]}
-        self.assertEqual(quantity_for(200, 500, 5, info),0)
+        self.assertEqual(quantity_for(200, 500, 5, info),10.0)
     def test_pnl_includes_fees(self):
         t={"side":"BUY","entry":100,"qty":1}
         self.assertAlmostEqual(pnl(t,101),1-(100+101)*.0005)

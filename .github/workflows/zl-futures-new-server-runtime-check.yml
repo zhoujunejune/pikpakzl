@@ -6,6 +6,8 @@ on:
       - deploy/event10-new-aliyun-20261206
     paths:
       - ".github/workflows/zl-futures-new-server-runtime-check.yml"
+      - "mobile-app/index.html"
+      - "futures-bot-v1/dashboard.py"
   workflow_dispatch:
 
 permissions:
@@ -50,6 +52,7 @@ jobs:
           _,page=get('/perpetual/')
           html=page.decode('utf-8')
           assert '关闭模拟交易' in html and '开启模拟交易' in html
+          assert '返回海派事件合约 App' in html and 'href="/app/#perpetual"' in html
           assert 'el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;' in html
           assert 'el("resume").disabled=working||!workerReady||c.entry_enabled||c.emergency_stop;' in html
           _,app=get('/app/')
@@ -58,6 +61,8 @@ jobs:
           version=json.loads(version)
           app=app.decode('utf-8');js=js.decode('utf-8')
           assert 'id="panel-perpetual"' in app and 'data-go="perpetual"' in app
+          assert 'id="perpetualFrame"' not in app and 'src="/perpetual/"' not in app
+          assert 'href="/perpetual/"' in app and '进入永续控制台' in app
           assert 'navigate(page)' in js
           assert len(version.get('commit',''))==40
           _,event=get('/event10/api/status')

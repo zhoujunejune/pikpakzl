@@ -1,0 +1,26 @@
+name: Futures Live Readiness Regression
+on:
+  pull_request:
+    branches:
+      - deploy/event10-new-aliyun-20261206
+    paths:
+      - "futures-bot-v1/**"
+      - ".github/workflows/futures-live-readiness-ci.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r futures-bot-v1/requirements.txt
+      - name: Compile modules
+        run: python -m compileall -q futures-bot-v1
+      - name: Run offline tests
+        working-directory: futures-bot-v1
+        run: python -m unittest discover -v -p 'test_*.py'

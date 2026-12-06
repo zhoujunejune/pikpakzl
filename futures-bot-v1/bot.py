@@ -51,7 +51,7 @@ def seconds_until_binance_retry():
 
 assert MODE in ("paper", "live"), "MODE must be paper or live"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
-assert abs(RISK_FRACTION-.25)<1e-9 and 0 < MARGIN_FRACTION <= .80
+assert abs(RISK_FRACTION-.25)<1e-9 and 0 < MARGIN_FRACTION <= 1.0
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
 assert BASE_URL in ("https://fapi.binance.com", "https://testnet.binancefuture.com")
 if MODE == "live":

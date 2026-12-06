@@ -28,7 +28,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 .bot-nav a{display:block;padding:12px 8px;text-align:center;text-decoration:none;color:var(--fg);border:1px solid #3c4d6e;background:#142239;border-radius:11px;font-weight:650}
 .bot-nav a.active{background:#196bb6;border-color:#2786df}
 </style></head><body><main>
-<div class="top"><div><h1>ZL 合约机器人</h1><div class="sub">阿里云 · BTC/ETH · USDT/USDC 永续实验</div></div><span class="pill">仅模拟 · 实盘关闭</span></div>
+<div class="top"><div><h1>ZL 合约机器人</h1><div class="sub">阿里云 · BTCUSDC · 15m/5m/1m · Cross 30x 模拟</div></div><span class="pill">仅模拟 · 实盘关闭</span></div>
 
 <nav class="bot-nav" aria-label="选择机器人">
 <a href="/perpetual/" class="active" aria-current="page">合约机器人</a>
@@ -85,7 +85,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 </section>
 <section class="card"><h2>模拟风险参数</h2>
 <div class="formgrid">
-<div><label for="lev">杠杆场景</label><select id="lev"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option><option>15</option><option>20</option></select></div>
+<div><label for="lev">杠杆场景</label><select id="lev"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option>30</option></select></div>
 <div><label for="risk">单笔计划价格风险</label><select id="risk"><option value="0.005">0.5%</option><option value="0.01">1%</option><option value="0.015">1.5%</option><option value="0.02">2%</option></select></div>
 <div><label for="margin">单笔保证金比例上限</label><select id="margin"><option value="0.05">5%</option><option value="0.1">10%</option><option value="0.15">15%</option><option value="0.2">20%</option></select></div>
 </div><button class="primary" style="width:100%;margin-top:15px" onclick="saveParams()">保存模拟参数</button>

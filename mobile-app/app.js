@@ -593,6 +593,9 @@ async function refreshPerpetualPanel(){
   put("pPaperWins",(s.closedTrades??0)+" / "+(s.wins??0));
   put("pPaperStart",pMoney(s.startingBalance)+" U（独立模拟本金）");
   put("pEntryState",c.emergency_stop?"紧急锁定":c.entry_enabled?"自动模拟开仓已开启":"已暂停新开仓");
+  const btcQuote=(s.latestPrices?.symbols||{}).BTCUSDC||{};
+  put("pBtcMark",btcQuote.price?("$"+pMoney(btcQuote.price)+(btcQuote.stale?" · 已过期":" · 实时")):"暂无有效报价");
+  put("pRiskPercent",pMoney(s.riskPerTradePercent)+"%（上限25%）");
   put("pEngineError",s.workerError||((market.status&&market.status!=="market_data_received")?"行情状态："+market.status:""));
   put("pPositionCount",(s.positionDetails||[]).length+" 笔");
   const positions=s.positionDetails||[];

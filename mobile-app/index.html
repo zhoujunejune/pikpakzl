@@ -55,7 +55,7 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 .message{padding:12px;border:1px solid #dcecf8;border-radius:13px;background:#f1f8ff;font-size:12px;color:#52748e;margin-top:10px;line-height:1.65}
 .section-panel{display:none}.section-panel.active{display:block}
 .tabs{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;backdrop-filter:blur(15px);border-top:1px solid #dbeaf4;padding:8px 11px calc(9px + env(safe-area-inset-bottom));z-index:10}
-.tabs-inner{max-width:760px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.tabs-inner{max-width:760px;margin:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .tab{border:0;border-radius:14px;background:transparent;color:#7089a4;padding:8px 2px;display:flex;flex-direction:column;gap:3px;align-items:center;font-size:11px;font-weight:680}
 .tab svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.tab.selected{background:#d8edff;color:#147ecb}
 .hero{position:relative;text-align:center;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:26px 12px 20px;overflow:hidden}
@@ -184,6 +184,47 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
  </div>
  <div class="mini" id="eConnectionDetail" role="status" aria-live="polite">正在核验信号接口…</div>
 </section>
+<section id="panel-futures" class="section-panel" aria-label="BTCUSDC永续机器人">
+ <h1 class="hi">BTCUSDC 永续</h1>
+ <p class="desc">独立自动交易模块 · 与十分钟事件信号分开运行</p>
+ <div class="card">
+  <div class="card-top"><div class="card-title">机器人运行状态</div><span class="pill" id="futuresState">连接中</span></div>
+  <div class="kvline"><span class="label">交易品种</span><span class="value">BTCUSDC 永续</span></div>
+  <div class="kvline"><span class="label">运行模式</span><span class="value" id="futuresMode">读取中</span></div>
+  <div class="kvline"><span class="label">自动开仓</span><span class="value" id="futuresEntryState">读取中</span></div>
+  <div class="kvline"><span class="label">实盘下单开关</span><span class="value" id="futuresLiveState">读取中</span></div>
+  <div class="kvline"><span class="label">交易所连接</span><span class="value" id="futuresExchange">读取中</span></div>
+  <div class="message" id="futuresNotice" role="status" aria-live="polite">正在连接永续机器人服务…</div>
+  <div class="actions">
+   <button class="btn primary" id="futuresRefresh" type="button">刷新状态</button>
+   <button class="btn" id="futuresPause" type="button" disabled>暂停新开仓</button>
+   <button class="btn" id="futuresResume" type="button" disabled>恢复新开仓</button>
+  </div>
+ </div>
+ <div class="stat-row">
+  <div class="stat"><span class="k">当前持仓</span><span class="v" id="futuresPositions">—</span></div>
+  <div class="stat"><span class="k">已平仓笔数</span><span class="v" id="futuresClosed">—</span></div>
+  <div class="stat"><span class="k">已实现盈亏</span><span class="v" id="futuresPnL">—</span></div>
+ </div>
+ <div class="card">
+  <div class="card-title">风险控制</div>
+  <div class="kvline"><span class="label">最大杠杆</span><span class="value" id="futuresLeverage">≤30x</span></div>
+  <div class="kvline"><span class="label">单笔风险预算</span><span class="value" id="futuresRisk">0.25%</span></div>
+  <div class="kvline"><span class="label">每日亏损限制</span><span class="value">1%</span></div>
+  <div class="kvline"><span class="label">连续亏损保护</span><span class="value" id="futuresLossStreak">2 笔暂停</span></div>
+  <div class="kvline"><span class="label">今日开仓次数</span><span class="value" id="futuresDailyEntries">—</span></div>
+  <p class="site-footnote">杠杆是保证金上限，不用于放大风险预算；实际下单量由止损距离、交易所数量步进和可用保证金共同决定。</p>
+ </div>
+ <div class="card">
+  <div class="card-title">当前持仓</div>
+  <div id="futuresPositionList" class="records"><div class="mini">等待机器人状态…</div></div>
+ </div>
+ <div class="card">
+  <div class="card-title">最近交易</div>
+  <div id="futuresHistory" class="records"><div class="mini">等待成交记录…</div></div>
+  <p class="site-footnote">永续机器人独立记账；不会把模拟盈亏显示成真实账户收益。</p>
+ </div>
+</section>
 <section id="panel-stats" class="section-panel" aria-label="信号统计">
  <h1 class="hi">数据统计</h1><p class="desc" id="eStatsStrategy">正在核实当前策略版本 · 非真实交易收益</p>
  <div class="card">
@@ -239,6 +280,7 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 </div>
 <nav class="tabs" aria-label="底部导航"><div class="tabs-inner">
  <button class="tab selected" data-go="event10" type="button" aria-label="十分钟信号"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l5-5m-5 0v5h5"/></svg>信号</button>
+ <button class="tab" data-go="futures" type="button" aria-label="BTCUSDC永续"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-9"/><path d="M14 6h6v6"/></svg>永续</button>
  <button class="tab" data-go="stats" type="button" aria-label="统计"><svg viewBox="0 0 24 24"><path d="M4 20V11m5 9V5m5 15v-8m5 8V8"/><path d="M2 21h20"/></svg>统计</button>
  <button class="tab" data-go="records" type="button" aria-label="记录"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg>记录</button>
  <button class="tab" data-go="more" type="button" aria-label="设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>设置</button>

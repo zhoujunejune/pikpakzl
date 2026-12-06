@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Isolated Binance USD(S)-M futures experiment. NOT a proven profitable strategy.
 MODE=paper default. No external packages except requests.
-Requires ONE-WAY mode, independent account/portfolio, durable storage for live mode.
+Supports ONE-WAY and HEDGE position modes; Hedge orders must carry LONG/SHORT positionSide.
+Requires independent account/portfolio and durable storage for live mode.
 """
 import datetime as dt
 import hashlib

@@ -28,7 +28,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 .bot-nav a{display:block;padding:12px 8px;text-align:center;text-decoration:none;color:var(--fg);border:1px solid #3c4d6e;background:#142239;border-radius:11px;font-weight:650}
 .bot-nav a.active{background:#196bb6;border-color:#2786df}
 </style></head><body><main>
-<div class="top"><div><h1>ZL 合约机器人</h1><div class="sub">阿里云 · BTCUSDC · 15m/5m/1m · Cross 30x 模拟</div></div><span class="pill">仅模拟 · 实盘关闭</span></div>
+<div class="top"><div><h1>ZL 合约机器人</h1><div class="sub">阿里云 · BTCUSDC · 30m/15m/5m/1m · Cross 30x 模拟</div></div><span class="pill">仅模拟 · 实盘关闭</span></div>
 
 <nav class="bot-nav" aria-label="选择机器人">
 <a href="/perpetual/" class="active" aria-current="page">合约机器人</a>
@@ -46,7 +46,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <small>页面每5秒刷新；“策略监控”代表交易对已加入扫描。行情时间以服务器实际收到数据为准。行情超时会显示“已过期”，不能视为实时成交价。</small>
 </section>
 <section class="card"><div class="row"><h2>运行概况</h2><span id="worker" class="pill">检查中</span></div>
-<div class="grid"><div class="metric"><small>模拟统一资金池余额（U）</small><strong id="balance">—</strong></div>
+<div class="grid"><div class="metric"><small>模拟账户余额（USDC）</small><strong id="balance">—</strong></div>
 <div class="metric"><small>累计净盈亏</small><strong id="pnl">—</strong></div>
 <div class="metric"><small>已平仓 / 盈利笔数</small><strong id="wins">—</strong></div>
 <div class="metric"><small>模拟胜率</small><strong id="winrate">—</strong></div></div>
@@ -66,10 +66,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <div class="warn">这里只读取币安 USDⓈ-M 合约钱包，不代表机器人已经实盘开仓；账户余额不会增加模拟资金池的本金。</div>
 </section>
 <section class="card">
-<h2>模拟资金明细（USDT / USDC 等值）</h2>
+<h2>独立模拟USDC资金明细</h2>
 <div class="grid">
  <div class="metric"><small>共享模拟可用保证金额度</small><strong id="paper-margin-free">—</strong></div>
- <div class="metric"><small>USDT 合约占用模拟保证金</small><strong id="paper-margin-usdt">—</strong></div>
+ <div class="metric"><small>BTCUSDC占用模拟保证金</small><strong id="paper-margin-usdt">—</strong></div>
  <div class="metric"><small>BTCUSDC 占用模拟保证金</small><strong id="paper-margin-usdc">—</strong></div>
  <div class="metric"><small>BTCUSDC 累计已实现模拟盈亏</small><strong id="paper-pnl-usdc">—</strong></div>
 </div>
@@ -86,10 +86,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <section class="card"><h2>模拟风险参数</h2>
 <div class="formgrid">
 <div><label for="lev">杠杆场景</label><select id="lev"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option>30</option></select></div>
-<div><label for="risk">单笔计划价格风险</label><select id="risk"><option value="0.005">0.5%</option><option value="0.01">1%</option><option value="0.015">1.5%</option><option value="0.02">2%</option></select></div>
-<div><label for="margin">单笔保证金比例上限</label><select id="margin"><option value="0.05">5%</option><option value="0.1">10%</option><option value="0.15">15%</option><option value="0.2">20%</option></select></div>
+<div><label for="risk">固定初始本金止损比例</label><select id="risk"><option value="0.25">25%（固定）</option></select></div>
+<div><label for="margin">可用保证金使用上限</label><select id="margin"><option value="0.05">5%</option><option value="0.1">10%</option><option value="0.15">15%</option><option value="0.2">20%</option><option value="0.8">80%</option></select></div>
 </div><button class="primary" style="width:100%;margin-top:15px" onclick="saveParams()">保存模拟参数</button>
-<small>模拟共用一个资金池，USDT和USDC按1:1记账，并非真实保证金余额。杠杆只改变仓位规模上限，并非收益倍增保证；止损可能因跳空、滑点产生额外亏损。</small></section>
+<small>模拟账户为独立USDC资金池，与币安真实账户完全分离。止损价按5分钟结构位设置；仓位按固定初始本金50 USDC × 25%计算，单笔止损预算12.50 USDC。杠杆只影响仓位规模，模拟成交仍可能存在滑点偏差。</small></section>
 <section class="card"><h2>当前模拟持仓（可同时最多3个交易对）</h2>
 <div id="flat" class="sub">暂无持仓</div>
 <div id="position-fields" style="display:none">
@@ -127,11 +127,6 @@ async function refresh(){
  try{
   const r=await fetch("/perpetual/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
   const s=await r.json(),c=s.control||{};
-  // Paper controls follow the paper entry switch, never the live-account preflight.
-  const workerReady=s.workerRunning===true;
-  el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;
-  el("resume").disabled=working||!workerReady||c.entry_enabled||c.emergency_stop;
-  el("stop").disabled=working||!workerReady||c.emergency_stop;
   el("balance").textContent=fmt(s.simulatedBalance)+" U（模拟）";
   const wallet=s.futuresWallet||{},assets=wallet.assets||{},usdt=assets.USDT||{},usdc=assets.USDC||{};
   const money=v=>typeof v==="number"&&Number.isFinite(v)?v.toFixed(4):"—";
@@ -146,7 +141,7 @@ async function refresh(){
     " · 只读，不用于模拟仓位";
   const margin=s.paperMarginByAsset||{};
   el("paper-margin-free").textContent=fmt(s.paperFreeMargin)+" U";
-  el("paper-margin-usdt").textContent=fmt(margin.USDT)+" USDT等值";
+  el("paper-margin-usdt").textContent=fmt(margin.USDT)+" USDC";
   el("paper-margin-usdc").textContent=fmt(margin.USDC)+" USDC等值";
   const usdcNet=s.paperUSDCRealizedPnL;
   el("paper-pnl-usdc").textContent=(usdcNet>0?"+":"")+fmt(usdcNet)+" USDC";
@@ -156,6 +151,8 @@ async function refresh(){
   el("winrate").textContent=s.closedTrades?((s.wins||0)*100/s.closedTrades).toFixed(1)+"%":"—";
   el("worker").textContent=s.workerRunning?"行情任务运行中":"行情任务未运行";
   el("entry-status").textContent=c.emergency_stop?"紧急锁定":c.entry_enabled?"允许模拟开仓":"暂停新开仓";
+   const controlReady=typeof c.entry_enabled==="boolean"&&typeof c.emergency_stop==="boolean";
+   el("message").textContent=!controlReady?"控制状态未返回":c.emergency_stop?"紧急锁定":c.entry_enabled?"控制连接正常 · 自动模拟开仓已开启":"控制连接正常 · 已暂停新开仓";
   const m=s.marketHealth||{};
   const labels={
     market_data_received:"行情数据更新正常",

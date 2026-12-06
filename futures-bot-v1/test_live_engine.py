@@ -24,6 +24,20 @@ class LiveSwitchTests(unittest.TestCase):
     def test_corrupt_control_fails_closed(self):
         self.path.write_text("{broken")
         with self.assertRaises(Exception):live_control.read()
+    def test_uncertified_live_execution_is_blocked_before_exchange_access(self):
+        state=live_engine.blank()
+        api=MagicMock()
+        with patch.dict("os.environ", {"LIVE_EXECUTION_CERTIFIED": ""}), \
+             patch.object(live_engine,"read_control",return_value={"entry_enabled":True,"emergency_stop":False,
+                 "leverage":30,"risk_fraction":.25,"max_margin_fraction":1.0}), \
+             patch.object(live_engine.live_control,"read",return_value={"enabled":True}), \
+             patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)):
+            live_engine.tick(api,state,False)
+        self.assertTrue(state["halt"])
+        self.assertFalse(live_control.read()["enabled"])
+        api.call.assert_not_called()
+        api.positions.assert_not_called()
+
     def test_hedge_mode_uses_explicit_side(self):
         self.assertEqual(live_engine.position_side("BUY",True),"LONG")
         self.assertEqual(live_engine.position_side("SELL",True),"SHORT")

@@ -557,6 +557,29 @@ async function checkHotUpdate(onReturn=false){
 }
 // BTCUSDC futures module. It talks only to the isolated /futures/ service.
 let futuresBusy=false;
+let futuresSnapshot=null;
+// Recompute buttons whenever the status snapshot or busy state changes.
+function syncFuturesButtons(){
+ const s=futuresSnapshot;
+ const pause=$("futuresPause"),resume=$("futuresResume");
+ const liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
+ if(!s){
+  for(const el of [pause,resume,liveOn,liveOff])if(el)el.disabled=true;
+  return;
+ }
+ const ctl=s.control||{};
+ const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
+ const liveEnabled=s.liveControl?.enabled===true;
+ if(liveOn&&liveOff){
+  liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||liveEnabled;
+  liveOff.disabled=futuresBusy||!liveReady||!liveEnabled;
+  liveOn.textContent=liveEnabled?"实盘已开启":"开启实盘";
+  liveOff.textContent=liveEnabled?"关闭实盘":"实盘已关闭";
+ }
+ const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true;
+ if(pause)pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true;
+ if(resume)resume.disabled=futuresBusy||!canControl||ctl.entry_enabled!==false;
+}
 function futuresNotice(message){put("futuresNotice",message);}
 function futuresMoney(value){
  const n=Number(value);
@@ -612,19 +635,8 @@ function renderFuturesStatus(s){
  put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
  put("futuresDailyEntries",String(s.entriesToday??s.dailyEntries??s.daily_entries??0));
  put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"暂无记录":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
- const pause=$("futuresPause"),resume=$("futuresResume");
- const liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
- const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
- const liveEnabled=s.liveControl?.enabled===true;
- if(liveOn&&liveOff){
-  liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||liveEnabled;
-  liveOff.disabled=futuresBusy||!liveReady||!liveEnabled;
-  liveOn.textContent=liveEnabled?"实盘已开启":"开启实盘";
-  liveOff.textContent=liveEnabled?"关闭实盘":"实盘已关闭";
- }
- const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true;
- pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true;
- resume.disabled=futuresBusy||!canControl||ctl.entry_enabled!==false;
+ futuresSnapshot=s;
+ syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
  for(const p of (s.positionDetails||s.positions||[])){
   const row=node("div","record-row");
@@ -674,9 +686,17 @@ async function refreshFutures(){
   if(!r.ok)throw Error("HTTP "+r.status);
   renderFuturesStatus(await r.json());
  }catch(e){
+  futuresSnapshot=null;
+  syncFuturesButtons();
   put("futuresState","未连接");
   futuresNotice("永续服务暂不可用："+String(e).slice(0,130));
- }finally{futuresBusy=false;$("futuresRefresh").disabled=false;}
+ }finally{
+  futuresBusy=false;
+  $("futuresRefresh").disabled=false;
+  // renderFuturesStatus runs while the request is busy; refresh controls again
+  // after clearing busy so a ready live switch does not remain disabled forever.
+  syncFuturesButtons();
+ }
 }
 async function futuresControl(action){
  if(futuresBusy)return;

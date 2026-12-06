@@ -141,7 +141,7 @@ def public_snapshot():
             "timeframes":["30m","15m","5m","1m"],
             "marginMode":"CROSS",
             "takeProfitRule":"Long: highest high of last 5 closed 15m candles - 120 points; Short: lowest low of last 5 closed 15m candles + 120 points",
-            "stopLossRule":"Structural 5m swing stop; each trade risks at most 25% of the current simulated USDC balance at entry; the risk budget compounds down after losses",
+            "stopLossRule":"Monetary stop: estimated net loss including fees reaches 25% of the current simulated USDC balance at entry; the risk budget compounds down after losses",
             "riskBudgetUSDC":round(balance*read_control()["risk_fraction"],4),
             "consecutiveStopLosses":int(current.get("consecutive_stop_losses",0)),
             "stopAfterConsecutiveLosses":2,

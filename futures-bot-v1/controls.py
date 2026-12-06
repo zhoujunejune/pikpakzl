@@ -18,8 +18,8 @@ def validate(item):
         raise ValueError("invalid switches")
     if not isinstance(item["leverage"],int) or isinstance(item["leverage"],bool) or item["leverage"] not in (1,2,3,5,10,15,20,25,30):
         raise ValueError("invalid leverage")
-    if not isinstance(item["risk_fraction"],(int,float)) or isinstance(item["risk_fraction"],bool) or abs(float(item["risk_fraction"])-0.25)>1e-9:
-        raise ValueError("risk fraction is fixed at 25% of the initial paper principal")
+    if not isinstance(item["risk_fraction"],(int,float)) or isinstance(item["risk_fraction"],bool) or not .001<=item["risk_fraction"]<=.25:
+        raise ValueError("invalid risk fraction")
     if not isinstance(item["max_margin_fraction"],(int,float)) or isinstance(item["max_margin_fraction"],bool) or not .02<=item["max_margin_fraction"]<=.80:
         raise ValueError("invalid margin fraction")
     return item

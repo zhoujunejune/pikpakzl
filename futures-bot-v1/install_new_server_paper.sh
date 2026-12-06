@@ -216,7 +216,7 @@ print('FUTURES_PREFLIGHT_BLOCKER='+str((s.get('preflight') or {}).get('blocker')
 print('FUTURES_CONTROL='+str(s.get('control')))
 assert s.get('mode')=='paper',s.get('mode')
 assert s.get('liveTradingEnabled') is False,s.get('liveTradingEnabled')
-assert s.get('configuredSymbols')==['BTCUSDT','ETHUSDT','BTCUSDC']
+assert s.get('configuredSymbols')==['BTCUSDC']
 assert isinstance(s.get('workerRunning'),bool)
 c=s.get('control') or {}
 assert c.get('emergency_stop') is False

@@ -233,6 +233,28 @@ jobs:
           assert control.get('emergency_stop') is False
           assert control.get('leverage')==30
           assert abs(float(control.get('risk_fraction',0))-0.25)<1e-9
+          # Verify the exact control route used by the App, using OFF only.
+          # This validates the Caddy reverse-proxy path and backend same-origin guard
+          # without enabling live orders or submitting any Binance order.
+          assert 'id="futuresLiveOn"' in app and 'id="futuresLiveOff"' in app
+          assert 'futuresLiveControl(true)' in appjs and 'futuresLiveControl(false)' in appjs
+          assert '/futures/api/control' in appjs
+          import urllib.parse
+          off_req=urllib.request.Request(base+'/futures/api/control',
+              data=json.dumps({'action':'live_off'}).encode(),method='POST',headers={
+                  'Authorization':'Basic '+token,'Origin':base,
+                  'Content-Type':'application/json','X-ZL-Control':'v1',
+                  'Sec-Fetch-Site':'same-origin','Cache-Control':'no-store'})
+          with urllib.request.urlopen(off_req,timeout=18) as response:
+              off_reply=json.load(response)
+              assert response.status==200 and off_reply.get('ok') is True,off_reply
+          f_after=get('/futures/status')
+          assert f_after.get('liveTradingEnabled') is False
+          assert (f_after.get('liveControl') or {}).get('enabled') is False
+          print('HAIPAI_APP_LIVE_BUTTONS_PRESENT=true')
+          print('HAIPAI_APP_TO_ALIYUN_LIVE_CONTROL_ROUTE_OK=true')
+          print('HAIPAI_LIVE_SWITCH_CONFIRMED_OFF=true')
+          print('HAIPAI_LIVE_ORDERS_SENT=false')
           print('HAIPAI_FUTURES_PUBLIC_API_OK=true')
           print('HAIPAI_FUTURES_PAPER_BALANCE=50')
           print('HAIPAI_FUTURES_USER_STRATEGY_ACTIVE=true')

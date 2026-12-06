@@ -1,5 +1,5 @@
 import unittest
-from bot import ema, atr, signal, quantity_for, levels, pnl
+from bot import ema, atr, signal, quantity_for, levels, pnl, take_profit_from_15m, timeframe_direction
 
 class RiskTests(unittest.TestCase):
     def test_ema_flat(self):
@@ -15,12 +15,12 @@ class RiskTests(unittest.TestCase):
             {"filterType":"MIN_NOTIONAL","notional":"5"},
             {"filterType":"PRICE_FILTER","tickSize":"0.01"}]}
         # 200 USDT, 10x, 15% margin -> max notional 300
-        q=quantity_for(200, 100, 1, info)
+        q=quantity_for(200, 100, 1, info, risk_fraction=.25, margin_fraction=.15, leverage=10)
         self.assertAlmostEqual(q,3)
     def test_quantity_min_notional(self):
         info={"filters":[{"filterType":"MARKET_LOT_SIZE","stepSize":"1","minQty":"1","maxQty":"100"},
                          {"filterType":"MIN_NOTIONAL","notional":"100"}]}
-        self.assertEqual(quantity_for(200, 500, 5, info),0)
+        self.assertEqual(quantity_for(200, 500, 5, info, risk_fraction=.25, margin_fraction=.15, leverage=10),0)
     def test_pnl_includes_fees(self):
         t={"side":"BUY","entry":100,"qty":1}
         self.assertAlmostEqual(pnl(t,101),1-(100+101)*.0005)
@@ -40,7 +40,7 @@ class RiskTests(unittest.TestCase):
         rules={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"50"},
             {"filterType":"MIN_NOTIONAL","notional":"50"}]}
-        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules),0.006)
+        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules,risk_fraction=.015,margin_fraction=.15,leverage=30),0.006)
         self.assertEqual(quantity_for(api.balance("USDT"),120000,480,rules),0.)
     def test_ban_response_is_not_retried(self):
         from bot import API
@@ -60,11 +60,40 @@ class RiskTests(unittest.TestCase):
             client.call("GET","/fapi/v1/time")
         self.assertEqual(client.session.count,1)
 
+
+    def test_take_profit_uses_exact_last_five_closed_15m_candles(self):
+        candles=[]
+        for i in range(7):
+            candles.append([i,"10000","10050","9950","10010","1",i+1])
+        candles[-5][2]="10200"
+        candles[-5][3]="9800"
+        candles[-1][2]="10100"
+        candles[-1][3]="9900"
+        self.assertAlmostEqual(take_profit_from_15m("BUY",candles),10080)
+        self.assertAlmostEqual(take_profit_from_15m("SELL",candles),9920)
+
+    def test_fixed_initial_principal_risk_budget(self):
+        info={"filters":[
+            {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"100"},
+            {"filterType":"MIN_NOTIONAL","notional":"5"}]}
+        # Fixed 50 USDC initial principal x 25% = 12.5 USDC risk budget.
+        q=quantity_for(50,100,1,info,risk_fraction=.25,margin_fraction=.80,
+                       leverage=30,risk_base=50)
+        self.assertAlmostEqual(q,12.0)
+        self.assertLessEqual(q*1,12.5)
+
+    def test_timeframe_direction_requires_aligned_ema_and_rsi(self):
+        rising=[]
+        for i in range(70):
+            close=100+i
+            rising.append([i,str(close-0.2),str(close+0.5),str(close-0.5),str(close),"10",i+1])
+        self.assertEqual(timeframe_direction(rising),"BUY")
+
     def test_no_signal_flat_market(self):
         c=[]
         for i in range(160):
             c.append([i, "100", "100.1", "99.9", "100", "1", i+1])
-        self.assertIsNone(signal(c,c,c))
+        self.assertIsNone(signal(c,c,c,c))
 
 if __name__=="__main__":
     unittest.main()

@@ -12,14 +12,14 @@ echo EVENT10_SOURCE_SHA="$APP_SHA"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y ca-certificates curl gnupg python3 xz-utils
+apt-get -o DPkg::Lock::Timeout=300 install -y ca-certificates curl gnupg python3 xz-utils
 echo EVENT10_BASE_PACKAGES_READY=true
 
 # Install Node.js 22 LTS using the official NodeSource setup package.
 echo EVENT10_NODE_SOURCE_SETUP_BEGIN=true
 curl -fsSL --retry 3 --max-time 60 https://deb.nodesource.com/setup_22.x | bash -
 echo EVENT10_NODE_SOURCE_SETUP_OK=true
-apt-get install -y nodejs
+apt-get -o DPkg::Lock::Timeout=300 install -y nodejs
 echo EVENT10_NODE_PACKAGE_INSTALLED=true
 node --version | grep -E '^v22[.]'
 echo EVENT10_NODE_VERSION_OK=true
@@ -32,7 +32,7 @@ curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/a
 echo EVENT10_CADDY_REPO_READY=true
 apt-get update -y
 echo EVENT10_CADDY_APT_UPDATE_OK=true
-apt-get install -y caddy
+apt-get -o DPkg::Lock::Timeout=300 install -y caddy
 echo EVENT10_CADDY_INSTALLED=true
 
 if ! id zl-event10 >/dev/null 2>&1; then useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin zl-event10; fi

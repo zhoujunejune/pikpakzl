@@ -22,7 +22,7 @@ STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btc
 
 def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},
-            "day":None,"day_start":None,"history":[]}
+            "day":None,"daily_stop_losses":0,"halt_reason":None,"history":[]}
 
 def load():
     if not STATE_FILE.exists():
@@ -92,14 +92,24 @@ def reconcile(api,state,hedge):
             if not rows:
                 halt(state,"Closed position PnL unavailable; manual review required")
                 raise RuntimeError("Cannot verify realized PnL after exchange close")
-            state["consecutive_losses"]=int(state.get("consecutive_losses",0))+1 if net<=0 else 0
+            today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+            if state.get("day")!=today:
+                state["day"]=today
+                state["daily_stop_losses"]=0
+            # Binance income rows do not expose the closing algo type here.
+            # Count net-negative closes conservatively as stop-losses.
+            is_stop_loss=net<0
+            if is_stop_loss:
+                state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
             state["history"].append({"symbol":sym,"side":trade["side"],
                      "entry":trade["entry"],"exit":None,"net":net,
-                     "reason":"EXCHANGE_POSITION_CLOSED","at":int(time.time())})
+                     "reason":"STOP_LOSS" if is_stop_loss else "EXCHANGE_POSITION_CLOSED",
+                     "at":int(time.time())})
             state["history"]=state["history"][-300:]
             del owned[sym]
-            if state["consecutive_losses"]>=2:
+            if state["daily_stop_losses"]>=2:
                 state["halt"]=True
+                state["halt_reason"]="daily_two_stop_losses"
                 live_control.save_enabled(False)
             persist(state)
             bot.log("futures_exchange_position_closed",symbol=sym)
@@ -195,12 +205,18 @@ def tick(api,state,hedge):
     if bot.KILL_FILE.exists():
         halt(state,"Kill file present")
         return
+    # Daily stop counter uses UTC day boundaries; only its own daily latch auto-resets.
+    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    if state.get("day")!=today:
+        state["day"]=today
+        state["daily_stop_losses"]=0
+        if state.get("halt_reason")=="daily_two_stop_losses":
+            state["halt"]=False
+            state["halt_reason"]=None
+        persist(state)
     # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
-    unknown=reconcile(api,state,hedge) if state["live_positions"] or active else []
+    unknown=reconcile(api,state,hedge) if state["live_positions"] or active else [] 
     if state["halt"] or not active or not controls["entry_enabled"] or controls["emergency_stop"]:
-        return
-    if int(state.get("consecutive_losses",0))>=2:
-        halt(state,"Two consecutive live losses; manual review required")
         return
     if unknown:
         halt(state,"Manual or foreign exchange position found")
@@ -209,15 +225,7 @@ def tick(api,state,hedge):
         halt(state,"Unresolved prior order intent")
         return
     available,equity=wallet_assets(api)
-    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    total=sum(equity.values())
-    if state["day"]!=today:
-        state["day"]=today
-        state["day_start"]=total
-        persist(state)
-    if total < state["day_start"]*(1-bot.DAILY_LOSS_FRACTION):
-        halt(state,"Daily loss threshold breached")
-        return
+    # No daily PnL/percentage circuit breaker; the daily stop-loss counter is the user's limit.
     markets=api.info()
     candidates=[]
     for sym in SYMBOLS:
@@ -304,7 +312,7 @@ def snapshot(worker,quotes):
       "strategy":STRATEGY_VERSION,
       "strategyVersion":STRATEGY_VERSION,
       "leverageConfigured":30,"riskPerTradePercent":25.0,
-      "consecutiveLosses":int(state.get("consecutive_losses",0)),
-      "consecutiveLossLimit":2,
+      "dailyStopLosses":int(state.get("daily_stop_losses",0)),
+      "dailyStopLossLimit":2,
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

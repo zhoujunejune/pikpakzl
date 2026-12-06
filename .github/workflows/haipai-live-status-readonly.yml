@@ -1,0 +1,37 @@
+name: Haipai BTCUSDC live status read-only check
+on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - '.github/workflows/haipai-live-status-readonly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read current BTCUSDC live switch state (no changes)
+        env:
+          ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64,json,os,urllib.request
+          base='https://prediction.47-237-135-203.sslip.io'
+          pw=os.environ.get('ZL_PANEL_PASSWORD','')
+          assert len(pw)>=10,'PANEL_AUTH_SECRET_MISSING'
+          auth='Basic '+base64.b64encode(('zl:'+pw).encode()).decode()
+          req=urllib.request.Request(base+'/futures/status',headers={
+              'Authorization':auth,'Cache-Control':'no-store'})
+          with urllib.request.urlopen(req,timeout=20) as r:
+              assert r.status==200
+              s=json.load(r)
+          print('LIVE_SWITCH_ENABLED='+str((s.get('liveControl') or {}).get('enabled') is True).lower())
+          print('LIVE_TRADING_ENABLED='+str(s.get('liveTradingEnabled') is True).lower())
+          print('LIVE_WORKER_RUNNING='+str(s.get('liveWorkerRunning') is True).lower())
+          print('LIVE_HALTED='+str(s.get('liveHalted') is True).lower())
+          print('LIVE_PREFLIGHT_READY='+str((s.get('preflight') or {}).get('canEnableRealTrading') is True).lower())
+          print('LIVE_POSITIONS_COUNT='+str(len(s.get('livePositions') or [])))
+          print('STATUS_CHECK_READ_ONLY=true')
+          PY

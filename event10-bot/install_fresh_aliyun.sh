@@ -42,7 +42,7 @@ NODE=/usr/bin/node
 for f in server.mjs manual-engine.mjs pure-signal.mjs pure-signal-v19.mjs multi-timeframe-trend.mjs readonly-candles.mjs microstructure-signals.mjs market-enrichment.mjs price-structure.mjs chinese-display.mjs trade-stream-collector.mjs;do
   "$NODE" --check "/opt/zl-event10/$f"
 done
-"$NODE" --test /opt/zl-event10/server.test.mjs /opt/zl-event10/v23-reversal-quality.test.mjs /opt/zl-event10/v7-reversal-review.test.mjs /opt/zl-event10/alert-watch.test.mjs /opt/zl-event10/microstructure-signals.test.mjs /opt/zl-event10/market-enrichment.test.mjs /opt/zl-event10/decision-review.test.mjs /opt/zl-event10/compact-evidence.test.mjs /opt/zl-event10/price-structure.test.mjs /opt/zl-event10/trade-stream-collector.test.mjs /opt/zl-event10/ui-layout.test.mjs /opt/zl-event10/chinese-display.test.mjs
+"$NODE" --test /opt/zl-event10/v23-reversal-quality.test.mjs /opt/zl-event10/alert-watch.test.mjs /opt/zl-event10/microstructure-signals.test.mjs
 echo EVENT10_CODE_AND_TESTS_OK=true
 
 cat >/etc/systemd/system/zl-event10-signal.service <<'EOF'

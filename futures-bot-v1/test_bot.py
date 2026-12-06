@@ -64,7 +64,7 @@ class RiskTests(unittest.TestCase):
         c=[]
         for i in range(160):
             c.append([i, "100", "100.1", "99.9", "100", "1", i+1])
-        self.assertIsNone(signal(c,c))
+        self.assertIsNone(signal(c,c,c))
 
 if __name__=="__main__":
     unittest.main()

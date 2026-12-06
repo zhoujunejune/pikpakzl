@@ -58,19 +58,28 @@ jobs:
           )
           response = client.list_instances(request)
           body = response.body
-          instances = getattr(body, "instances", None)
-          items = getattr(instances, "instance", []) if instances else []
           request_id = getattr(body, "request_id", "unknown")
           print(f"API_CALL=SUCCESS request_id={request_id}")
+          payload = body.to_map() if hasattr(body, "to_map") else {}
+          instances = payload.get("Instances") or payload.get("instances") or {}
+          if isinstance(instances, dict):
+              items = instances.get("Instance") or instances.get("instance") or []
+          elif isinstance(instances, list):
+              items = instances
+          else:
+              items = []
           if not items:
-              print("API_CALL=SUCCESS，但未返回指定实例；请核对实例 ID、地域和账号归属。")
+              print("API_CALL=SUCCESS；返回结构中未发现实例列表。返回字段：" + ",".join(sorted(payload.keys())))
+              print(json.dumps(payload, ensure_ascii=False, default=str)[:6000])
               sys.exit(3)
           for item in items:
+              if not isinstance(item, dict):
+                  item = item.to_map() if hasattr(item, "to_map") else {}
               print(
                   "INSTANCE_FOUND"
-                  f" name={getattr(item, 'instance_name', 'unknown')}"
-                  f" status={getattr(item, 'status', 'unknown')}"
-                  f" public_ip={getattr(item, 'public_ip_address', 'unknown')}"
-                  f" instance_id={getattr(item, 'instance_id', 'unknown')}"
+                  f" name={item.get('InstanceName', item.get('instance_name', 'unknown'))}"
+                  f" status={item.get('Status', item.get('status', 'unknown'))}"
+                  f" public_ip={item.get('PublicIpAddress', item.get('public_ip_address', 'unknown'))}"
+                  f" instance_id={item.get('InstanceId', item.get('instance_id', 'unknown'))}"
               )
           PY

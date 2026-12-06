@@ -201,7 +201,19 @@ jobs:
           assert f.get('liveTradingEnabled') is False
           assert f.get('leverageMaximum')==30
           assert abs(float(f.get('riskPerTradePercent',0))-0.25)<0.001
+          assert f.get('startingBalance')==50
+          assert f.get('configuredSymbols')==['BTCUSDC']
+          assert f.get('strategyVersion')=='BTCUSDC_MTF_V1'
+          assert f.get('workerRunning') is True, f.get('workerError')
+          control=f.get('control') or {}
+          assert control.get('entry_enabled') is True
+          assert control.get('emergency_stop') is False
+          assert control.get('leverage')==30
+          assert abs(float(control.get('risk_fraction',0))-0.0025)<1e-9
           print('HAIPAI_FUTURES_PUBLIC_API_OK=true')
+          print('HAIPAI_FUTURES_PAPER_BALANCE=50')
+          print('HAIPAI_FUTURES_MTF_STRATEGY_ACTIVE=true')
+          print('HAIPAI_FUTURES_AUTO_PAPER_WORKER_RUNNING=true')
           print('HAIPAI_FUTURES_MODE_PAPER=true')
           print('HAIPAI_FUTURES_LIVE_ORDERS_DISABLED=true')
           PY

@@ -6,6 +6,7 @@ Never adopts foreign positions, retries an uncertain entry or fabricates fills.
 """
 import datetime as dt
 import json
+import os
 import time
 import uuid
 
@@ -14,7 +15,7 @@ import live_control
 from controls import read_control
 from position_view import view as position_view
 
-SYMBOLS=tuple(bot.SYMBOLS)
+SYMBOLS=("BTCUSDC",) if bot.MODE=="live" else tuple(bot.SYMBOLS)
 
 def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},
@@ -111,7 +112,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
             raise RuntimeError("Untracked exchange position found; refusing entry")
     api.call("POST","/fapi/v1/leverage",{"symbol":sym,"leverage":leverage},signed=True)
     try:
-        api.call("POST","/fapi/v1/marginType",{"symbol":sym,"marginType":"ISOLATED"},signed=True)
+        api.call("POST","/fapi/v1/marginType",{"symbol":sym,"marginType":"CROSSED"},signed=True)
     except Exception as exc:
         if "-4046" not in str(exc):raise
     cid="ZLF_"+uuid.uuid4().hex[:22]
@@ -131,7 +132,19 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Exchange did not confirm filled position")
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
-    stop,tp=bot.levels(s["side"],entry,s["distance"])
+    risk_budget=float(state.get("entry_risk_budget_usdc",0))
+    if risk_budget<=0:
+        halt(state,"Missing persisted 25% entry risk budget")
+        try:flatten(api,p,hedge)
+        except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
+        raise RuntimeError("Missing risk budget; position emergency close attempted")
+    stop=bot.money_stop_price(s["side"],entry,abs(float(p["positionAmt"])),risk_budget)
+    tp=float(s["tp"])
+    if (s["side"]=="BUY" and not stop<entry<tp) or (s["side"]=="SELL" and not tp<entry<stop):
+        halt(state,"Risk stop and 15m target are inconsistent")
+        try:flatten(api,p,hedge)
+        except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
+        raise RuntimeError("Invalid protective levels; position emergency close attempted")
     close_side="SELL" if s["side"]=="BUY" else "BUY"
     base={"algoType":"CONDITIONAL","symbol":sym,"side":close_side,
           "closePosition":"true","workingType":"MARK_PRICE"}
@@ -171,6 +184,12 @@ def tick(api,state,hedge):
         return
     # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
     unknown=reconcile(api,state,hedge) if state["live_positions"] or active else []
+    # This prototype is not production-certified. Require a separate, explicit
+    # operator certification after testnet, order-recovery and risk-settlement audits.
+    # The production paper service never sets this variable.
+    if active and os.getenv("LIVE_EXECUTION_CERTIFIED") != "YES":
+        halt(state,"Live execution certification incomplete; real entries blocked")
+        return
     if state["halt"] or not active or not controls["entry_enabled"] or controls["emergency_stop"]:
         return
     if unknown:
@@ -196,7 +215,8 @@ def tick(api,state,hedge):
         market=markets.get(sym)
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
             continue
-        s=bot.signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        s=bot.signal(api.candles(sym,"30m"),api.candles(sym,"15m"),
+                     api.candles(sym,"5m"),api.candles(sym,"1m"))
         if not s:continue
         s["symbol"]=sym
         key=str(sym)+"-"+str(s["candle_close"])
@@ -211,11 +231,16 @@ def tick(api,state,hedge):
         if abs(price-s["price"])/s["price"]>.002:continue
         asset=bot.margin_asset(sym)
         wallet=available[asset]
+        if sym!="BTCUSDC":
+            halt(state,"Live symbol is restricted to BTCUSDC")
+            return
         q=bot.quantity_for(wallet,price,s["distance"],market,
-               risk_fraction=controls["risk_fraction"],margin_fraction=controls["max_margin_fraction"],
-               leverage=controls["leverage"])
+               risk_fraction=0.25,margin_fraction=1.0,
+               leverage=30,full_margin=True)
         if q<=0:continue
-        enter(api,state,s,q,market,hedge,controls["leverage"])
+        state["entry_risk_budget_usdc"]=round(equity["USDC"]*0.25,8)
+        persist(state)
+        enter(api,state,s,q,market,hedge,30)
         available,_=wallet_assets(api)
         # Intentionally no global one-position limit or post-close cooldown.
 
@@ -248,6 +273,6 @@ def snapshot(worker,quotes):
       "preflight":worker.get("preflight"),"halted":state["halt"],
       "pendingOrderUncertain":bool(state["pending"]),
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
-      "strategy":"5m closed breakout + 1h EMA trend; volume >1.3x",
+      "strategy":"BTCUSDC 30m regime + 15m direction + 5m pullback/breakout-retest + 1m execution",
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

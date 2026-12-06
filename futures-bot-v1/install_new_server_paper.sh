@@ -180,7 +180,6 @@ Environment=SYMBOLS=BTCUSDC
 Environment=LEVERAGE=30
 Environment=RISK_FRACTION=0.25
 Environment=MAX_MARGIN_FRACTION=0.80
-Environment=MAX_DAILY_LOSS_FRACTION=0.08
 Environment=PAPER_TAKER_FEE=0.0005
 Environment=LOOP_SECONDS=30
 ExecStart=/opt/zl-futures-bot/venv/bin/python -u futures-bot-v1/serve.py

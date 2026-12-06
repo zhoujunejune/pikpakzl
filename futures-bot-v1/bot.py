@@ -31,7 +31,6 @@ SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).spli
 LEVERAGE = int(os.getenv("LEVERAGE", "30"))
 RISK_FRACTION = env_float("RISK_FRACTION", ".25")
 MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".80")
-DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".08")
 PAPER_BALANCE = env_float("PAPER_BALANCE", "50")
 TAKER_FEE = env_float("PAPER_TAKER_FEE", ".0005")
 LOOP_SECONDS = max(20, int(os.getenv("LOOP_SECONDS", "30")))
@@ -52,7 +51,6 @@ def seconds_until_binance_retry():
 assert MODE in ("paper", "live"), "MODE must be paper or live"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert abs(RISK_FRACTION-.25)<1e-9 and 0 < MARGIN_FRACTION <= .80
-assert 0 < DAILY_LOSS_FRACTION <= .20
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
 assert BASE_URL in ("https://fapi.binance.com", "https://testnet.binancefuture.com")
 if MODE == "live":
@@ -79,7 +77,7 @@ def load():
         return {"balance":PAPER_BALANCE, "paper_starting_balance":PAPER_BALANCE,
                 "paper_strategy_version":"BTCUSDC_MTF_30M_15M_5M_1M_V2",
                 "day":None, "day_start":PAPER_BALANCE, "trade":None, "pending":None,
-                "halt":False, "last_signal":None, "last_exit":0, "history":[]}
+                "halt":False, "consecutive_stop_losses":0, "last_signal":None, "last_exit":0, "history":[]}
     state=json.loads(STATE_FILE.read_text())
     if MODE=="paper" and "paper_starting_balance" not in state:
         # Rebase legacy 200-U paper accounts to the requested 50-USDC principal
@@ -93,6 +91,7 @@ def load():
         state["day_start"]=state["balance"]
         state["paper_strategy_version"]="BTCUSDC_MTF_30M_15M_5M_1M_V2"
         save(state)
+    state.setdefault("consecutive_stop_losses", 0)
     return state
 
 class API:
@@ -362,6 +361,14 @@ def pnl(trade, exit_price):
     return ((exit_price-trade["entry"])*trade["qty"]*direction
             - (exit_price+trade["entry"])*trade["qty"]*TAKER_FEE)
 
+def update_paper_loss_streak(state, reason):
+    if reason == "STOP":
+        state["consecutive_stop_losses"] = int(state.get("consecutive_stop_losses", 0)) + 1
+    else:
+        state["consecutive_stop_losses"] = 0
+    return state["consecutive_stop_losses"]
+
+
 def reconcile(api,state):
     if MODE=="paper":
         # Every simulated symbol has its own stop/take-profit and settlement.
@@ -373,8 +380,10 @@ def reconcile(api,state):
             if hit_stop or hit_tp:
                 result=pnl(trade,mark)
                 state["balance"]+=result
+                reason = "STOP" if hit_stop else "TAKE_PROFIT"
                 state["history"].append({"trade":trade,"exit":mark,"net":result,
-                    "reason":"STOP" if hit_stop else "TAKE_PROFIT","at":int(time.time())})
+                    "reason":reason,"at":int(time.time())})
+                update_paper_loss_streak(state, reason)
                 state["history"]=state["history"][-500:]
                 state["paper_positions"].pop(symbol)
                 state["last_exit"]=time.time()  # informational only; no paper cooldown
@@ -440,7 +449,7 @@ def paper_enter(api,state,s,quantity,leverage=None):
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
                     "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
-                     "risk_budget_usdc":round(PAPER_BALANCE*(read_control()["risk_fraction"] if MODE=="paper" else RISK_FRACTION),4),
+                     "risk_budget_usdc":round(state["balance"]*(read_control()["risk_fraction"] if MODE=="paper" else RISK_FRACTION),4),
                      "strategy_version":s.get("strategyVersion","legacy")}
     save(state)
     log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp)
@@ -544,9 +553,12 @@ def tick(api,state):
                 "USDC":live_balances["USDC"]}
         state["day"]=today
         state["day_start"]=balance if MODE=="paper" else sum(state["day_start_assets"].values())
+        if MODE=="paper":
+            state["consecutive_stop_losses"]=0
         save(state)
-    if balance < state["day_start"]*(1-DAILY_LOSS_FRACTION):
-        log("daily_loss_limit",current=balance,reference=state["day_start"])
+    if MODE=="paper" and int(state.get("consecutive_stop_losses",0)) >= 2:
+        log("two_consecutive_stop_losses_daily_halt",day=today,
+            consecutive_stop_losses=state["consecutive_stop_losses"])
         return
     if MODE=="live" and api.positions():
         log("foreign_position_prevents_entry")
@@ -601,7 +613,7 @@ def tick(api,state):
                        risk_fraction=control["risk_fraction"] if control else None,
                        margin_fraction=paper_margin_fraction if MODE=="paper" else None,
                        leverage=paper_leverage if MODE=="paper" else None,
-                       risk_base=PAPER_BALANCE if MODE=="paper" else None)
+                       risk_base=balance if MODE=="paper" else None)
         if q<=0:
             log("skip_below_minimum_order",symbol=s["symbol"])
             continue

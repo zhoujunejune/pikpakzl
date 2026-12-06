@@ -555,10 +555,121 @@ async function checkHotUpdate(onReturn=false){
   put("appUpdateState","热更新检查暂不可用，现有页面继续运行");
  }
 }
+
+/* Native BTCUSDC perpetual paper panel. Real wallet is read-only; paper ledger is separate. */
+let pRefreshBusy=false,pControlBusy=false,pLastSnapshot=null;
+const pMoney=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:4}):"—";
+const pQty=v=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("en-US",{maximumFractionDigits:8}):"—";
+const pSafe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pTime=v=>v?new Date(typeof v==="number"?v*1000:v).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}):"—";
+async function refreshPerpetualPanel(){
+ if(pRefreshBusy||document.hidden)return;
+ pRefreshBusy=true;
+ try{
+  const response=await fetch("/perpetual/status",{cache:"no-store",credentials:"same-origin",headers:{"Accept":"application/json"}});
+  if(!response.ok)throw Error("HTTP "+response.status);
+  const s=await response.json();pLastSnapshot=s;
+  const wallet=s.futuresWallet||{},assets=wallet.assets||{},usdt=assets.USDT||{},usdc=assets.USDC||{};
+  const total=(a,b)=>typeof a==="number"&&Number.isFinite(a)&&typeof b==="number"&&Number.isFinite(b)?pMoney(a+b)+" U":"—";
+  put("pUsdtWallet",pMoney(usdt.walletBalance)+" USDT");
+  put("pUsdcWallet",pMoney(usdc.walletBalance)+" USDC");
+  put("pUsdtAvailable",pMoney(usdt.availableBalance)+" USDT");
+  put("pUsdcAvailable",pMoney(usdc.availableBalance)+" USDC");
+  put("pWalletTotal",total(usdt.walletBalance,usdc.walletBalance));
+  put("pAvailableTotal",total(usdt.availableBalance,usdc.availableBalance));
+  const walletLabels={ok:"账户已连接",stale:"余额数据已过期",refresh_failed:"读取失败·显示上次数据",exchange_restricted:"币安访问受限",unavailable:"账户余额未取得"};
+  pill("pWalletState",wallet.status==="ok"?"good":"bad",walletLabels[wallet.status]||"账户状态未知");
+  put("pWalletTime",(wallet.asOf?"更新时间："+pTime(wallet.asOf):"尚无账户余额时间戳")+" · U 本位合约账户 · 只读");
+  const c=s.control||{},market=s.marketHealth||{};
+  pill("pEngineState",s.workerRunning===true?"good":"bad",s.workerRunning===true?"模拟引擎运行中":"模拟引擎未运行");
+  put("pPaperBalance",pMoney(s.simulatedBalance)+" U");
+  const pnl=Number(s.simulatedPnL);
+  put("pPaperPnl",(Number.isFinite(pnl)&&pnl>0?"+":"")+pMoney(pnl)+" U");
+  $("pPaperPnl").className="v"+(pnl>0?" uptext":pnl<0?" downtext":"");
+  put("pPaperWinrate",s.closedTrades?((Number(s.wins)||0)*100/Number(s.closedTrades)).toFixed(1)+"%":"—");
+  put("pPaperFree",pMoney(s.paperFreeMargin)+" U");
+  put("pPaperWins",(s.closedTrades??0)+" / "+(s.wins??0));
+  put("pPaperStart",pMoney(s.startingBalance)+" U（独立模拟本金）");
+  put("pEntryState",c.emergency_stop?"紧急锁定":c.entry_enabled?"自动模拟开仓已开启":"已暂停新开仓");
+  put("pEngineError",s.workerError||((market.status&&market.status!=="market_data_received")?"行情状态："+market.status:""));
+  put("pPositionCount",(s.positionDetails||[]).length+" 笔");
+  const positions=s.positionDetails||[];
+  $("pPositions").replaceChildren();
+  if(!positions.length){
+   const empty=document.createElement("div");empty.className="mini";
+   empty.textContent=(s.positions||[]).length?"模拟仓数据不完整，暂不展示估算盈亏":"当前没有模拟持仓，等待策略信号";
+   $("pPositions").append(empty);
+  }else{
+   for(const p of positions){
+    const side=p.side==="BUY"?"做多":"做空",profit=p.estimatedNetPnl;
+    const item=document.createElement("div");item.className="record";
+    const head=document.createElement("div");head.className="record-head";
+    const title=document.createElement("b");title.className=p.side==="BUY"?"uptext":"downtext";title.textContent=(p.symbol||"BTCUSDC")+" · "+side;
+    const lev=document.createElement("span");lev.className="pill";lev.textContent=(p.leverage||c.leverage||30)+"x · 模拟仓";
+    head.append(title,lev);item.append(head);
+    const grid=document.createElement("div");grid.className="record-signal-grid";
+    for(const [label,value] of [
+      ["模拟开仓价",p.entryPrice],["当前标记价",p.markPrice],["止盈价",p.takeProfitPrice],
+      ["止损价",p.stopPrice],["持仓数量",p.quantity],["浮动净盈亏",profit]
+    ]){
+     const block=document.createElement("div");block.className="record-price-block";
+     const l=document.createElement("div");l.className="record-price-label";l.textContent=label;
+     const v=document.createElement("div");v.className="record-price-value";
+     v.textContent=label==="持仓数量"?pQty(value):label==="浮动净盈亏"?(value===null?"行情过期":(value>0?"+":"")+pMoney(value)+" "+(p.marginAsset||"USDC")):pMoney(value);
+     if(label==="浮动净盈亏"&&typeof value==="number")v.classList.add(value>0?"uptext":value<0?"downtext":"");
+     block.append(l,v);grid.append(block);
+    }
+    item.append(grid);
+    const note=document.createElement("div");note.className="record-note";
+    note.textContent="开仓时间："+pTime(p.openAt)+" · "+(p.markPriceStale?"行情已过期":"标记价格更新正常")+" · 全仓 Cross";
+    item.append(note);$("pPositions").append(item);
+   }
+  }
+  const trades=s.lastTrades||[];$("pTrades").replaceChildren();
+  if(!trades.length){const e=document.createElement("div");e.className="mini";e.textContent="暂无已平仓模拟交易";$("pTrades").append(e);}
+  else for(const t of trades.slice().reverse()){
+   const row=document.createElement("div");row.className="record";
+   const head=document.createElement("div");head.className="record-head";
+   const name=document.createElement("b");name.textContent=(t.symbol||"BTCUSDC")+" · "+(t.side==="BUY"?"做多":t.side==="SELL"?"做空":"");
+   const net=document.createElement("b");net.className=Number(t.net)>0?"uptext":Number(t.net)<0?"downtext":"";
+   net.textContent=(Number(t.net)>0?"+":"")+pMoney(t.net)+" "+(t.marginAsset||"USDC");
+   head.append(name,net);row.append(head);
+   const note=document.createElement("div");note.className="record-note";note.textContent=pTime(t.at)+" · "+(t.reason==="STOP"?"止损平仓":t.reason==="TAKE_PROFIT"?"止盈平仓":t.reason||"模拟平仓");
+   row.append(note);$("pTrades").append(row);
+  }
+  const marketText={market_data_received:"行情正常",market_data_stale:"行情超时",waiting_first_market_data:"等待行情",exchange_restricted:"币安访问受限",request_failed:"行情请求失败",engine_stopped:"行情任务停止"};
+  if(market.status&&market.status!=="market_data_received")put("pEngineError",(s.workerError||"")+" "+(marketText[market.status]||market.status));
+  $("pPause").disabled=pControlBusy||!s.workerRunning||!c.entry_enabled||c.emergency_stop;
+  $("pResume").disabled=pControlBusy||!s.workerRunning||c.entry_enabled||c.emergency_stop;
+  $("pEmergency").disabled=pControlBusy||!s.workerRunning||c.emergency_stop;
+ }catch(error){
+  pill("pWalletState","bad","连接失败");
+  put("pWalletTime","永续服务暂时无法读取："+String(error.message||error));
+  pill("pEngineState","bad","服务连接失败");
+ }finally{pRefreshBusy=false;}
+}
+async function perpetualAction(action){
+ if(pControlBusy)return;
+ pControlBusy=true;
+ for(const id of ["pPause","pResume","pEmergency"])$(id).disabled=true;
+ put("pControlMessage","正在提交控制指令…");
+ try{
+  const response=await fetch("/perpetual/api/control",{method:"POST",credentials:"same-origin",cache:"no-store",
+   headers:{"Content-Type":"application/json","X-ZL-Control":"v1","Accept":"application/json"},
+   body:JSON.stringify({action})});
+  const data=await response.json();
+  if(!response.ok||data.ok!==true)throw Error(data.error||"HTTP "+response.status);
+  put("pControlMessage",action==="pause"?"已暂停新开仓；已有模拟仓继续按止盈止损管理":
+   action==="resume"?"已恢复自动模拟开仓":"已紧急锁定新开仓；已有模拟仓仍按原止盈止损管理");
+ }catch(error){put("pControlMessage","操作未成功："+String(error.message||error));}
+ finally{pControlBusy=false;await refreshPerpetualPanel();}
+}
+
 function navigate(page){
  for(const el of document.querySelectorAll(".section-panel"))el.classList.toggle("active",el.id==="panel-"+page);
  for(const el of document.querySelectorAll(".tab"))el.classList.toggle("selected",el.dataset.go===page);
  if(page==="records")void loadMoreEventSignals();
+ if(page==="perpetual")void refreshPerpetualPanel();
  if(page==="stats"||page==="event10")refreshTradeJournal();
  history.replaceState(null,"","#"+page);
  window.scrollTo({top:0,behavior:"instant"});
@@ -689,6 +800,9 @@ refreshTradeJournal();
 for(const btn of document.querySelectorAll("[data-go]"))btn.addEventListener("click",()=>navigate(btn.dataset.go));
 configureReverseAlertSetting();
 $("refresh").addEventListener("click",()=>void refresh());
+ $("pPause").addEventListener("click",()=>void perpetualAction("pause"));
+ $("pResume").addEventListener("click",()=>void perpetualAction("resume"));
+ $("pEmergency").addEventListener("click",()=>{if(confirm("确认紧急停止新开仓？已有模拟仓仍按止盈止损规则管理。"))void perpetualAction("emergency_stop");});
 $("eRecordScroll").addEventListener("scroll",onEventHistoryScroll,{passive:true});
 $("hotUpdateButton").addEventListener("click",()=>window.location.reload());
 $("manualCheck").addEventListener("click",async()=>{
@@ -756,5 +870,6 @@ setInterval(()=>{if(!document.hidden)refreshTradeJournal();},60000);
 // On the 10-minute screen, show server-confirmed signals in around 3s while visible.
 // Native Android notification service works independently when this page is hidden.
 setInterval(()=>{if(location.hash==="#event10")void refreshEvent10Only();},3000);
+ setInterval(()=>{if(location.hash==="#perpetual")void refreshPerpetualPanel();},5000);
 setInterval(()=>{if(!document.hidden)void checkHotUpdate();},60000);
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/app/sw.js",{scope:"/app/"}).catch(()=>{}));

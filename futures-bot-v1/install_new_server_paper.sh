@@ -82,6 +82,7 @@ WorkingDirectory=/opt/zl-futures-bot/src
 Environment=MODE=paper
 Environment=PORT=13022
 Environment=BIND_HOST=127.0.0.1
+Environment=PUBLIC_ORIGIN=https://prediction.47-237-135-203.sslip.io
 Environment=STATE_FILE=/var/lib/zl-futures-bot/futures-state.json
 Environment=KILL_FILE=/var/lib/zl-futures-bot/KILL
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json
@@ -106,7 +107,7 @@ ProtectSystem=strict
 ReadWritePaths=/var/lib/zl-futures-bot
 CapabilityBoundingSet=
 UMask=0077
-MemoryMax=700M
+MemoryMax=400M
 [Install]
 WantedBy=multi-user.target
 EOF

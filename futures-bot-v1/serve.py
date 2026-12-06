@@ -58,6 +58,8 @@ def worker():
             "outboundAllowed":check.get("outboundAllowed",False),
             "credentialNamesPresent":check.get("keyPresent",False) and check.get("secretPresent",False),
             "authenticated":check.get("authenticated",False),
+            "accountView":check.get("accountView"),
+            "notice":check.get("notice"),
             "testOrderPermission":check.get("tradePermissionTested",False),
             "blocker":("双向持仓模式已兼容，开启时验证交易权限" if bot.MODE=="live" and check.get("authenticated") and check.get("blocker")=="existing_positions_or_hedge_mode" else check.get("blocker")),
         }

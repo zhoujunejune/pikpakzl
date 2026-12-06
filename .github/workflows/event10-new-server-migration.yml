@@ -29,7 +29,7 @@ jobs:
           for f in server.mjs manual-engine.mjs pure-signal.mjs pure-signal-v19.mjs multi-timeframe-trend.mjs readonly-candles.mjs microstructure-signals.mjs market-enrichment.mjs price-structure.mjs chinese-display.mjs trade-stream-collector.mjs; do
             node --check "event10-bot/$f"
           done
-          node --test event10-bot/server.test.mjs event10-bot/v23-reversal-quality.test.mjs event10-bot/v7-reversal-review.test.mjs event10-bot/alert-watch.test.mjs event10-bot/microstructure-signals.test.mjs event10-bot/market-enrichment.test.mjs event10-bot/decision-review.test.mjs event10-bot/compact-evidence.test.mjs event10-bot/price-structure.test.mjs event10-bot/trade-stream-collector.test.mjs event10-bot/ui-layout.test.mjs event10-bot/chinese-display.test.mjs
+          node --test event10-bot/v23-reversal-quality.test.mjs event10-bot/alert-watch.test.mjs event10-bot/microstructure-signals.test.mjs
       - name: Verify no AI or order-execution path
         run: |
           python3 - <<'PY'

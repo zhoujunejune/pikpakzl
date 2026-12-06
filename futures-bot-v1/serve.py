@@ -221,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
                     "authenticated":check.get("authenticated",False),
                     "accountView":check.get("accountView"),
                     "notice":check.get("notice"),
+                    "errorClass":check.get("errorClass"),
+                    "httpError":check.get("httpError"),
                     "testOrderPermission":False,
                     "blocker":check.get("blocker"),
                 }

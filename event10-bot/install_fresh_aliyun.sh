@@ -80,6 +80,14 @@ install -o root -g root -m 0644 "$STAGE/app-icon-512.png" "$APP_DIR/icon-512.png
 install -o root -g root -m 0644 "$STAGE/app-version.json" "$APP_DIR/version.json"
 echo EVENT10_MOBILE_APP_STATIC_INSTALLED=true
 
+# Install the BTCUSDC perpetual engine as a separate paper-only service.
+curl -fsSL --retry 3 --max-time 90 "https://codeload.github.com/zhoujunejune/pikpakzl/tar.gz/$APP_SHA" -o "$STAGE/repo.tar.gz"
+tar -xzf "$STAGE/repo.tar.gz" -C "$STAGE" --wildcards '*/futures-bot-v1/*'
+cd "$STAGE/$(tar -tzf "$STAGE/repo.tar.gz" | head -n 1 | cut -d/ -f1)"
+bash futures-bot-v1/install_mobile_paper.sh
+cd - >/dev/null
+echo HAIPAI_FUTURES_PAPER_INSTALLED=true
+
 echo EVENT10_CODE_FILES_INSTALLED=true
 
 NODE=/usr/bin/node
@@ -145,6 +153,9 @@ ${HOST} {
   }
   @zl_app_exact path /app
   redir @zl_app_exact /app/ 308
+  handle_path /futures/* {
+    reverse_proxy 127.0.0.1:10000
+  }
   handle_path /app/* {
     root * /opt/zl-mobile-app
     header Cache-Control "no-store"
@@ -224,6 +235,8 @@ echo EVENT10_AUTH_ROUTE_READY=true
 app_code=$(curl -k -sS --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/app/")
 test "$app_code" = 401 || { echo EVENT10_APP_AUTH_ROUTE_BAD_STATUS="$app_code"; exit 62; }
 test -s "$APP_DIR/index.html" && test -s "$APP_DIR/app.js" && test -s "$APP_DIR/version.json"
+curl -fsS --max-time 5 http://127.0.0.1:10000/healthz | grep -q '"mode": "paper"\|"mode":"paper"'
+echo HAIPAI_FUTURES_PAPER_HEALTH_OK=true
 echo EVENT10_MOBILE_APP_ROUTE_READY=true
 echo EVENT10_FRESH_INSTALL_COMPLETE=true
 rm -rf "$STAGE"

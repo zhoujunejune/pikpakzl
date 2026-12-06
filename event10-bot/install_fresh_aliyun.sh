@@ -163,6 +163,13 @@ ${HOST} {
   handle /healthz {
     reverse_proxy 127.0.0.1:13020
   }
+  # The futures bot is an isolated paper-only service on its own loopback port.
+  handle /perpetual {
+    redir /perpetual/ 308
+  }
+  handle_path /perpetual/* {
+    reverse_proxy 127.0.0.1:13022
+  }
   handle / {
     reverse_proxy 127.0.0.1:13020
   }

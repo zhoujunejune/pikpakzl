@@ -1,0 +1,76 @@
+name: Alibaba SWAS Read-only Connection Check
+
+on:
+  push:
+    branches:
+      - work/btcusdc-auto-v1-20261206
+    paths:
+      - ".github/workflows/aliyun-swas-readonly-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  swas-readonly-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Alibaba Cloud SWAS SDK
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install alibabacloud_swas_open20200601
+
+      - name: Query only the target Singapore server (read-only)
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from alibabacloud_swas_open20200601.client import Client
+          from alibabacloud_swas_open20200601.models import ListInstancesRequest
+          from alibabacloud_tea_openapi.models import Config
+
+          access_key_id = os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_ID", "")
+          access_key_secret = os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "")
+          if not access_key_id or not access_key_secret:
+              print("FAIL: GitHub Actions 阿里云 Secret 缺失或为空。")
+              sys.exit(2)
+
+          config = Config(
+              access_key_id=access_key_id,
+              access_key_secret=access_key_secret,
+              region_id="ap-southeast-1",
+              endpoint="swas.ap-southeast-1.aliyuncs.com",
+          )
+          client = Client(config)
+          request = ListInstancesRequest(
+              instance_ids=json.dumps(["bc690db99d943448ea0aed4b55547aafe"]),
+              page_number=1,
+              page_size=10,
+          )
+          response = client.list_instances(request)
+          body = response.body
+          instances = getattr(body, "instances", None)
+          items = getattr(instances, "instance", []) if instances else []
+          request_id = getattr(body, "request_id", "unknown")
+          print(f"API_CALL=SUCCESS request_id={request_id}")
+          if not items:
+              print("API_CALL=SUCCESS，但未返回指定实例；请核对实例 ID、地域和账号归属。")
+              sys.exit(3)
+          for item in items:
+              print(
+                  "INSTANCE_FOUND"
+                  f" name={getattr(item, 'instance_name', 'unknown')}"
+                  f" status={getattr(item, 'status', 'unknown')}"
+                  f" public_ip={getattr(item, 'public_ip_address', 'unknown')}"
+                  f" instance_id={getattr(item, 'instance_id', 'unknown')}"
+              )
+          PY

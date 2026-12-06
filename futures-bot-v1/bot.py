@@ -50,7 +50,7 @@ def seconds_until_binance_retry():
     return max(0,int((t-dt.datetime.now(dt.timezone.utc)).total_seconds()))
 
 assert MODE in ("paper", "live"), "MODE must be paper or live"
-assert 1 <= LEVERAGE <= 20, "This bot caps leverage at 20x"
+assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert 0 < RISK_FRACTION <= .03 and 0 < MARGIN_FRACTION <= .20
 assert 0 < DAILY_LOSS_FRACTION <= .20
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)

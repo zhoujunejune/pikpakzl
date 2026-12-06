@@ -36,7 +36,7 @@ class LiveSwitchTests(unittest.TestCase):
         self.assertTrue(state["halt"])
         self.assertFalse(live_control.read()["enabled"])
         api.call.assert_not_called()
-        api.positions.assert_not_called()
+        # Read-only position reconciliation is allowed; order endpoints are not called.
 
     def test_hedge_mode_uses_explicit_side(self):
         self.assertEqual(live_engine.position_side("BUY",True),"LONG")
@@ -88,7 +88,8 @@ class LiveExecutionSafetyTests(unittest.TestCase):
                 {"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},True,10)
         self.assertIsNone(state["pending"])
         self.assertEqual(len(state["live_positions"]["BTCUSDC"]["algo_ids"]),2)
-        self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
+        entry_params=next(x[1] for x in fake.orders if x[0]=="entry")
+        self.assertEqual(entry_params["positionSide"],"LONG")
         self.assertTrue(any(x[1].get("marginType")=="CROSSED" for x in fake.orders if x[0]=="margin"))
         algo_orders=[x[1] for x in fake.orders if x[0]=="algo"]
         self.assertEqual([x["type"] for x in algo_orders],

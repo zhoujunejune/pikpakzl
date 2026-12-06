@@ -87,6 +87,16 @@ class API:
         self.session.headers.update({"User-Agent":"ZLFuturesExperiment/1.0"})
         self.key=os.getenv("BINANCE_API_KEY", "")
         self.secret=os.getenv("BINANCE_API_SECRET", "")
+        # GitHub Actions provisions the read-only key over the authenticated HTTPS
+        # setup endpoint. Keep it outside the source tree with mode 0600.
+        if not (self.key and self.secret):
+            try:
+                cred_path=STATE_FILE.parent/"binance-readonly.json"
+                saved=json.loads(cred_path.read_text(encoding="utf-8"))
+                self.key=self.key or str(saved.get("api_key",""))
+                self.secret=self.secret or str(saved.get("api_secret",""))
+            except (OSError,ValueError,TypeError):
+                pass
         self.offset=0
     def call(self, method, path, params=None, signed=False):
         remaining=seconds_until_binance_retry()

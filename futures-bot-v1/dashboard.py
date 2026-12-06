@@ -89,7 +89,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <div><label for="risk">每笔按当前本金止损比例</label><select id="risk"><option value="0.25">25%（动态递减）</option></select></div>
 <div><label for="margin">可用保证金使用上限</label><select id="margin"><option value="0.05">5%</option><option value="0.1">10%</option><option value="0.15">15%</option><option value="0.2">20%</option><option value="0.8">80%</option></select></div>
 </div><button class="primary" style="width:100%;margin-top:15px" onclick="saveParams()">保存模拟参数</button>
-<small>模拟账户为独立USDC资金池，与币安真实账户完全分离。止损价按5分钟结构位设置；每笔按开仓时当前模拟本金 × 25%计算，亏损后本金下降，下一笔风险预算同步递减；连续止损2单，当天停止新开仓。杠杆只影响仓位规模，模拟成交仍可能存在滑点偏差。</small></section>
+<small>模拟账户为独立USDC资金池，与币安真实账户完全分离。止损价按每笔开仓时当前模拟本金的25%反算（含手续费估算）；亏损后本金下降，下一笔风险预算同步递减；连续止损2单，当天停止新开仓。杠杆只影响仓位规模，模拟成交仍可能存在滑点偏差。</small></section>
 <section class="card"><h2>当前模拟持仓（可同时最多3个交易对）</h2>
 <div id="flat" class="sub">暂无持仓</div>
 <div id="position-fields" style="display:none">

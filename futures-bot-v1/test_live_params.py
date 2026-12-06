@@ -75,11 +75,11 @@ class LiveSizingSettingsTests(unittest.TestCase):
         handler.rfile=io.BytesIO(data)
         responses=[]
         handler.send_json=lambda body,status=200:responses.append((status,body))
-        with patch.dict(os.environ,{"PUBLIC_ORIGIN":"https://prediction.47-237-135-203.sslip.io"}), \\
-             patch.object(serve.bot,"MODE","paper"), \\
-             patch.object(serve,"change") as change:
-            handler.do_POST()
-        change.assert_not_called()
+        with patch.dict(os.environ,{"PUBLIC_ORIGIN":"https://prediction.47-237-135-203.sslip.io"}):
+            with patch.object(serve.bot,"MODE","paper"):
+                with patch.object(serve,"change") as change:
+                    handler.do_POST()
+                    change.assert_not_called()
         self.assertEqual(responses[0][0],400)
         self.assertIn("25%",responses[0][1]["error"])
 

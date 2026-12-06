@@ -47,11 +47,12 @@ WorkingDirectory=/opt/zl-futures-bot
 EnvironmentFile=-/etc/zl-futures-bot-panel.env
 Environment=MODE=paper
 Environment=SYMBOLS=BTCUSDC
-Environment=PAPER_BALANCE=200
+Environment=PAPER_BALANCE=50
 Environment=LEVERAGE=30
 Environment=RISK_FRACTION=0.0025
 Environment=MAX_DAILY_LOSS_FRACTION=0.01
-Environment=STATE_FILE=/var/lib/zl-futures-bot/paper-state.json
+Environment=PAPER_SLIPPAGE=0.0002
+Environment=STATE_FILE=/var/lib/zl-futures-bot/btcusdc-mtf-paper-state.json
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json
 Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
 Environment=PUBLIC_ORIGIN=https://prediction.47-237-135-203.sslip.io

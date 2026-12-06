@@ -32,7 +32,6 @@ SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).spli
 LEVERAGE = 30
 RISK_FRACTION = 0.25
 MARGIN_FRACTION = 1.0
-DAILY_LOSS_FRACTION = 1.0
 PAPER_BALANCE = env_float("PAPER_BALANCE", "200")
 TAKER_FEE = env_float("PAPER_TAKER_FEE", ".0005")
 PAPER_SLIPPAGE = env_float("PAPER_SLIPPAGE", ".0002")
@@ -54,7 +53,6 @@ def seconds_until_binance_retry():
 assert MODE in ("paper", "live"), "Invalid futures mode"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert 0 < RISK_FRACTION <= 1.0 and MARGIN_FRACTION == 1.0
-assert DAILY_LOSS_FRACTION == 1.0
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
 assert BASE_URL in ("https://fapi.binance.com", "https://testnet.binancefuture.com")
 if MODE == "live":
@@ -80,7 +78,8 @@ def load():
     if not STATE_FILE.exists():
         return {"balance":PAPER_BALANCE, "day":None, "day_start":PAPER_BALANCE,
                 "trade":None, "pending":None, "halt":False,
-                "last_signal":None, "last_exit":0, "history":[]}
+                "last_signal":None, "last_exit":0, "history":[],
+                "day":dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"),"daily_stop_losses":0}
     return json.loads(STATE_FILE.read_text())
 
 class API:
@@ -226,13 +225,16 @@ def reconcile(api,state):
                 state["history"].append({"trade":trade,"exit":mark,"net":result,
                     "reason":"STOP" if hit_stop else "TAKE_PROFIT","at":int(time.time())})
                 state["history"]=state["history"][-500:]
-                if result < 0:
-                    state["consecutive_losses"]=int(state.get("consecutive_losses",0))+1
-                    if state["consecutive_losses"] >= 2:
+                today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+                if state.get("day")!=today:
+                    state["day"]=today
+                    state["daily_stop_losses"]=0
+                if hit_stop:
+                    state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
+                    if state["daily_stop_losses"]>=2:
                         state["halt"]=True
-                        log("two_consecutive_losses_halt",symbol=symbol)
-                else:
-                    state["consecutive_losses"]=0
+                        state["halt_reason"]="daily_two_stop_losses"
+                        log("two_daily_stop_losses_halt",symbol=symbol,day=today)
                 state["paper_positions"].pop(symbol)
                 state["last_exit"]=time.time()  # informational only; no paper cooldown
                 save(state)
@@ -373,17 +375,20 @@ def tick(api,state):
         state["halt"]=True
         save(state)
         log("kill_file_detected_halt")
+    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    if state.get("day")!=today:
+        state["day"]=today
+        state["daily_stop_losses"]=0
+        if state.get("halt_reason")=="daily_two_stop_losses":
+            state["halt"]=False
+            state.pop("halt_reason",None)
+        save(state)
     reconcile(api,state)
     if state.get("halt") or KILL_FILE.exists():
         return
 
     control=read_control()
     if not control["entry_enabled"] or control["emergency_stop"]:
-        return
-    if int(state.get("consecutive_losses",0))>=2:
-        state["halt"]=True
-        save(state)
-        log("paper_consecutive_loss_halt")
         return
 
     symbol="BTCUSDC"

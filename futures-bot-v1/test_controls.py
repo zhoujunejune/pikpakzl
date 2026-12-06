@@ -22,15 +22,15 @@ class DashboardControlTests(unittest.TestCase):
         self.assertTrue(c["emergency_stop"])
         with self.assertRaises(ValueError):controls.change("resume")
     def test_params_bounds(self):
-        c=controls.change("set_params",{"leverage":20,"risk_fraction":.25,"max_margin_fraction":.8})
+        c=controls.change("set_params",{"leverage":20,"risk_fraction":.25,"max_margin_fraction":1.0})
         self.assertEqual(c["leverage"],20)
         self.assertEqual(c["risk_fraction"],.25)
-        self.assertEqual(c["max_margin_fraction"],.8)
-        with self.assertRaises(ValueError):controls.change("set_params",{"leverage":99,"risk_fraction":.25,"max_margin_fraction":.8})
+        self.assertEqual(c["max_margin_fraction"],1.0)
+        with self.assertRaises(ValueError):controls.change("set_params",{"leverage":99,"risk_fraction":.25,"max_margin_fraction":1.0})
     def test_default_paper_risk_budget_is_25_percent(self):
         self.assertEqual(controls.read_control()["risk_fraction"],.25)
         # The shared settings validator still supports the separate, disarmed live module.
-        c=controls.change("set_params",{"leverage":30,"risk_fraction":.015,"max_margin_fraction":.8})
+        c=controls.change("set_params",{"leverage":30,"risk_fraction":.015,"max_margin_fraction":1.0})
         self.assertEqual(c["risk_fraction"],.015)
 
     def test_cannot_switch_to_live(self):

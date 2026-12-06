@@ -20,15 +20,15 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 @media(max-width:480px){.row button{width:100%}}
 </style></head><body><main>
 <nav><a href="/dashboard/">合约机器人</a><a href="/prediction/">预测机器人</a><a href="/api-keys/">交易所 API 管理</a></nav>
-<div class="row"><div><h1>合约机器人 · 实盘</h1><small>币安 USDⓈ-M · BTCUSDT / ETHUSDT / BTCUSDC</small></div><span id="mode" class="pill">读取中</span></div>
+<div class="row"><div><h1>合约机器人 · 实盘</h1><small>币安 USDⓈ-M · BTCUSDC</small></div><span id="mode" class="pill">读取中</span></div>
 <section class="card">
 <h2>真实交易总开关</h2><div id="switch" style="font-size:25px;font-weight:800" class="bad">读取中</div>
 <div class="row"><button id="start" onclick="toggle(true)">开启实盘自动交易</button><button class="off" id="stop" onclick="toggle(false)">关闭实盘新开仓</button></div>
 <div id="message" aria-live="polite"></div>
 <small>开启后会使用真实余额自动下合约单；关闭只禁止新的开仓，已有持仓的交易所止盈止损继续有效。部署、服务重启后开关自动关闭。</small>
 </section>
-<section class="card" id="live-params">
-<h2>实盘仓位参数</h2>
+<section class="card" id="live-params" style="display:none">
+<h2>实盘参数（与模拟盘一致）</h2><p class="muted">BTCUSDC · 30倍杠杆 · 单笔本金风险预算25% · 保证金上限100%。参数统一管理，不在此页面单独修改。</p>
 <div class="formgrid">
 <div><label for="lev">杠杆倍数</label><select id="lev" onchange="markParamsEdited()">
 <option value="1">1×</option><option value="2">2×</option><option value="3">3×</option>
@@ -51,7 +51,7 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <div class="box"><small>真实 USDC 可用</small><b id="usdc">—</b></div>
 </div><div class="muted" id="blocker" style="margin-top:10px"></div></section>
 <section class="card"><h2>三个合约交易对（实时价格）</h2><div id="prices" class="grid">加载中…</div>
-<small>三个交易对独立判断，最多每个币对一个仓位；不设置平仓后冷却，但必须有有效交易信号和足够保证金。</small></section>
+<small>仅 BTCUSDC 一个交易品种；最多一笔实盘持仓。关闭开关只停止新开仓，已有持仓止盈止损继续由交易所管理。</small></section>
 <section class="card"><h2>交易所实盘持仓与止盈止损</h2><div id="positions">加载中…</div>
 <small>仅显示机器人已记录并核对的持仓。显示价格和浮动盈亏为估算，订单成交以币安记录为准。</small></section>
 <section class="card"><h2>近期实盘平仓记录</h2><div id="trades">加载中…</div>

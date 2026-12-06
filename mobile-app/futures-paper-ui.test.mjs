@@ -29,10 +29,11 @@ test("total PnL and closed count use cumulative backend fields",()=>{
   assert.ok(js.includes('put("futuresClosed",String(s.closedTrades??closed.length))'));
 });
 
-test("paper controls cannot enable live orders or override emergency stop",()=>{
+test("paper controls remain isolated and live controls are explicit",()=>{
   assert.ok(js.includes('const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true'));
   assert.ok(js.includes('resume.disabled=futuresBusy||!canControl||ctl.entry_enabled!==false'));
   assert.ok(js.includes('pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true'));
-  assert.ok(js.includes('真实下单始终关闭'));
-  assert.ok(!js.includes('live_on'));
+  assert.ok(html.includes('id="futuresLiveOn"')&&html.includes('id="futuresLiveOff"'));
+  assert.ok(js.includes('futuresLiveControl(true)')&&js.includes('futuresLiveControl(false)'));
+  assert.ok(js.includes('action:enabled?"live_on":"live_off"'));
 });

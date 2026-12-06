@@ -1,0 +1,51 @@
+name: BTCUSDC Live-Paper Parity Checks
+on:
+  push:
+    branches: [fix/btcusdc-live-paper-parity-app-switch]
+  pull_request:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python dependencies
+        run: pip install -r futures-bot-v1/requirements.txt
+      - name: Compile and run backend regression tests
+        run: |
+          python -m compileall -q futures-bot-v1
+          cd futures-bot-v1
+          python -m unittest discover -v -p 'test_*.py'
+      - name: Validate mobile app JavaScript and UI regression
+        run: |
+          node --check mobile-app/app.js
+          node --test mobile-app/futures-paper-ui.test.mjs
+      - name: Assert live and paper strategy parity
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          live=Path('futures-bot-v1/live_engine.py').read_text()
+          paper=Path('futures-bot-v1/bot.py').read_text()
+          assert 'user_strategy(api.candles(sym,"30m",300)' in live
+          assert 'user_strategy(api.candles(symbol,"30m",300)' in paper
+          assert 'float(s["stop"]),float(s["tp"])' in live
+          assert 'SYMBOLS=("BTCUSDC",)' in live
+          installer=Path('futures-bot-v1/install_aliyun.sh').read_text()
+          assert 'Environment=SYMBOLS=BTCUSDC' in installer
+          assert 'Environment=LEVERAGE=30' in installer
+          assert 'Environment=RISK_FRACTION=0.25' in installer
+          app=Path('mobile-app/app.js').read_text()
+          assert 'futuresLiveControl(true)' in app and 'futuresLiveControl(false)' in app
+          assert '"symbol":"BTCUSDC"' in Path('futures-bot-v1/serve.py').read_text()
+          print('BTCUSDC_LIVE_PAPER_PARITY=PASS')
+          PY

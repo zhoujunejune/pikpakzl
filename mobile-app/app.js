@@ -613,6 +613,13 @@ function renderFuturesStatus(s){
  put("futuresDailyEntries",String(s.entriesToday??s.dailyEntries??s.daily_entries??0));
  put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"暂无记录":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
  const pause=$("futuresPause"),resume=$("futuresResume");
+ const liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
+ if(liveOn&&liveOff){
+  liveOn.disabled=futuresBusy||s.mode!=="live"||s.workerRunning!==true||s.halted===true||s.liveTradingEnabled===true;
+  liveOff.disabled=futuresBusy||s.mode!=="live"||s.liveTradingEnabled!==true;
+  liveOn.textContent=s.liveTradingEnabled===true?"实盘已开启":"开启实盘";
+  liveOff.textContent=s.liveTradingEnabled===true?"关闭实盘":"实盘已关闭";
+ }
  const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true;
  pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true;
  resume.disabled=futuresBusy||!canControl||ctl.entry_enabled!==false;
@@ -639,6 +646,22 @@ function renderFuturesStatus(s){
   live?"实盘开关已开启，请持续监控。":
   s.mode==="paper"?(ctl.entry_enabled===false?"模拟机器人已关闭自动开仓；已有模拟仓继续按止盈止损规则管理。":"模拟机器人已开启，等待 BTCUSDC 入场信号；真实下单始终关闭。"):
   "服务已连接。");
+}
+async function futuresLiveControl(enabled){
+ if(futuresBusy)return;
+ if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 实盘？策略与模拟盘一致：30倍杠杆、单笔本金风险预算25%。真实资金可能发生重大亏损。"))return;
+ if(!enabled&&!confirm("确认关闭实盘新开仓？已有持仓不会被强制平仓，交易所止盈止损继续有效。"))return;
+ futuresBusy=true;
+ $("futuresLiveOn").disabled=true;$("futuresLiveOff").disabled=true;
+ try{
+  const r=await fetch("/futures/api/control",{method:"POST",credentials:"same-origin",
+   headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
+   body:JSON.stringify({action:enabled?"live_on":"live_off"})});
+  const data=await r.json();
+  if(!r.ok||data.ok!==true)throw Error(data.error||"HTTP "+r.status);
+  futuresNotice(enabled?"实盘开关已开启；后续信号按统一策略执行。":"实盘新开仓已关闭；现有持仓保护单继续有效。");
+ }catch(e){futuresNotice("实盘开关操作失败："+String(e).slice(0,150));}
+ finally{futuresBusy=false;await refreshFutures();}
 }
 async function refreshFutures(){
  if(futuresBusy)return;
@@ -804,6 +827,8 @@ for(const btn of document.querySelectorAll("[data-go]"))btn.addEventListener("cl
 $("futuresRefresh").addEventListener("click",()=>void refreshFutures());
 $("futuresPause").addEventListener("click",()=>void futuresControl("pause"));
 $("futuresResume").addEventListener("click",()=>void futuresControl("resume"));
+$("futuresLiveOn").addEventListener("click",()=>void futuresLiveControl(true));
+$("futuresLiveOff").addEventListener("click",()=>void futuresLiveControl(false));
 setInterval(()=>{if(location.hash==="#futures"&&!document.hidden)void refreshFutures();},10000);
 configureReverseAlertSetting();
 $("refresh").addEventListener("click",()=>void refresh());

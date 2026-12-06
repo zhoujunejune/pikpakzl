@@ -229,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("交易所已有持仓，先核对仓位，禁止机器人接管")
                     if any(api.algo_open(sym) for sym in bot.SYMBOLS):
                         raise ValueError("交易所存在原有止盈止损单，禁止自动接管")
-                    test={"symbol":"BTCUSDT","side":"BUY","type":"MARKET","quantity":"0.002"}
+                    test={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}
                     if hedge:test["positionSide"]="LONG"
                     # Binance documented test-order endpoint never enters matching engine.
                     api.call("POST","/fapi/v1/order/test",test,signed=True)

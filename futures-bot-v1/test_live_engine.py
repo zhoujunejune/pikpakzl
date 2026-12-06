@@ -34,7 +34,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         state=live_engine.blank()
         api=MagicMock()
         controls={"entry_enabled":True,"emergency_stop":False,
-            "leverage":10,"risk_fraction":.015,"max_margin_fraction":.15}
+            "leverage":30,"risk_fraction":.25,"max_margin_fraction":1.0}
         with patch.object(live_engine,"read_control",return_value=controls), \
              patch.object(live_engine.live_control,"read",return_value={"enabled":False}), \
              patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)):
@@ -43,9 +43,9 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         api.positions.assert_not_called()
     def test_hedge_order_includes_long_and_exchange_stop_tp(self):
         state=live_engine.blank()
-        s={"symbol":"BTCUSDT","side":"BUY","price":100.0,
-            "distance":1.5,"candle_close":10,"strength":1}
-        p={"symbol":"BTCUSDT","positionSide":"LONG","positionAmt":"1",
+        s={"symbol":"BTCUSDC","side":"BUY","price":100.0,
+            "distance":1.5,"stop":98.5,"tp":102.0,"candle_close":10,"strength":1}
+        p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1",
            "entryPrice":"100"}
         class Fake:
             def __init__(self):
@@ -69,7 +69,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
             live_engine.enter(fake,state,s,1.0,
                 {"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},True,10)
         self.assertIsNone(state["pending"])
-        self.assertEqual(len(state["live_positions"]["BTCUSDT"]["algo_ids"]),2)
+        self.assertEqual(len(state["live_positions"]["BTCUSDC"]["algo_ids"]),2)
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
         self.assertEqual([x[1]["type"] for x in fake.orders[1:]],
                          ["STOP_MARKET","TAKE_PROFIT_MARKET"])
@@ -77,7 +77,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
                             x[1]["closePosition"]=="true" for x in fake.orders[1:]))
     def test_reject_foreign_positions_before_market_order(self):
         state=live_engine.blank()
-        s={"symbol":"BTCUSDT","side":"BUY","distance":1.5}
+        s={"symbol":"BTCUSDC","side":"BUY","distance":1.5,"stop":98.5,"tp":102.0}
         class Fake:
             def positions(self):
                 return [{"symbol":"ETHUSDT","positionSide":"SHORT",

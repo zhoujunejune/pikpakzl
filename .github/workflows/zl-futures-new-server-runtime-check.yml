@@ -39,8 +39,19 @@ jobs:
               raise AssertionError('PERPETUAL_STATUS_MUST_REQUIRE_AUTH')
           except urllib.error.HTTPError as e:
               assert e.code==401,e.code
-          _,raw=get('/perpetual/status')
-          s=json.loads(raw)
+          last=None
+          for _ in range(12):
+              try:
+                  _,raw=get('/perpetual/status')
+                  s=json.loads(raw)
+                  if (s.get('marketHealth') or {}).get('status')=='market_data_received':
+                      break
+              except Exception as exc:
+                  last=exc
+              import time
+              time.sleep(5)
+          else:
+              raise RuntimeError('PERPETUAL_MARKET_FEED_NOT_READY: '+str(last))
           assert s.get('mode')=='paper'
           assert s.get('liveTradingEnabled') is False
           assert s.get('workerRunning') is True
@@ -50,6 +61,7 @@ jobs:
           assert s.get('leverageConfigured')==30
           assert s.get('maxLossPerTradePercent')==25
           assert (s.get('marketHealth') or {}).get('status')=='market_data_received'
+          assert (s.get('futuresWallet') or {}).get('status') in ('ok','unavailable','stale','refresh_failed','exchange_restricted')
           control=s.get('control') or {}
           assert control.get('entry_enabled') is True,control
           assert control.get('emergency_stop') is False,control

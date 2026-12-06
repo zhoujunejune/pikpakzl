@@ -10,7 +10,7 @@ import tempfile
 
 CONTROL_FILE=pathlib.Path(os.getenv("CONTROL_FILE", "/var/lib/zl-futures-bot/control.json"))
 DEFAULT={"entry_enabled":True,"emergency_stop":False,"leverage":30,
-         "risk_fraction":0.25,"max_margin_fraction":0.80}
+         "risk_fraction":0.25,"max_margin_fraction":1.0}
 def validate(item):
     if not isinstance(item,dict):raise ValueError("control must be object")
     if set(item)!=set(DEFAULT):raise ValueError("invalid control keys")
@@ -20,7 +20,7 @@ def validate(item):
         raise ValueError("invalid leverage")
     if not isinstance(item["risk_fraction"],(int,float)) or isinstance(item["risk_fraction"],bool) or not .001<=item["risk_fraction"]<=.25:
         raise ValueError("invalid risk fraction")
-    if not isinstance(item["max_margin_fraction"],(int,float)) or isinstance(item["max_margin_fraction"],bool) or not .02<=item["max_margin_fraction"]<=.80:
+    if not isinstance(item["max_margin_fraction"],(int,float)) or isinstance(item["max_margin_fraction"],bool) or not .02<=item["max_margin_fraction"]<=1.0:
         raise ValueError("invalid margin fraction")
     return item
 def read_control():

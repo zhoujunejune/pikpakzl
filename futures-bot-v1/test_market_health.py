@@ -22,6 +22,13 @@ class MarketFreshnessTests(unittest.TestCase):
         self.assertEqual(s["status"],"market_data_received")
         self.assertEqual(s["lastSuccessAgeSeconds"],30)
         self.assertEqual(s["symbol"],"BTCUSDT")
+    def test_strategy_1m_and_15m_candles_count_as_market_success(self):
+        for interval,stamp in (("1m",990000),("15m",900000)):
+            self.assertTrue(market_health.record("/fapi/v1/klines",
+                {"symbol":"BTCUSDC","interval":interval},
+                [[stamp,0,0,0,"100"]],now=1000))
+            self.assertEqual(market_health.snapshot(True,now=1010)["status"],"market_data_received")
+
     def test_usdc_5m_candle(self):
         self.assertTrue(market_health.record("/fapi/v1/klines",
               {"symbol":"BTCUSDC","interval":"5m"},

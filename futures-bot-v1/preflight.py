@@ -41,9 +41,10 @@ def assess(api=None, allow_trade_test=False):
         result["authenticated"]=True
         result["accountPositionCount"]=len(positions)
         result["hedgeMode"]=str(hedge.get("dualSidePosition","")).lower()=="true"
-        # Existing manual positions or Hedge mode always block a new unattended bot.
-        if positions or result["hedgeMode"]:
-            result["blocker"]="existing_positions_or_hedge_mode"
+        # The live engine explicitly tags every order with LONG/SHORT in Hedge mode.
+        # Existing positions still block startup; the bot never adopts foreign positions.
+        if positions:
+            result["blocker"]="existing_positions_manual_review"
             return result
         orders=[]
         for symbol in SYMBOLS:
@@ -54,9 +55,10 @@ def assess(api=None, allow_trade_test=False):
             return result
         if allow_trade_test:
             # Test order requires TRADE permission but never enters the matching engine.
-            client.call("POST","/fapi/v1/order/test",{
-                "symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"
-            },signed=True)
+            test_order={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}
+            if result["hedgeMode"]:
+                test_order["positionSide"]="LONG"
+            client.call("POST","/fapi/v1/order/test",test_order,signed=True)
             result["tradePermissionTested"]=True
         result["blocker"]="durable_storage_and_live_recovery_not_certified"
     except Exception as e:

@@ -44,6 +44,42 @@ for f in $FILES; do
   curl -fsSL --retry 3 --max-time 35 "https://raw.githubusercontent.com/zhoujunejune/pikpakzl/$APP_SHA/event10-bot/$f" -o "$STAGE/$f"
   install -o root -g zl-event10 -m 0640 "$STAGE/$f" "/opt/zl-event10/$f"
 done
+# Install the actual mobile App shell under /app/. The Event10 detail panel is not the App home.
+APP_DIR=/opt/zl-mobile-app
+install -d -o root -g root -m 0755 "$APP_DIR"
+for f in index.html app.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png; do
+  curl -fsSL --retry 3 --max-time 35 "https://raw.githubusercontent.com/zhoujunejune/pikpakzl/$APP_SHA/mobile-app/$f" -o "$STAGE/app-$f"
+done
+python3 - "$STAGE/app-app.js" "$STAGE/app-version.json" "$APP_SHA" <<'PY'
+from pathlib import Path
+import json,re,sys
+js=Path(sys.argv[1])
+sha=sys.argv[3]
+assert re.fullmatch(r"[a-f0-9]{40}",sha)
+content=js.read_text()
+assert content.count("__ZL_APP_RELEASE_SHA__")==1
+js.write_text(content.replace("__ZL_APP_RELEASE_SHA__",sha))
+Path(sys.argv[2]).write_text(json.dumps(
+    {"commit":sha,"updateType":"web","apkReinstallRequired":False},
+    separators=(",",":")))
+html=Path(sys.argv[1]).with_name("app-index.html").read_text()
+for marker in ("/app/app.js","/app/manifest.webmanifest",'id="panel-event10"'):
+    assert marker in html,marker
+manifest=json.loads(Path(sys.argv[1]).with_name("app-manifest.webmanifest").read_text())
+assert manifest.get("scope")=="/app/" and manifest.get("start_url")=="/app/#event10"
+assert "__ZL_APP_RELEASE_SHA__" not in js.read_text()
+print("EVENT10_MOBILE_APP_STATIC_BUNDLE_VALID=true")
+PY
+install -o root -g root -m 0644 "$STAGE/app-index.html" "$APP_DIR/index.html"
+install -o root -g root -m 0644 "$STAGE/app-app.js" "$APP_DIR/app.js"
+install -o root -g root -m 0644 "$STAGE/app-manifest.webmanifest" "$APP_DIR/manifest.webmanifest"
+install -o root -g root -m 0644 "$STAGE/app-sw.js" "$APP_DIR/sw.js"
+install -o root -g root -m 0644 "$STAGE/app-icon.svg" "$APP_DIR/icon.svg"
+install -o root -g root -m 0644 "$STAGE/app-icon-192.png" "$APP_DIR/icon-192.png"
+install -o root -g root -m 0644 "$STAGE/app-icon-512.png" "$APP_DIR/icon-512.png"
+install -o root -g root -m 0644 "$STAGE/app-version.json" "$APP_DIR/version.json"
+echo EVENT10_MOBILE_APP_STATIC_INSTALLED=true
+
 echo EVENT10_CODE_FILES_INSTALLED=true
 
 NODE=/usr/bin/node
@@ -106,6 +142,17 @@ ${HOST} {
   encode zstd gzip
   basic_auth {
     zl ${PANEL_HASH}
+  }
+  @zl_app_exact path /app
+  redir @zl_app_exact /app/ 308
+  handle_path /app/* {
+    root * /opt/zl-mobile-app
+    header Cache-Control "no-store"
+    header X-Content-Type-Options "nosniff"
+    header X-Frame-Options "DENY"
+    header Referrer-Policy "no-referrer"
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    file_server
   }
   handle_path /event10/* {
     reverse_proxy 127.0.0.1:13020
@@ -173,5 +220,10 @@ echo EVENT10_PUBLIC_TRADE_STREAM_CONNECTED=true
 code=$(curl -k -sS --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/event10/")
 test "$code" = 401 || { echo EVENT10_AUTH_ROUTE_BAD_STATUS="$code"; exit 61; }
 echo EVENT10_AUTH_ROUTE_READY=true
+# Confirm the static App route is served by the installed bundle, not the Event10 JSON server.
+app_code=$(curl -k -sS --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/app/")
+test "$app_code" = 401 || { echo EVENT10_APP_AUTH_ROUTE_BAD_STATUS="$app_code"; exit 62; }
+test -s "$APP_DIR/index.html" && test -s "$APP_DIR/app.js" && test -s "$APP_DIR/version.json"
+echo EVENT10_MOBILE_APP_ROUTE_READY=true
 echo EVENT10_FRESH_INSTALL_COMPLETE=true
 rm -rf "$STAGE"

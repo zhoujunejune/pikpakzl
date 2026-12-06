@@ -135,6 +135,9 @@ jobs:
           assert status.get('marginMode')=='CROSS'
           assert status.get('leverageConfigured')==30
           assert status.get('maxLossPerTradePercent')==25
+          assert status.get('preflight',{}).get('accountView')=='read_only'
+          assert status.get('preflight',{}).get('authenticated') is True
+          assert status.get('futuresWallet',{}).get('status')=='ok'
           assert isinstance(status.get('workerRunning'),bool)
           assert status.get('preflight',{}).get('blocker') not in (
               'existing_positions_or_hedge_mode','existing_account_positions')
@@ -160,6 +163,8 @@ jobs:
           print('NEW_SERVER_PERPETUAL_MODE='+status['mode'])
           print('NEW_SERVER_STRATEGY='+status['strategy'])
           print('NEW_SERVER_LEVERAGE='+str(status['leverageConfigured']))
+          print('NEW_SERVER_BINANCE_ACCOUNT_VIEW='+str(status['preflight']['accountView']))
+          print('NEW_SERVER_BINANCE_WALLET_STATUS='+str(status['futuresWallet']['status']))
           print('NEW_SERVER_PERPETUAL_LIVE_ORDERS=false')
           print('NEW_SERVER_PERPETUAL_WORKER_RUNNING='+str(status['workerRunning']).lower())
           print('NEW_SERVER_PERPETUAL_MARKET_STATUS='+str((status.get('marketHealth') or {}).get('status')))

@@ -77,11 +77,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 </section>
 <section class="card"><h2>交易控制</h2>
 <div class="buttons">
-<button id="pause" onclick="act('pause')">暂停新开仓</button>
-<button class="primary" id="resume" onclick="act('resume')">恢复模拟策略</button>
+<button id="pause" onclick="act('pause')">关闭模拟交易</button>
+<button class="primary" id="resume" onclick="act('resume')">开启模拟交易</button>
 <button class="stop" id="stop" style="grid-column:span 2" onclick="stopNow()">紧急停止（锁定）</button>
 </div><div id="message" aria-live="polite"></div>
-<small>仅在模拟模式生效。若交易引擎异常退出或交易所封禁，点击“恢复模拟策略”不会绕过安全锁定，也不会重启失效进程。</small>
+<small>关闭模拟交易只停止新的自动开仓；已有模拟仓位仍由机器人按原止盈止损规则管理，不会被强制平仓。开启只恢复模拟自动开仓，不会开启真实下单。交易引擎未运行或遇到真实行情访问限制时，按钮会保持不可用。</small>
 </section>
 <section class="card"><h2>模拟风险参数</h2>
 <div class="formgrid">
@@ -127,6 +127,11 @@ async function refresh(){
  try{
   const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
   const s=await r.json(),c=s.control||{};
+  // Paper controls follow the paper entry switch, never the live-account preflight.
+  const workerReady=s.workerRunning===true;
+  el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;
+  el("resume").disabled=working||!workerReady||c.entry_enabled||c.emergency_stop;
+  el("stop").disabled=working||!workerReady||c.emergency_stop;
   el("balance").textContent=fmt(s.simulatedBalance)+" U（模拟）";
   const wallet=s.futuresWallet||{},assets=wallet.assets||{},usdt=assets.USDT||{},usdc=assets.USDC||{};
   const money=v=>typeof v==="number"&&Number.isFinite(v)?v.toFixed(4):"—";

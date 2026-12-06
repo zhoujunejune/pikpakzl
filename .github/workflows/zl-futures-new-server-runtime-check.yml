@@ -73,8 +73,8 @@ jobs:
           html=page.decode('utf-8')
           assert '关闭模拟交易' in html and '开启模拟交易' in html
           assert '返回海派事件合约 App' in html and 'href="/app/#perpetual"' in html
-          assert 'el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;' in html
-          assert 'el("resume").disabled=working||!workerReady||c.entry_enabled||c.emergency_stop;' in html
+          assert 'el("pause").disabled=working||!controlReady||!c.entry_enabled||c.emergency_stop;' in html
+          assert 'el("resume").disabled=working||!controlReady||c.entry_enabled||c.emergency_stop;' in html
           _,app=get('/app/')
           _,js=get('/app/app.js')
           _,version=get('/app/version.json')

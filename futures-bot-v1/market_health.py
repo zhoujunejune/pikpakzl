@@ -35,7 +35,7 @@ def record(path,params,payload,now=None):
             return False
         try:
             row=payload[-1]
-            source_timestamp=float(row[6] if len(row)>6 else row[0])/1000
+            source_timestamp=float(row[0])/1000
             close=float(row[4])
             max_age={"1m":120,"5m":420,"15m":1020,"30m":1920,"1h":3900}[interval]
             valid=(close>0 and 0<=now-source_timestamp<=max_age)

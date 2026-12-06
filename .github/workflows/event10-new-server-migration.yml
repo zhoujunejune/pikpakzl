@@ -154,7 +154,7 @@ jobs:
           signals=get('/event10/api/signals?limit=5&offset=0')
           assert signals.get('ok') is True and signals.get('autoTradingEnabled') is False
           page=urllib.request.urlopen(urllib.request.Request(base+'/event10/',headers={'Authorization':'Basic '+token}),timeout=20).read().decode()
-          assert 'BTC 10分钟事件合约' in page
+          assert '海派事件合约' in page
           print('EVENT10_PUBLIC_HTTPS_OK=true')
           print('EVENT10_STRATEGY_VERSION='+s['decisionReviewVersion'])
           print('EVENT10_SIGNAL_API_OK=true')

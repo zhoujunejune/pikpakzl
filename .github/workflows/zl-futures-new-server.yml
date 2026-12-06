@@ -138,13 +138,16 @@ jobs:
           assert status.get('startingBalance')==50
           assert status.get('riskPerTradePercent')==25
           assert status.get('riskBudgetUSDC')==12.5
+          assert status.get('dailyLossLimitEnabled') is False
+          assert status.get('stopAfterConsecutiveLosses')==2
+          assert status.get('consecutiveStopLosses')==0
           assert status.get('control',{}).get('risk_fraction')==0.25
           assert status.get('control',{}).get('max_margin_fraction')==0.80
           assert 'last 5 closed 15m candles' in status.get('takeProfitRule','')
           assert status.get('marginMode')=='CROSS'
           assert status.get('leverageConfigured')==30
           assert status.get('maxLossPerTradePercent')==25
-          assert 'fixed initial paper principal' in status.get('stopLossRule','')
+          assert 'current simulated USDC balance at entry' in status.get('stopLossRule','')
           assert status.get('preflight',{}).get('accountView')=='read_only'
           assert status.get('preflight',{}).get('authenticated') is True
           assert status.get('futuresWallet',{}).get('status')=='ok'

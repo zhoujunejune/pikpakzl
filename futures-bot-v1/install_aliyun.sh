@@ -59,10 +59,10 @@ Environment=ALLOW_REAL_TRADING=I_ACCEPT_REAL_TRADING
 Environment=DURABLE_STORAGE_CONFIRMED=YES
 Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
 Environment=PAPER_BALANCE=200
-Environment=SYMBOLS=BTCUSDT,ETHUSDT,BTCUSDC
-Environment=LEVERAGE=10
-Environment=RISK_FRACTION=0.015
-Environment=MAX_MARGIN_FRACTION=0.15
+Environment=SYMBOLS=BTCUSDC
+Environment=LEVERAGE=30
+Environment=RISK_FRACTION=0.25
+Environment=MAX_MARGIN_FRACTION=1.0
 Environment=MAX_DAILY_LOSS_FRACTION=0.08
 Environment=PAPER_TAKER_FEE=0.0005
 Environment=STATE_FILE=/var/lib/zl-futures-bot/live-state.json

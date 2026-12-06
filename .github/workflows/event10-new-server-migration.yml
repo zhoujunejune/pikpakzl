@@ -42,7 +42,9 @@ jobs:
           assert 'id="panel-futures"' in html
           assert 'data-go="futures"' in html
           assert '/futures/status' in js and '/futures/api/control' in js
-          assert 'live_on' not in js
+          assert 'live_on' in js and 'live_off' in js
+          assert 'futuresLiveControl(true)' in js and 'futuresLiveControl(false)' in js
+          assert 'id="futuresLiveOn"' in html and 'id="futuresLiveOff"' in html
           assert '开启模拟交易' in html and '关闭模拟交易' in html
           for key in ('futuresPaperEquity','futuresPaperStarting','futuresPaperBalance','futuresPaperFree','futuresPaperReserved','futuresPaperUnrealized','futuresPaperRealized'):
             assert f'id="{key}"' in html, key
@@ -57,6 +59,10 @@ jobs:
           bash -n futures-bot-v1/install_mobile_paper.sh
           grep -q 'Environment=MODE=paper' futures-bot-v1/install_mobile_paper.sh
           ! grep -q 'Environment=MODE=live' futures-bot-v1/install_mobile_paper.sh
+          grep -q 'Environment=ENABLE_LIVE_ENGINE=true' futures-bot-v1/install_mobile_paper.sh
+          grep -q 'Environment=LIVE_STATE_FILE=/var/lib/zl-futures-bot/btcusdc-live-state.json' futures-bot-v1/install_mobile_paper.sh
+          grep -q 'SYMBOLS=("BTCUSDC")' futures-bot-v1/live_engine.py
+          grep -q 'BTCUSDC_USER_STRATEGY_V1' futures-bot-v1/live_engine.py
       - name: Verify no AI or order-execution path
         run: |
           python3 - <<'PY'

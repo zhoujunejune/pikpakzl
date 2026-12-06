@@ -1,11 +1,12 @@
-"""Binance USD-M real-order engine. Zero real orders unless owner switch is ON.
-
-Independent BTCUSDT / ETHUSDT / BTCUSDC symbols, one position per symbol.
-Supports account Hedge Mode without changing exchange-wide position settings.
-Never adopts foreign positions, retries an uncertain entry or fabricates fills.
+"""BTCUSDC real-order engine using BTCUSDC_USER_STRATEGY_V1.
+Real orders remain disabled unless the owner switch is explicitly enabled.
+Never adopts foreign positions, retries uncertain entries, or fabricates fills.
 """
 import datetime as dt
 import json
+import os
+import pathlib
+import tempfile
 import time
 import uuid
 
@@ -14,22 +15,34 @@ import live_control
 from controls import read_control
 from position_view import view as position_view
 
-SYMBOLS=tuple(bot.SYMBOLS)
+SYMBOLS=("BTCUSDC",)
+from mtf_strategy import signal as user_strategy
+STRATEGY_VERSION="BTCUSDC_USER_STRATEGY_V1"
+STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 
 def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},
             "day":None,"day_start":None,"history":[]}
 
 def load():
-    if not bot.STATE_FILE.exists():
+    if not STATE_FILE.exists():
         return blank()
-    s=bot.load()
-    if not isinstance(s.get("live_positions"),dict) or not isinstance(s.get("last_signals"),dict):
+    s=json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    if not isinstance(s,dict) or not isinstance(s.get("live_positions"),dict) or not isinstance(s.get("last_signals"),dict):
         raise RuntimeError("Live ledger schema mismatch; orders disabled")
     return s
 
 def persist(state):
-    bot.save(state)
+    STATE_FILE.parent.mkdir(parents=True,exist_ok=True)
+    fd,name=tempfile.mkstemp(prefix=".live-state-",dir=str(STATE_FILE.parent))
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as f:
+            json.dump(state,f,ensure_ascii=False)
+            f.flush();os.fsync(f.fileno())
+        os.chmod(name,0o600);os.replace(name,STATE_FILE)
+    finally:
+        try:os.unlink(name)
+        except FileNotFoundError:pass
 
 def position_side(side,hedge):
     return ("LONG" if side=="BUY" else "SHORT") if hedge else "BOTH"
@@ -71,11 +84,23 @@ def reconcile(api,state,hedge):
                 if str(aid) in current_ids:
                     api.call("DELETE","/fapi/v1/algoOrder",
                              {"symbol":sym,"algoId":aid},signed=True)
+            rows=api.call("GET","/fapi/v1/income",{
+                "symbol":sym,"startTime":max(0,int(trade.get("opened_at_ms",trade["at"]*1000))),
+                "endTime":int(time.time()*1000),"limit":1000},signed=True)
+            net=sum(float(x.get("income",0)) for x in rows
+                    if x.get("incomeType") in ("REALIZED_PNL","COMMISSION"))
+            if not rows:
+                halt(state,"Closed position PnL unavailable; manual review required")
+                raise RuntimeError("Cannot verify realized PnL after exchange close")
+            state["consecutive_losses"]=int(state.get("consecutive_losses",0))+1 if net<=0 else 0
             state["history"].append({"symbol":sym,"side":trade["side"],
-                     "entry":trade["entry"],"exit":None,"net":None,
+                     "entry":trade["entry"],"exit":None,"net":net,
                      "reason":"EXCHANGE_POSITION_CLOSED","at":int(time.time())})
             state["history"]=state["history"][-300:]
             del owned[sym]
+            if state["consecutive_losses"]>=2:
+                state["halt"]=True
+                live_control.save_enabled(False)
             persist(state)
             bot.log("futures_exchange_position_closed",symbol=sym)
             continue
@@ -131,7 +156,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Exchange did not confirm filled position")
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
-    stop,tp=bot.levels(s["side"],entry,s["distance"])
+    stop,tp=float(s["stop"]),float(s["tp"])
     close_side="SELL" if s["side"]=="BUY" else "BUY"
     base={"algoType":"CONDITIONAL","symbol":sym,"side":close_side,
           "closePosition":"true","workingType":"MARK_PRICE"}
@@ -148,7 +173,8 @@ def enter(api,state,s,qty,info,hedge,leverage):
         raise
     state["live_positions"][sym]={"symbol":sym,"side":s["side"],"positionSide":pos_side,
        "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":stop,"tp":tp,
-       "at":int(time.time()),"paper":False,"algo_ids":[protective["algoId"]]}
+       "at":int(time.time()),"opened_at_ms":int(time.time()*1000),
+       "paper":False,"algo_ids":[protective["algoId"]]}
     state["pending"]=None
     persist(state)
     try:
@@ -173,6 +199,9 @@ def tick(api,state,hedge):
     unknown=reconcile(api,state,hedge) if state["live_positions"] or active else []
     if state["halt"] or not active or not controls["entry_enabled"] or controls["emergency_stop"]:
         return
+    if int(state.get("consecutive_losses",0))>=2:
+        halt(state,"Two consecutive live losses; manual review required")
+        return
     if unknown:
         halt(state,"Manual or foreign exchange position found")
         return
@@ -196,12 +225,13 @@ def tick(api,state,hedge):
         market=markets.get(sym)
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
             continue
-        s=bot.signal(api.candles(sym,"5m"),api.candles(sym,"1h",90))
+        s=user_strategy(api.candles(sym,"30m",300),api.candles(sym,"15m",100),
+                        api.candles(sym,"5m",100),api.candles(sym,"1m",100))
         if not s:continue
         s["symbol"]=sym
         key=str(sym)+"-"+str(s["candle_close"])
         if state["last_signals"].get(sym)!=key:candidates.append((s,key,market))
-    for s,key,market in sorted(candidates,key=lambda x:x[0]["strength"],reverse=True):
+    for s,key,market in candidates:
         # Switch can be turned off while scanning; never submit after OFF.
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
@@ -211,9 +241,12 @@ def tick(api,state,hedge):
         if abs(price-s["price"])/s["price"]>.002:continue
         asset=bot.margin_asset(sym)
         wallet=available[asset]
+        if controls["leverage"]!=30 or controls["risk_fraction"]!=0.25 or controls["max_margin_fraction"]!=1.0:
+            halt(state,"Live controls differ from the confirmed BTCUSDC paper profile")
+            return
         q=bot.quantity_for(wallet,price,s["distance"],market,
-               risk_fraction=controls["risk_fraction"],margin_fraction=controls["max_margin_fraction"],
-               leverage=controls["leverage"])
+               risk_fraction=0.25,margin_fraction=1.0,leverage=30,
+               cost_rate=2*bot.TAKER_FEE)
         if q<=0:continue
         enter(api,state,s,q,market,hedge,controls["leverage"])
         available,_=wallet_assets(api)
@@ -248,6 +281,10 @@ def snapshot(worker,quotes):
       "preflight":worker.get("preflight"),"halted":state["halt"],
       "pendingOrderUncertain":bool(state["pending"]),
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
-      "strategy":"5m closed breakout + 1h EMA trend; volume >1.3x",
+      "strategy":STRATEGY_VERSION,
+      "strategyVersion":STRATEGY_VERSION,
+      "leverageConfigured":30,"riskPerTradePercent":25.0,
+      "consecutiveLosses":int(state.get("consecutive_losses",0)),
+      "consecutiveLossLimit":2,
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

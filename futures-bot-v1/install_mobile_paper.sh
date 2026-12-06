@@ -74,6 +74,8 @@ Environment=PAPER_SLIPPAGE=0.0002
 Environment=STATE_FILE=/var/lib/zl-futures-bot/btcusdc-mtf-paper-state.json
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json
 Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
+Environment=LIVE_STATE_FILE=/var/lib/zl-futures-bot/btcusdc-live-state.json
+Environment=ENABLE_LIVE_ENGINE=true
 Environment=PUBLIC_ORIGIN=https://prediction.47-237-135-203.sslip.io
 Environment=PORT=10000
 Environment=BIND_HOST=127.0.0.1

@@ -209,7 +209,9 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
    <button class="btn primary" id="futuresResume" type="button" disabled>开启模拟交易</button>
    <button class="btn danger" id="futuresPause" type="button" disabled>关闭模拟交易</button>
   </div>
-  <p class="site-footnote">关闭后停止自动新开仓；已有模拟持仓仍由机器人继续执行止盈止损管理，不会因为关闭按钮而强制平仓。真实币安下单始终关闭。</p>
+  <p class="site-footnote">关闭后停止模拟新开仓；已有模拟持仓继续按止盈止损管理。</p>
+  <div class="futures-control-actions"><button class="btn primary" id="futuresLiveOn" type="button" disabled>开启实盘</button><button class="btn danger" id="futuresLiveOff" type="button" disabled>关闭实盘</button></div>
+  <p class="site-footnote">实盘默认关闭。开启后按同一 BTCUSDC 策略、30倍杠杆和25%单笔风险预算下真实订单；关闭只停止新开仓，已有持仓保护单继续有效。</p>
  </div>
  <div class="card paper-wallet" id="futuresPaperWalletCard">
   <div class="card-top"><div class="card-title">模拟账户余额</div><span class="pill" id="futuresPaperStatus">读取中</span></div>

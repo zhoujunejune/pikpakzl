@@ -23,7 +23,22 @@ from wallet_view import parse_futures_wallet, public_wallet
 
 BOOT_AT=dt.datetime.now(dt.timezone.utc).isoformat()
 WORKER={"running":False,"error":None,"finished_at":None,"preflight":None,"wallet":None}
+LIVE_WORKER={"running":False,"error":None,"finished_at":None}
 QUOTE_STOP=threading.Event()
+
+def live_worker():
+    LIVE_WORKER["running"]=True
+    try:
+        if os.getenv("ENABLE_LIVE_ENGINE","false").lower()!="true":
+            raise RuntimeError("Live engine is not enabled on this server")
+        live_control.disarm_at_startup()
+        live_engine.main()
+    except Exception as e:
+        LIVE_WORKER["error"]=str(e)[:180]
+        LIVE_WORKER["finished_at"]=dt.datetime.now(dt.timezone.utc).isoformat()
+        bot.log("live_worker_failed",errorClass=type(e).__name__)
+    finally:
+        LIVE_WORKER["running"]=False
 
 def refresh_wallet():
     """Read-only Binance account wallet refresh (120s), independent of paper PnL.
@@ -73,6 +88,8 @@ def worker():
         if bot.MODE=="live":
             live_engine.main()
         else:
+            if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true":
+                threading.Thread(target=live_worker,name="btc-usdc-live-engine",daemon=True).start()
             bot.main()
     except Exception as e:
         WORKER["error"]=str(e)[:200]
@@ -177,6 +194,13 @@ def public_snapshot():
             "leverageConfigured":bot.LEVERAGE,
             "leverageMaximum":30,
             "riskPerTradePercent":25.0,
+            "liveEngineAvailable":os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true",
+            "liveTradingEnabled":live_control.read()["enabled"],
+            "liveWorkerRunning":LIVE_WORKER["running"],
+            "liveWorkerError":LIVE_WORKER["error"],
+            "liveControl":live_control.read(),
+            "liveHalted":(live_engine.load().get("halt",True) if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true" else True),
+            "livePositions":(list(live_engine.load().get("live_positions",{}).values()) if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true" else []),
             "instanceBootAt":BOOT_AT,
             "serverNow":dt.datetime.now(dt.timezone.utc).isoformat(),
             "note":"Paper trades use reference mark prices, estimated fees, no order-book fill/slippage. Not proof of profit.",
@@ -208,7 +232,37 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("invalid command")
             action=obj.get("action")
             if not isinstance(action,str):raise ValueError("action must be a string")
-            if bot.MODE=="live":
+            if action in ("live_off","live_on"):
+                if os.getenv("ENABLE_LIVE_ENGINE","false").lower()!="true":
+                    raise ValueError("实盘引擎尚未安装")
+                if action=="live_off":
+                    result=live_control.save_enabled(False)
+                else:
+                    if not LIVE_WORKER["running"] or LIVE_WORKER["error"]:
+                        raise ValueError("实盘引擎尚未正常运行")
+                    if bot.KILL_FILE.exists():
+                        raise ValueError("存在紧急锁定文件，禁止实盘开启")
+                    state=live_engine.load()
+                    if state.get("halt") or state.get("pending"):
+                        raise ValueError("实盘流水存在未确认或锁定状态，禁止开启")
+                    params=read_control()
+                    if params["emergency_stop"] or not params["entry_enabled"]:
+                        raise ValueError("交易控制仍是暂停或紧急锁定状态")
+                    if params["leverage"]!=30 or params["risk_fraction"]!=0.25 or params["max_margin_fraction"]!=1.0:
+                        raise ValueError("实盘参数与已确认的模拟盘参数不一致")
+                    api=bot.API();api.server_time()
+                    if api.positions():
+                        raise ValueError("币安账户已有持仓，先人工核对，禁止机器人接管")
+                    if api.algo_open("BTCUSDC"):
+                        raise ValueError("BTCUSDC 存在已有止盈止损单，禁止自动接管")
+                    hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
+                    test={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}
+                    if hedge:test["positionSide"]="LONG"
+                    api.call("POST","/fapi/v1/order/test",test,signed=True)
+                    if not live_engine.STATE_FILE.exists():
+                        live_engine.persist(live_engine.blank())
+                    result=live_control.save_enabled(True)
+            elif bot.MODE=="live":
                 if action=="live_off":
                     result=live_control.save_enabled(False)
                 elif action=="live_on":
@@ -229,7 +283,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("交易所已有持仓，先核对仓位，禁止机器人接管")
                     if any(api.algo_open(sym) for sym in bot.SYMBOLS):
                         raise ValueError("交易所存在原有止盈止损单，禁止自动接管")
-                    test={"symbol":"BTCUSDT","side":"BUY","type":"MARKET","quantity":"0.002"}
+                    test={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}
                     if hedge:test["positionSide"]="LONG"
                     # Binance documented test-order endpoint never enters matching engine.
                     api.call("POST","/fapi/v1/order/test",test,signed=True)

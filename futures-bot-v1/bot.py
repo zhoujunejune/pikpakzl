@@ -50,7 +50,7 @@ def seconds_until_binance_retry():
         raise ValueError("BINANCE_RETRY_NOT_BEFORE_UTC needs a timezone")
     return max(0,int((t-dt.datetime.now(dt.timezone.utc)).total_seconds()))
 
-assert MODE == "paper", "This deployment is the BTCUSDC paper simulator only"
+assert MODE in ("paper", "live"), "Invalid futures mode"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert 0 < RISK_FRACTION <= 1.0 and MARGIN_FRACTION == 1.0
 assert DAILY_LOSS_FRACTION == 1.0

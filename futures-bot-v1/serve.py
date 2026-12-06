@@ -95,7 +95,8 @@ def public_snapshot():
     try:
         current=bot.load()
         trades=current.get("history") or []
-        balance=float(current.get("balance",bot.PAPER_BALANCE))
+        starting_balance=float(current.get("paper_starting_balance",bot.PAPER_BALANCE))
+        balance=float(current.get("balance",starting_balance))
         days=[round(float(t.get("net",0)),6) for t in trades]
         stats={symbol:{"closed":0,"wins":0,"net":0.0,"open":False}
                for symbol in bot.SYMBOLS}
@@ -135,16 +136,21 @@ def public_snapshot():
             "mode":"paper",
             "liveTradingEnabled":False,
             "storageNote":("Local state file: "+str(bot.STATE_FILE)+". On a persistent server disk, it survives service restarts; disk replacement or deletion loses data; no backup configured." if bot.STATE_FILE.is_absolute() else "Relative local state on ephemeral hosting may disappear after redeploy or restart; not a durable performance record."),
-            "strategy":"BTCUSDC 15m trend + 5m retest/breakout + 1m entry trigger",
+            "strategy":"BTCUSDC 30m regime + 15m direction + 5m pullback/breakout-retest + 1m execution",
+            "strategyVersion":current.get("paper_strategy_version","BTCUSDC_MTF_30M_15M_5M_1M_V2"),
+            "timeframes":["30m","15m","5m","1m"],
             "marginMode":"CROSS",
-            "takeProfitRule":"15m last 5 closed candles: long resistance-120 USD; short support+120 USD",
+            "takeProfitRule":"Long: highest high of last 5 closed 15m candles - 120 points; Short: lowest low of last 5 closed 15m candles + 120 points",
+            "stopLossRule":"Structural 5m swing stop; position size capped so stop loss is at most 25% of fixed initial paper principal",
+            "riskBudgetUSDC":round(starting_balance*0.25,4),
             "maxLossPerTradePercent":25,
             "configuredSymbols":bot.SYMBOLS,
             "supportedSymbols":list(quotes.SYMBOLS),
-            "paperCurrencyNote":"Single synthetic U wallet; USDT and USDC accounted 1:1 (not actual exchange balances).",
-            "startingBalance":bot.PAPER_BALANCE,
+            "paperCurrencyNote":"Independent simulated USDC wallet only; never mixed with the real Binance wallet.",
+            "paperCurrency":"USDC",
+            "startingBalance":starting_balance,
             "simulatedBalance":round(balance,4),
-            "simulatedPnL":round(balance-bot.PAPER_BALANCE,4),
+            "simulatedPnL":round(balance-starting_balance,4),
             "closedTrades":len(trades),
             "wins":sum(1 for x in days if x>0),
             "losses":sum(1 for x in days if x<=0),

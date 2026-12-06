@@ -17,9 +17,13 @@ apt-get update -y
 apt-get install -y ca-certificates curl gnupg python3
 echo EVENT10_BASE_PACKAGES_READY=true
 # Node.js 22 LTS for built-in fetch, AbortSignal.timeout and WebSocket support.
-curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+echo EVENT10_NODE_SOURCE_SETUP_BEGIN=true
+curl -fsSL --retry 3 --max-time 60 https://deb.nodesource.com/setup_22.x | bash -
+echo EVENT10_NODE_SOURCE_SETUP_OK=true
 apt-get install -y nodejs
+echo EVENT10_NODE_PACKAGE_INSTALLED=true
 node --version | grep -E '^v22\.'
+echo EVENT10_NODE_VERSION_OK=true
 
 # Caddy supplies HTTPS and Basic Auth. No other bots or reverse proxies are touched.
 install -d -m 0755 /etc/apt/keyrings

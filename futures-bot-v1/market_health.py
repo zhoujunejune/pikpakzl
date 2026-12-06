@@ -31,13 +31,13 @@ def record(path,params,payload,now=None):
             return False
     elif path=="/fapi/v1/klines" and isinstance(payload,list) and len(payload)>0:
         interval=str(params.get("interval",""))
-        if interval not in ("5m","1h"):
+        if interval not in ("1m","5m","15m","30m","1h"):
             return False
         try:
             row=payload[-1]
-            source_timestamp=float(row[0])/1000
+            source_timestamp=float(row[6] if len(row)>6 else row[0])/1000
             close=float(row[4])
-            max_age=420 if interval=="5m" else 3900
+            max_age={"1m":120,"5m":420,"15m":1020,"30m":1920,"1h":3900}[interval]
             valid=(close>0 and 0<=now-source_timestamp<=max_age)
             source=interval+" K线"
         except (ValueError,TypeError,IndexError,OverflowError):

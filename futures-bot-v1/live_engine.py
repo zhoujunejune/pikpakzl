@@ -4,6 +4,9 @@ Never adopts foreign positions, retries uncertain entries, or fabricates fills.
 """
 import datetime as dt
 import json
+import os
+import pathlib
+import tempfile
 import time
 import uuid
 
@@ -15,21 +18,31 @@ from position_view import view as position_view
 SYMBOLS=("BTCUSDC",)
 from mtf_strategy import signal as user_strategy
 STRATEGY_VERSION="BTCUSDC_USER_STRATEGY_V1"
+STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 
 def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},
             "day":None,"day_start":None,"history":[]}
 
 def load():
-    if not bot.STATE_FILE.exists():
+    if not STATE_FILE.exists():
         return blank()
-    s=bot.load()
-    if not isinstance(s.get("live_positions"),dict) or not isinstance(s.get("last_signals"),dict):
+    s=json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    if not isinstance(s,dict) or not isinstance(s.get("live_positions"),dict) or not isinstance(s.get("last_signals"),dict):
         raise RuntimeError("Live ledger schema mismatch; orders disabled")
     return s
 
 def persist(state):
-    bot.save(state)
+    STATE_FILE.parent.mkdir(parents=True,exist_ok=True)
+    fd,name=tempfile.mkstemp(prefix=".live-state-",dir=str(STATE_FILE.parent))
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as f:
+            json.dump(state,f,ensure_ascii=False)
+            f.flush();os.fsync(f.fileno())
+        os.chmod(name,0o600);os.replace(name,STATE_FILE)
+    finally:
+        try:os.unlink(name)
+        except FileNotFoundError:pass
 
 def position_side(side,hedge):
     return ("LONG" if side=="BUY" else "SHORT") if hedge else "BOTH"

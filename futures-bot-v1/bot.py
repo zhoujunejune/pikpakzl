@@ -362,114 +362,61 @@ def live_enter(api,state,s,quantity,info):
     log("live_open_with_stop",symbol=symbol,side=s["side"],qty=qty,entry=entry,stop=sl,tp=tp)
 
 def tick(api,state):
-    if MODE=="paper":
-        migrate_paper_state(state,save)
+    migrate_paper_state(state,save)
     if state.get("pending"):
-        state["halt"]=True;save(state)
+        state["halt"]=True
+        save(state)
         log("pending_entry_manual_reconciliation_required",pending=state["pending"])
         return
     if KILL_FILE.exists():
-        state["halt"]=True; save(state)
+        state["halt"]=True
+        save(state)
         log("kill_file_detected_halt")
     reconcile(api,state)
-    if state["halt"] or KILL_FILE.exists():
+    if state.get("halt") or KILL_FILE.exists():
         return
-    # Controls are effective on the very next cycle; paper only.
-    # Existing simulated positions continue to be monitored even when new entries are paused.
-    control=read_control() if MODE=="paper" else None
-    if control is not None and (not control["entry_enabled"] or control["emergency_stop"]):
+
+    control=read_control()
+    if not control["entry_enabled"] or control["emergency_stop"]:
         return
-    if MODE=="live":
-        # This unverified real-order path remains single-position and unchanged.
-        if state.get("trade"):
-            return
-        if time.time()-state.get("last_exit",0)<1800:
-            return
-    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    # Paper uses one synthetic U wallet, USDT and USDC accounted 1:1.
-    # Live sizes using settlement-specific wallets; daily loss aggregates both,
-    # approximating a 1:1 stablecoin peg (not a guaranteed conversion).
-    live_balances=api.balances() if MODE=="live" else None
-    balance=state["balance"] if MODE=="paper" else sum(live_balances.values())
-    if state.get("day")!=today or (MODE=="live" and not isinstance(state.get("day_start_assets"),dict)):
-        previous_usdt=state.get("day_start") if MODE=="live" and state.get("day")==today else None
-        if MODE=="paper":
-            state["entries_today"]=0
-            state.setdefault("consecutive_losses",0)
-        if MODE=="live":
-            state["day_start_assets"]={
-                "USDT":live_balances["USDT"] if previous_usdt is None else float(previous_usdt),
-                "USDC":live_balances["USDC"]}
-        state["day"]=today
-        state["day_start"]=balance if MODE=="paper" else sum(state["day_start_assets"].values())
+    if int(state.get("consecutive_losses",0))>=2:
+        state["halt"]=True
         save(state)
-        if MODE=="live" and api.positions():
-        log("foreign_position_prevents_entry")
+        log("paper_consecutive_loss_halt")
         return
-    if MODE=="paper":
-                if int(state.get("consecutive_losses",0))>=2:
-            state["halt"]=True
-            save(state)
-            log("paper_consecutive_loss_halt")
-            return
-    markets=api.info()
-    candidates=[]
-    for sym in SYMBOLS:
-        if MODE=="paper" and sym in positions_for_display(state):
-            continue
-        contract=markets.get(sym)
-        if (not contract or contract.get("status")!="TRADING"
-            or contract.get("contractType")!="PERPETUAL"
-            or contract.get("marginAsset")!=margin_asset(sym)):
-            log("symbol_unavailable_or_margin_mismatch",symbol=sym)
-            continue
-        from mtf_strategy import signal as user_strategy
-        s=user_strategy(api.candles(sym,"30m"),api.candles(sym,"15m"),
-                        api.candles(sym,"5m"),api.candles(sym,"1m"))
-        if s:
-            s["symbol"]=sym
-            candidates.append(s)
-    candidates.sort(key=lambda x:x["strength"],reverse=True)
-    for s in candidates:
-        signal_key=f'{s["symbol"]}-{s["candle_close"]}'
-        if MODE=="paper":
-            if state["last_signals"].get(s["symbol"])==signal_key:
-                continue
-            state["last_signals"][s["symbol"]]=signal_key
-        else:
-            if state.get("last_signal")==signal_key:
-                continue
-            state["last_signal"]=signal_key
-        save(state)
-        current=api.mark(s["symbol"])
-        if abs(current-s["price"])/s["price"]>.002:
-            log("stale_signal_price_drift",symbol=s["symbol"])
-            continue
-        wallet=state["balance"] if MODE=="paper" else live_balances[margin_asset(s["symbol"])]
-        # Share one synthetic wallet: reserve margin for existing paper positions,
-        # while each eligible symbol is permitted one concurrent simulated order.
-        paper_leverage=control["leverage"] if control else LEVERAGE
-        paper_margin_fraction=None
-        if MODE=="paper":
-            free_margin=max(0.0,wallet-reserved_margin(positions_for_display(state),paper_leverage))
-            paper_margin_fraction=min(1.0,free_margin/wallet) if wallet>0 else 0
-            if paper_margin_fraction<=0:
-                log("paper_no_free_margin",symbol=s["symbol"])
-                continue
-        q=quantity_for(wallet,current,s["distance"],markets[s["symbol"]],
-                       risk_fraction=control["risk_fraction"] if control else None,
-                       margin_fraction=paper_margin_fraction if MODE=="paper" else None,
-                       leverage=paper_leverage if MODE=="paper" else None,
-                       cost_rate=(2*(TAKER_FEE+PAPER_SLIPPAGE)) if MODE=="paper" else 0.0)
-        if q<=0:
-            log("skip_below_minimum_order",symbol=s["symbol"])
-            continue
-        if MODE=="live":
-            live_enter(api,state,s,q,markets[s["symbol"]])
-            break
-        paper_enter(api,state,s,q,leverage=paper_leverage)
-        # No break and no 30-minute cooldown: evaluate all remaining pairs.
-        # Same symbol stays limited to one open position and one signal per 5m bar.
+
+    symbol="BTCUSDC"
+    if symbol in positions_for_display(state):
+        return
+    contract=api.info().get(symbol)
+    if (not contract or contract.get("status")!="TRADING"
+        or contract.get("contractType")!="PERPETUAL"
+        or contract.get("marginAsset")!="USDC"):
+        log("symbol_unavailable_or_margin_mismatch",symbol=symbol)
+        return
+
+    from mtf_strategy import signal as user_strategy
+    s=user_strategy(api.candles(symbol,"30m"),api.candles(symbol,"15m"),
+                    api.candles(symbol,"5m"),api.candles(symbol,"1m"))
+    if not s:
+        return
+    signal_key=f'{symbol}-{s["candle_close"]}'
+    if state["last_signals"].get(symbol)==signal_key:
+        return
+    state["last_signals"][symbol]=signal_key
+    save(state)
+
+    current=api.mark(symbol)
+    wallet=float(state["balance"])
+    free_margin=max(0.0,wallet-reserved_margin(positions_for_display(state),LEVERAGE))
+    margin_fraction=min(1.0,free_margin/wallet) if wallet>0 else 0.0
+    quantity=quantity_for(wallet,current,s["distance"],contract,
+                          risk_fraction=0.25,margin_fraction=margin_fraction,
+                          leverage=30,cost_rate=2*(TAKER_FEE+PAPER_SLIPPAGE))
+    if quantity<=0:
+        log("skip_below_minimum_order",symbol=symbol)
+        return
+    paper_enter(api,state,s,quantity,leverage=30)
 
 def main():
     api=API()

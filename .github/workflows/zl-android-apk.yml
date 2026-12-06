@@ -273,15 +273,23 @@ jobs:
           sha256sum dist/*.apk
           tag=haipai-event10-v1.4.3-only-20261206
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
-              --repo "$GITHUB_REPOSITORY" --clobber
+            if gh release upload "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
+              --repo "$GITHUB_REPOSITORY" --clobber; then
+              echo 'HAIPAI_GITHUB_RELEASE_ASSET_UPLOADED=true'
+            else
+              echo "::warning::GitHub Release asset upload is not permitted; Actions artifact will be used."
+            fi
           else
-            gh release create "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
+            if gh release create "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "海派事件合约 v1.4.3 - 新阿里云正式签名版" \
-              --notes "BTC 十分钟事件合约信号版。连接新的阿里云生产服务器；使用保存在新服务器上的持久正式签名。仅提供信号、提醒、记录与胜率统计，不发送实盘订单。"
+              --notes "BTC 十分钟事件合约信号版。连接新的阿里云生产服务器；使用保存在新服务器上的持久正式签名。仅提供信号、提醒、记录与胜率统计，不发送实盘订单。"; then
+              echo 'HAIPAI_GITHUB_RELEASE_CREATED=true'
+            else
+              echo "::warning::GitHub Release API denied publication; verified APK will be available as Actions artifact."
+            fi
           fi
-          echo 'HAIPAI_EVENT10_V1_4_3_FORMAL_RELEASE_PUBLISHED=true'
+          echo 'HAIPAI_EVENT10_V1_4_3_SIGNED_BUILD_VERIFIED=true'
       - uses: actions/upload-artifact@v4
         with:
           name: Haipai-Event10-v1.4.3-STABLE-RELEASE

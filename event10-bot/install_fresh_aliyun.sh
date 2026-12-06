@@ -37,8 +37,11 @@ echo EVENT10_NODE_VERSION_OK=true
 # Install Caddy for HTTPS and Basic Auth.
 install -d -m 0755 /usr/share/keyrings
 curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+echo EVENT10_CADDY_KEY_READY=true
 curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
+echo EVENT10_CADDY_REPO_READY=true
 apt-get update -y
+echo EVENT10_CADDY_APT_UPDATE_OK=true
 apt-get install -y caddy
 echo EVENT10_CADDY_INSTALLED=true
 

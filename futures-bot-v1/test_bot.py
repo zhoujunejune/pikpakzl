@@ -17,6 +17,14 @@ class RiskTests(unittest.TestCase):
         # 200 USDT, 10x, 15% margin -> max notional 300
         q=quantity_for(200, 100, 1, info, risk_fraction=.25, margin_fraction=.15, leverage=10)
         self.assertAlmostEqual(q,3)
+    def test_full_margin_uses_all_available_collateral_not_risk_distance(self):
+        info={"filters":[
+            {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"100"},
+            {"filterType":"MIN_NOTIONAL","notional":"5"}]}
+        q=quantity_for(50,100,10,info,risk_fraction=.25,margin_fraction=1.0,
+                       leverage=30,risk_base=50,full_margin=True)
+        self.assertAlmostEqual(q,15.0)
+
     def test_quantity_min_notional(self):
         info={"filters":[{"filterType":"MARKET_LOT_SIZE","stepSize":"1","minQty":"1","maxQty":"100"},
                          {"filterType":"MIN_NOTIONAL","notional":"100"}]}
@@ -76,11 +84,11 @@ class RiskTests(unittest.TestCase):
         info={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"100"},
             {"filterType":"MIN_NOTIONAL","notional":"5"}]}
-        q1=quantity_for(50,100,1,info,risk_fraction=.25,margin_fraction=.80,
+        q1=quantity_for(50,100,1,info,risk_fraction=.25,margin_fraction=1.0,
                         leverage=30,risk_base=50)
         self.assertAlmostEqual(q1,11.363)
         self.assertLessEqual(q1*1,12.5)
-        q2=quantity_for(37.5,100,1,info,risk_fraction=.25,margin_fraction=.80,
+        q2=quantity_for(37.5,100,1,info,risk_fraction=.25,margin_fraction=1.0,
                         leverage=30,risk_base=37.5)
         self.assertAlmostEqual(q2,8.522)
         self.assertLessEqual(q2*1,9.375)

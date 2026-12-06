@@ -120,12 +120,19 @@ jobs:
                   page_size=10,
               ))
               qmap = as_map(q.body)
-              inv = qmap.get("Invocations") or qmap.get("invocations") or []
+              inv = qmap.get("CommandInvocations") or qmap.get("command_invocations") or qmap.get("Invocations") or qmap.get("invocations") or []
               if isinstance(inv, dict):
                   inv = inv.get("Invocation") or inv.get("invocation") or []
               if inv:
                   detail = as_map(inv[0])
                   status = detail.get("InvocationStatus") or detail.get("invocation_status")
+                  if not status:
+                      nested = detail.get("InvokeInstances") or detail.get("invoke_instances") or {}
+                      nested = as_map(nested)
+                      rows = nested.get("InvokeInstance") or nested.get("invoke_instance") or []
+                      if rows:
+                          status = as_map(rows[0]).get("InvocationStatus") or as_map(rows[0]).get("invocation_status")
+                  print("QUERY_RESPONSE_FIELDS=" + ",".join(sorted(detail.keys())))
                   print("COMMAND_STATUS=" + str(status))
                   if status == "Success":
                       output = detail.get("Output") or detail.get("output") or ""
@@ -137,5 +144,6 @@ jobs:
                       print(json.dumps(detail, ensure_ascii=False, default=str)[:4000])
                       sys.exit(6)
           print("FAIL: 命令已提交，但在60秒内未取得最终成功状态。")
+          print("LAST_QUERY=" + json.dumps(qmap, ensure_ascii=False, default=str)[:4000])
           raise SystemExit(7)
           PY

@@ -27,6 +27,13 @@ JSON
   chown zlbot:zlbot /var/lib/zl-futures-bot/control.json
   chmod 0600 /var/lib/zl-futures-bot/control.json
 fi
+if [ -f /etc/zl-futures-bot-panel.env ]; then
+  chown root:root /etc/zl-futures-bot-panel.env
+  chmod 0600 /etc/zl-futures-bot-panel.env
+  echo "EVENT10_BINANCE_ENV_FILE_FOUND=true"
+else
+  echo "EVENT10_BINANCE_ENV_FILE_FOUND=false"
+fi
 cat >/etc/systemd/system/zl-futures-bot-paper.service <<'UNIT'
 [Unit]
 Description=Haipai BTCUSDC Futures Paper Engine
@@ -37,6 +44,7 @@ Type=simple
 User=zlbot
 Group=zlbot
 WorkingDirectory=/opt/zl-futures-bot
+EnvironmentFile=-/etc/zl-futures-bot-panel.env
 Environment=MODE=paper
 Environment=SYMBOLS=BTCUSDC
 Environment=PAPER_BALANCE=200
@@ -77,6 +85,22 @@ assert s.get('ok') is True and s.get('mode')=='paper'
 print('HAIPAI_FUTURES_PAPER_SERVICE_OK=true')
 PY
     echo "HAIPAI_FUTURES_LIVE_ORDERS_ENABLED=false"
+    # Emit only connection booleans/status; never print keys, balances, or positions to CI logs.
+    if curl -fsS --max-time 5 http://127.0.0.1:10000/status >/tmp/zl-futures-status.json; then
+      /opt/zl-futures-bot/venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+s=json.loads(Path("/tmp/zl-futures-status.json").read_text())
+p=s.get("preflight") or {}
+w=s.get("futuresWallet") or {}
+print("EVENT10_BINANCE_CREDENTIALS_PRESENT="+str(bool(p.get("credentialNamesPresent"))).lower())
+print("EVENT10_BINANCE_ACCOUNT_AUTHENTICATED="+str(bool(p.get("authenticated"))).lower())
+print("EVENT10_BINANCE_WALLET_STATUS="+str(w.get("status","unknown")))
+print("EVENT10_BINANCE_PREFLIGHT_BLOCKER="+str(p.get("blocker","not_ready"))[:80])
+PY
+    else
+      echo "EVENT10_BINANCE_ACCOUNT_AUTHENTICATED=unknown"
+    fi
     exit 0
   fi
   sleep 2

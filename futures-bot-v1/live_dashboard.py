@@ -19,7 +19,7 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 
 @media(max-width:480px){.row button{width:100%}}
 </style></head><body><main>
-<nav><a href="/dashboard/">合约机器人</a><a href="/prediction/">预测机器人</a><a href="/api-keys/">交易所 API 管理</a></nav>
+<nav><a href="/perpetual/">合约机器人</a><a href="/event10/">预测机器人</a><a href="/app/">交易所 API 管理</a></nav>
 <div class="row"><div><h1>合约机器人 · 实盘</h1><small>币安 USDⓈ-M · BTCUSDT / ETHUSDT / BTCUSDC</small></div><span id="mode" class="pill">读取中</span></div>
 <section class="card">
 <h2>真实交易总开关</h2><div id="switch" style="font-size:25px;font-weight:800" class="bad">读取中</div>
@@ -62,7 +62,7 @@ const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">"
 const fmt=v=>typeof v==="number"&&Number.isFinite(v)?v.toFixed(4):"—";
 async function refresh(){
  try{
-  const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
+  const r=await fetch("/perpetual/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
   const d=await r.json();const on=d.liveTradingEnabled===true;liveActive=on;
   const cfg=d.control||{};
   paramsAvailable=Number.isInteger(cfg.leverage)&&Number.isFinite(cfg.risk_fraction)&&Number.isFinite(cfg.max_margin_fraction);
@@ -121,7 +121,7 @@ async function saveParams(){
  busy=true;$("saveParams").disabled=true;
  $("paramMessage").textContent="正在保存到阿里云实盘后台…";
  try{
-  const res=await fetch("/api/control",{method:"POST",credentials:"same-origin",
+  const res=await fetch("/perpetual/api/control",{method:"POST",credentials:"same-origin",
    headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
    body:JSON.stringify({action:"set_params",payload:{
     leverage:leverage,max_margin_fraction:Number((margin/100).toFixed(6)),
@@ -140,7 +140,7 @@ async function toggle(enabled){
  if(enabled&&!confirm("确认开启真实币安合约自动交易？三个币对有信号即可按设置下实盘订单，可能损失本金。"))return;
  busy=true;$("start").disabled=true;$("stop").disabled=true;$("message").textContent="正在校验账户并保存…";
  try{
-  const r=await fetch("/api/control",{method:"POST",credentials:"same-origin",
+  const r=await fetch("/perpetual/api/control",{method:"POST",credentials:"same-origin",
    headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
    body:JSON.stringify({action:enabled?"live_on":"live_off"})});
   const j=await r.json();if(!r.ok)throw Error(j.error||"操作失败");

@@ -15,22 +15,12 @@ apt-get update -y
 apt-get install -y ca-certificates curl gnupg python3 xz-utils
 echo EVENT10_BASE_PACKAGES_READY=true
 
-# Install the official Node.js 22.23.5 binary and verify its published SHA256.
-arch="$(uname -m)"
-case "$arch" in
-  x86_64) node_arch="x64" ;;
-  aarch64) node_arch="arm64" ;;
-  *) echo EVENT10_UNSUPPORTED_ARCH="$arch"; exit 22 ;;
-esac
-node_version="22.23.5"
-node_file="node-v${node_version}-linux-${node_arch}.tar.xz"
-curl -fsSL --retry 3 --max-time 120 "https://nodejs.org/dist/v${node_version}/${node_file}" -o "$STAGE/${node_file}"
-curl -fsSL --retry 3 --max-time 60 "https://nodejs.org/dist/v${node_version}/SHASUMS256.txt" -o "$STAGE/SHASUMS256.txt"
-grep " ${node_file}$" "$STAGE/SHASUMS256.txt" | (cd "$STAGE" && sha256sum -c -)
-tar -xJf "$STAGE/${node_file}" -C /opt
-ln -sfn "/opt/node-v${node_version}-linux-${node_arch}" /opt/zl-node22
-ln -sfn /opt/zl-node22/bin/node /usr/local/bin/node
-ln -sfn /opt/zl-node22/bin/node /usr/bin/node
+# Install Node.js 22 LTS using the official NodeSource setup package.
+echo EVENT10_NODE_SOURCE_SETUP_BEGIN=true
+curl -fsSL --retry 3 --max-time 60 https://deb.nodesource.com/setup_22.x | bash -
+echo EVENT10_NODE_SOURCE_SETUP_OK=true
+apt-get install -y nodejs
+echo EVENT10_NODE_PACKAGE_INSTALLED=true
 node --version | grep -E '^v22[.]'
 echo EVENT10_NODE_VERSION_OK=true
 

@@ -153,7 +153,7 @@ jobs:
           with urllib.request.urlopen(request('/perpetual/'),timeout=20) as r:
               panel=r.read().decode('utf-8')
           assert '关闭模拟交易' in panel and '开启模拟交易' in panel
-          assert 'el("pause").disabled=working||!workerReady||!c.entry_enabled||c.emergency_stop;' in panel
+          assert 'el("pause").disabled=working||!controlReady||!c.entry_enabled||c.emergency_stop;' in panel
           with urllib.request.urlopen(request('/app/'),timeout=20) as r:
               app=r.read().decode('utf-8')
           with urllib.request.urlopen(request('/app/app.js'),timeout=20) as r:

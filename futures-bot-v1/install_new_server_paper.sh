@@ -155,9 +155,15 @@ test "$ready" = 1 || {
   exit 31
 }
 curl -fsS --max-time 8 http://127.0.0.1:13022/status -o "$STAGE/status.json"
-python3 - "$STAGE/status.json" <<'PY'
+if ! python3 - "$STAGE/status.json" <<'PY'
 import json,sys
 s=json.load(open(sys.argv[1]))
+print('FUTURES_STATUS_KEYS='+','.join(sorted(s.keys())))
+for key in ('mode','liveTradingEnabled','configuredSymbols','workerRunning','workerError','error','halted'):
+    print('FUTURES_STATUS_'+key.upper()+'='+str(s.get(key)))
+print('FUTURES_MARKET_STATUS='+str((s.get('marketHealth') or {}).get('status')))
+print('FUTURES_PREFLIGHT_BLOCKER='+str((s.get('preflight') or {}).get('blocker')))
+print('FUTURES_CONTROL='+str(s.get('control')))
 assert s.get('mode')=='paper',s.get('mode')
 assert s.get('liveTradingEnabled') is False,s.get('liveTradingEnabled')
 assert s.get('configuredSymbols')==['BTCUSDT','ETHUSDT','BTCUSDC']
@@ -171,8 +177,13 @@ print('FUTURES_LOCAL_HEALTH_OK=true')
 print('FUTURES_MODE=paper')
 print('FUTURES_LIVE_ORDER_SWITCH=false')
 print('FUTURES_WORKER_RUNNING='+str(s.get('workerRunning')).lower())
-print('FUTURES_MARKET_STATUS='+str((s.get('marketHealth') or {}).get('status')))
-print('FUTURES_PREFLIGHT_BLOCKER='+str(blocker))
 print('FUTURES_SYMBOLS=BTCUSDT,ETHUSDT,BTCUSDC')
 PY
+then
+  echo FUTURES_SERVICE_STATUS_DIAGNOSTICS_BEGIN
+  systemctl is-active zl-futures-bot-paper.service || true
+  journalctl -u zl-futures-bot-paper.service --since "8 minutes ago" --no-pager -o cat | tail -n 35 || true
+  echo FUTURES_SERVICE_STATUS_DIAGNOSTICS_END
+  exit 32
+fi
 echo FUTURES_NEW_SERVER_INSTALL_COMPLETE=true

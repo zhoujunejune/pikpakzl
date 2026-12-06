@@ -69,7 +69,6 @@ Environment=SYMBOLS=BTCUSDC
 Environment=PAPER_BALANCE=50
 Environment=LEVERAGE=30
 Environment=RISK_FRACTION=0.25
-Environment=MAX_DAILY_LOSS_FRACTION=1.0
 Environment=PAPER_SLIPPAGE=0.0002
 Environment=STATE_FILE=/var/lib/zl-futures-bot/btcusdc-mtf-paper-state.json
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json

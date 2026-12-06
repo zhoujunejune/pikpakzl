@@ -16,7 +16,7 @@ def validate(item):
     if set(item)!=set(DEFAULT):raise ValueError("invalid control keys")
     if not isinstance(item["entry_enabled"],bool) or not isinstance(item["emergency_stop"],bool):
         raise ValueError("invalid switches")
-    if not isinstance(item["leverage"],int) or isinstance(item["leverage"],bool) or item["leverage"] not in (1,2,3,5,10,15,20):
+    if not isinstance(item["leverage"],int) or isinstance(item["leverage"],bool) or item["leverage"] not in (1,2,3,5,10,15,20,25,30):
         raise ValueError("invalid leverage")
     if not isinstance(item["risk_fraction"],(int,float)) or isinstance(item["risk_fraction"],bool) or not .001<=item["risk_fraction"]<=.02:
         raise ValueError("invalid risk fraction")

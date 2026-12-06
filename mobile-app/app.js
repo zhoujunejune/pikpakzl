@@ -577,7 +577,7 @@ async function refreshPerpetualPanel(){
   put("pUsdcAvailable",pMoney(usdc.availableBalance)+" USDC");
   put("pWalletTotal",total(usdt.walletBalance,usdc.walletBalance));
   put("pAvailableTotal",total(usdt.availableBalance,usdc.availableBalance));
-  const walletUnconfigured=wallet.status==="unavailable"&&s.preflight?.accountView==="credentials_not_configured";
+  const walletUnconfigured=wallet.status==="unavailable"&&(s.preflight?.accountView==="credentials_not_configured"||s.preflight?.credentialNamesPresent===false);
   const walletLabels={ok:"账户已连接",stale:"余额数据已过期",refresh_failed:"读取失败·显示上次数据",exchange_restricted:"币安访问受限",unavailable:walletUnconfigured?"未配置只读API":"账户余额未取得"};
   pill("pWalletState",wallet.status==="ok"?"good":"bad",walletLabels[wallet.status]||"账户状态未知");
   put("pWalletTime",walletUnconfigured?"新服务器尚未配置币安合约账户只读 API Key/Secret；模拟仓不受影响。":

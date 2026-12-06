@@ -1,6 +1,6 @@
-# ZL Futures Bot V1 (experimental)
+# Haipai BTCUSDC Futures Paper Bot (experimental)
 
-A standalone trend-breakout Binance **USD(S)-M futures** bot for a 200 U synthetic paper experiment. This strategy has **not** demonstrated a positive expected return. It is not connected to the older EDGE/prediction-market system.
+A standalone Binance USDⓈ-M **BTCUSDC-only** synthetic paper engine. The active strategy uses 30m/15m/5m/1m closed candles and a fresh 50 USDC-equivalent paper ledger. It is isolated from EVENT10 and does not submit live orders. This strategy has **not** demonstrated a positive expected return. It is not connected to the older EDGE/prediction-market system.
 
 ## Status
 
@@ -13,19 +13,19 @@ A standalone trend-breakout Binance **USD(S)-M futures** bot for a 200 U synthet
 
 ## Strategy
 
-5-minute **closed-candle** breakout above prior 12 bars or below prior 12 bars, aligned with closed 1-hour EMA20/EMA50 trend; requires volume >1.3x prior 20-bar average. Stop distance = max(1.5 ATR14, 0.4% price), take-profit target = 1.8R. Paper mode: BTCUSDT, ETHUSDT and BTCUSDC scan independently and may each hold one simulated position concurrently (up to three total). No compulsory entries, no repeated signal in the same closed 5-minute bar, and **no post-close cooldown**. Existing paper trades migrate from the former single-trade field without resetting historical PnL or balances. Paper positions share one synthetic U wallet with reservation for other open margins. Live execution is deliberately unchanged, remains single-position, and is not certified.
+**Paper strategy:** BTCUSDC only. 30m EMA21/EMA55 defines the market regime; 15m EMA21/EMA55 confirms direction; 5m identifies an EMA21 trend pullback or breakout-retest; a closed 1m candle must break the preceding local five-bar structure before entry. Decisions use closed candles only and are symmetric for long/short. Stops are placed beyond the 5m setup structure with an ATR buffer; baseline take-profit is 1.5R. Per-trade risk is capped at 0.25% of simulated equity after estimated round-trip commissions and slippage. The daily loss circuit breaker is 1%; no more than three new entries per UTC day; two consecutive realized losses latch new entries OFF for manual review. No signal quota or profitability claim. A new paper-state file preserves the previous paper ledger separately. Live execution remains disarmed and is not part of this release.
 
 ## Reference configuration (not profit forecasts)
 
 | Setting | Default | Purpose |
 |---|---|---|
-| PAPER_BALANCE | 200 | One synthetic U balance; USDT and USDC accounted at parity |
-| MODE | paper | Live trading is gated |
-| SYMBOLS | BTCUSDT,ETHUSDT,BTCUSDC | USD(S)-M perpetual symbols |
-| LEVERAGE | 10 | 1-20 supported |
-| RISK_FRACTION | 0.015 | Target risk budget per position (excludes gap/slippage/fees) |
+| PAPER_BALANCE | 50 | Fresh synthetic BTCUSDC paper wallet |
+| MODE | paper | Real orders remain disabled |
+| SYMBOLS | BTCUSDC | Only the BTCUSDC USDⓈ-M perpetual is evaluated |
+| LEVERAGE | 30 | Maximum margin leverage, not the risk amount |
+| RISK_FRACTION | 0.0025 | Maximum 0.25% equity risk per trade |
 | MAX_MARGIN_FRACTION | 0.15 | Margin cap per position |
-| MAX_DAILY_LOSS_FRACTION | 0.08 | Pauses new entries after mark-to-wallet loss |
+| MAX_DAILY_LOSS_FRACTION | 0.01 | Pauses new entries after 1% daily loss |
 | PAPER_TAKER_FEE | 0.0005 | Estimated per-side taker fee |
 | LOOP_SECONDS | 30 | Polling |
 | STATE_FILE | ./futures-state.json | Must be durable for live mode |

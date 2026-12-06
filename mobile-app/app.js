@@ -555,10 +555,90 @@ async function checkHotUpdate(onReturn=false){
   put("appUpdateState","热更新检查暂不可用，现有页面继续运行");
  }
 }
+// BTCUSDC futures module. It talks only to the isolated /futures/ service.
+let futuresBusy=false;
+function futuresNotice(message){put("futuresNotice",message);}
+function futuresMoney(value){
+ const n=Number(value);
+ return Number.isFinite(n)?(n>=0?"+":"")+n.toFixed(4)+" U":"—";
+}
+function renderFuturesStatus(s){
+ if(!s||typeof s!=="object")throw Error("永续机器人返回数据格式错误");
+ const live=s.mode==="live"&&s.liveTradingEnabled===true;
+ const ctl=s.control||{};
+ put("futuresState",s.workerRunning?(s.halted?"已锁定":"运行中"):"未运行");
+ put("futuresMode",s.mode==="paper"?"模拟运行":s.mode==="live"?"实盘引擎（未必已启用）":"未知");
+ put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"已暂停":"允许新开仓");
+ put("futuresLiveState",live?"实盘下单已开启":"实盘下单关闭");
+ put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||"未知");
+ put("futuresPositions",String((s.positions||[]).length));
+ const closed=(s.lastTrades||[]);
+ put("futuresClosed",String(closed.length));
+ put("futuresPnL",futuresMoney(closed.reduce((n,t)=>n+Number(t.net||0),0)));
+ put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||10)+"x / 上限30x");
+ put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
+ put("futuresDailyEntries",String(s.dailyEntries??s.daily_entries??"—"));
+ put("futuresLossStreak",String(s.consecutiveLosses??s.consecutive_losses??0)+" / 2");
+ const pause=$("futuresPause"),resume=$("futuresResume");
+ pause.disabled=futuresBusy||ctl.entry_enabled===false||ctl.emergency_stop===true;
+ resume.disabled=futuresBusy||ctl.entry_enabled!==false||ctl.emergency_stop===true;
+ const pos=$("futuresPositionList");pos.replaceChildren();
+ for(const p of (s.positionDetails||s.positions||[])){
+  const row=node("div","record-row");
+  const side=String(p.side||p.positionSide||"—").toUpperCase();
+  row.append(node("strong","",side+" · BTCUSDC"));
+  row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));
+  pos.append(row);
+ }
+ if(!pos.childNodes.length)pos.append(node("div","mini","当前没有永续持仓"));
+ const hist=$("futuresHistory");hist.replaceChildren();
+ for(const t of closed.slice(-8).reverse()){
+  const row=node("div","record-row");
+  row.append(node("strong","",String(t.symbol||"BTCUSDC")+" · "+String(t.side||"交易记录")));
+  row.append(node("span","",futuresMoney(t.net)+" · "+String(t.reason||"已平仓")));
+  hist.append(row);
+ }
+ if(!hist.childNodes.length)hist.append(node("div","mini","暂无已平仓记录"));
+ const pre=s.preflight||{};
+ futuresNotice(s.workerError?"机器人异常："+s.workerError:
+  pre.blocker?"当前限制："+pre.blocker:
+  live?"实盘开关已开启，请持续监控。":
+  s.mode==="paper"?"模拟模式运行中；真实下单开关保持关闭。":
+  "服务已连接。");
+}
+async function refreshFutures(){
+ if(futuresBusy)return;
+ futuresBusy=true;
+ $("futuresRefresh").disabled=true;
+ try{
+  const r=await fetch("/futures/status",{credentials:"same-origin",cache:"no-store"});
+  if(!r.ok)throw Error("HTTP "+r.status);
+  renderFuturesStatus(await r.json());
+ }catch(e){
+  put("futuresState","未连接");
+  futuresNotice("永续服务暂不可用："+String(e).slice(0,130));
+ }finally{futuresBusy=false;$("futuresRefresh").disabled=false;}
+}
+async function futuresControl(action){
+ if(futuresBusy)return;
+ futuresBusy=true;
+ $("futuresPause").disabled=true;$("futuresResume").disabled=true;
+ try{
+  const r=await fetch("/futures/api/control",{method:"POST",credentials:"same-origin",
+   headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
+   body:JSON.stringify({action})});
+  const data=await r.json();
+  if(!r.ok||data.ok!==true)throw Error(data.error||"HTTP "+r.status);
+  futuresNotice(action==="pause"?"已暂停新开仓，现有持仓继续按保护规则管理。":"已恢复新开仓。");
+  await refreshFutures();
+ }catch(e){futuresNotice("控制未成功："+String(e).slice(0,150));}
+ finally{futuresBusy=false;await refreshFutures();}
+}
 function navigate(page){
  for(const el of document.querySelectorAll(".section-panel"))el.classList.toggle("active",el.id==="panel-"+page);
  for(const el of document.querySelectorAll(".tab"))el.classList.toggle("selected",el.dataset.go===page);
  if(page==="records")void loadMoreEventSignals();
+ if(page==="futures")void refreshFutures();
  if(page==="stats"||page==="event10")refreshTradeJournal();
  history.replaceState(null,"","#"+page);
  window.scrollTo({top:0,behavior:"instant"});
@@ -687,6 +767,10 @@ $("tradeUndoButton").addEventListener("click",()=>doTradeJournalAction("undo"));
 refreshTradeJournal();
 
 for(const btn of document.querySelectorAll("[data-go]"))btn.addEventListener("click",()=>navigate(btn.dataset.go));
+$("futuresRefresh").addEventListener("click",()=>void refreshFutures());
+$("futuresPause").addEventListener("click",()=>void futuresControl("pause"));
+$("futuresResume").addEventListener("click",()=>void futuresControl("resume"));
+setInterval(()=>{if(location.hash==="#futures"&&!document.hidden)void refreshFutures();},10000);
 configureReverseAlertSetting();
 $("refresh").addEventListener("click",()=>void refresh());
 $("eRecordScroll").addEventListener("scroll",onEventHistoryScroll,{passive:true});

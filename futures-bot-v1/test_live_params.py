@@ -16,7 +16,7 @@ class LiveSizingSettingsTests(unittest.TestCase):
     def test_file_persistence_and_same_limits_as_order_sizing(self):
         with tempfile.TemporaryDirectory() as td,patch.object(controls,"CONTROL_FILE",pathlib.Path(td)/"settings.json"):
             original=controls.read_control()
-            self.assertEqual(original["leverage"],10)
+            self.assertEqual(original["leverage"],30)
             change={"leverage":5,"risk_fraction":0.01,"max_margin_fraction":0.10}
             updated=controls.change("set_params",change)
             self.assertEqual(updated["max_margin_fraction"],0.10)

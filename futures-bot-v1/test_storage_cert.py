@@ -13,7 +13,7 @@ class DurableStorageTests(unittest.TestCase):
             result=certify(d,str(mount))
             self.assertTrue(result["ok"])
             self.assertEqual(result["filesystem"],"ext4")
-            self.assertEqual(list(pathlib.Path(d).iterdir()),[])
+            self.assertEqual([p.name for p in pathlib.Path(d).iterdir()],["mountinfo"])
 
     def test_rejects_tmpfs_for_live_state(self):
         with tempfile.TemporaryDirectory() as d:

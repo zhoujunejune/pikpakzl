@@ -293,8 +293,8 @@ def paper_enter(api,state,s,quantity,leverage=None):
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
                     "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
-                    "slippage_rate":PAPER_SLIPPAGE,"strategy":s.get("setup","MTF_TREND_PULLBACK_V1"),
-                    "setupId":s.get("setup_id"),"strategyVersion":s.get("strategy_version","BTCUSDC_MTF_V1"),
+                    "slippage_rate":PAPER_SLIPPAGE,"strategy":s.get("setup","BTCUSDC_USER_STRATEGY_V1"),
+                    "setupId":s.get("setup_id"),"strategyVersion":s.get("strategy_version","BTCUSDC_USER_STRATEGY_V1"),
                     "candleClose":s.get("candle_close"),"indicatorSnapshot":s.get("snapshot",{}),"targetR":None}
     save(state)
     log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp,

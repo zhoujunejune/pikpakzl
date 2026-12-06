@@ -63,15 +63,22 @@ if test ! -s /var/lib/zl-futures-bot/live-control.json; then
   cat >/var/lib/zl-futures-bot/live-control.json <<'JSON'
 {"enabled":false,"revision":0}
 JSON
-  chown zl-futures:zl-futures /var/lib/zl-futures-bot/live-control.json
-  chmod 0600 /var/lib/zl-futures-bot/live-control.json
 fi
+# The directory or ledgers may have been created by an earlier failed root-run
+# installation. Make every existing paper/live control and state file readable
+# by the dedicated service account while keeping secrets/state private.
+chown -R zl-futures:zl-futures /var/lib/zl-futures-bot
+chmod 0750 /var/lib/zl-futures-bot
+find /var/lib/zl-futures-bot -type d -exec chmod 0750 {} +
+find /var/lib/zl-futures-bot -type f -exec chmod 0600 {} +
 chown -R root:root /opt/zl-futures-bot/src
 chmod -R go-w /opt/zl-futures-bot/src
 
 cat >/etc/systemd/system/zl-futures-bot-paper.service <<'EOF'
 [Unit]
 Description=ZL BTC/ETH USD(S)-M Perpetual Bot - isolated PAPER mode
+StartLimitBurst=5
+StartLimitIntervalSec=300
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -98,8 +105,6 @@ Environment=LOOP_SECONDS=30
 ExecStart=/opt/zl-futures-bot/venv/bin/python -u futures-bot-v1/serve.py
 Restart=on-failure
 RestartSec=10
-StartLimitBurst=5
-StartLimitIntervalSec=300
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true

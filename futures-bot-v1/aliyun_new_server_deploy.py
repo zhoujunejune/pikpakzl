@@ -116,6 +116,35 @@ rm -rf "$stage"
                 print(raw[-7000:])
                 print("FUTURES_REMOTE_LOG_TAIL_END")
                 return 6
+            # Provision existing GitHub Actions secrets to the new server only
+            # over HTTPS and never include values in Cloud Assistant commands/logs.
+            binance_key=os.getenv("BINANCE_API_KEY","")
+            binance_secret=os.getenv("BINANCE_API_SECRET","")
+            panel_password=os.getenv("ZL_PANEL_PASSWORD","")
+            if not binance_key or not binance_secret or not panel_password:
+                print("FUTURES_BINANCE_CREDENTIAL_PROVISION_ERROR: required GitHub secrets unavailable")
+                return 9
+            import json
+            import urllib.request
+            auth=base64.b64encode(("zl:"+panel_password).encode()).decode()
+            payload=json.dumps({"api_key":binance_key,"api_secret":binance_secret}).encode()
+            req=urllib.request.Request(
+                "https://prediction.47-237-135-203.sslip.io/perpetual/api/credentials",
+                data=payload,method="POST",
+                headers={"Authorization":"Basic "+auth,"Content-Type":"application/json",
+                         "X-ZL-Credential-Setup":"v1","Cache-Control":"no-store"})
+            try:
+                with urllib.request.urlopen(req,timeout=30) as response:
+                    configured=json.load(response)
+            except Exception as exc:
+                print("FUTURES_BINANCE_CREDENTIAL_PROVISION_ERROR:",type(exc).__name__)
+                return 10
+            if configured.get("ok") is not True or configured.get("authenticated") is not True:
+                print("FUTURES_BINANCE_CREDENTIAL_AUTH_FAILED")
+                return 11
+            print("FUTURES_BINANCE_READONLY_CREDENTIALS_CONFIGURED=true")
+            print("FUTURES_BINANCE_ACCOUNT_VIEW="+str(configured.get("accountView")))
+            print("FUTURES_BINANCE_WALLET_STATUS="+str(configured.get("walletStatus")))
             return 0
         print("FUTURES_DEPLOY_ERROR: no confirmed Cloud Assistant result")
         return 7

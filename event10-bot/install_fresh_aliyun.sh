@@ -12,7 +12,7 @@ echo EVENT10_SOURCE_SHA="$APP_SHA"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get -o DPkg::Lock::Timeout=300 install -y ca-certificates curl gnupg python3 python3-venv xz-utils
+apt-get -o DPkg::Lock::Timeout=300 install -y ca-certificates curl gnupg python3 python3-venv python3.10-venv python3-pip xz-utils
 echo EVENT10_BASE_PACKAGES_READY=true
 
 # Install Node.js 22 LTS using the official NodeSource setup package.

@@ -13,6 +13,7 @@ import pathlib
 import tempfile
 import time
 import uuid
+from zoneinfo import ZoneInfo
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from urllib.parse import urlencode
 
@@ -539,7 +540,7 @@ def tick(api,state):
             return
         if time.time()-state.get("last_exit",0)<1800:
             return
-    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    today=dt.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
     # Paper uses one synthetic U wallet, USDT and USDC accounted 1:1.
     # Live sizes using settlement-specific wallets; daily loss aggregates both,
     # approximating a 1:1 stablecoin peg (not a guaranteed conversion).

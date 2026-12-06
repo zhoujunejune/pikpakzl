@@ -7,6 +7,7 @@ import os
 import threading
 import time
 import traceback
+from pathlib import Path
 
 import bot
 from controls import read_control, change
@@ -52,7 +53,7 @@ def worker():
             live_control.disarm_at_startup()  # A restart must never auto-enable real money orders.
         # No outbound requests during Binance 418 cooldown. After expiry, allow a
         # one-off test order permission check (does not enter matching engine).
-        check=assess(allow_trade_test=bot.MODE=="paper")
+        check=assess(allow_trade_test=False)
         WORKER["wallet"]=check.get("wallet")
         WORKER["preflight"]={
             "outboundAllowed":check.get("outboundAllowed",False),
@@ -187,6 +188,52 @@ def public_snapshot():
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        import urllib.parse
+        origin=os.environ.get("PUBLIC_ORIGIN","")
+        expected_host=urllib.parse.urlsplit(origin).netloc if origin.startswith("https://") else ""
+        if (self.path=="/api/credentials"
+            and bot.MODE=="paper" and expected_host
+            and self.headers.get("Host","")==expected_host
+            and self.headers.get("X-ZL-Credential-Setup","")=="v1"
+            and self.headers.get("Content-Type","").split(";")[0]=="application/json"):
+            try:
+                size=int(self.headers.get("Content-Length","0"))
+                if size<=0 or size>4096:
+                    self.send_json({"error":"invalid request size"},413);return
+                obj=json.loads(self.rfile.read(size).decode("utf-8"))
+                if not isinstance(obj,dict) or set(obj)!={"api_key","api_secret"}:
+                    raise ValueError("invalid credential payload")
+                key=obj["api_key"];secret=obj["api_secret"]
+                if not isinstance(key,str) or not isinstance(secret,str) or not key.strip() or not secret.strip() or len(key)>512 or len(secret)>512:
+                    raise ValueError("invalid credential values")
+                path=bot.STATE_FILE.parent/"binance-readonly.json"
+                path.parent.mkdir(parents=True,exist_ok=True)
+                tmp=path.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps({"api_key":key.strip(),"api_secret":secret.strip()},separators=(",",":")),encoding="utf-8")
+                os.chmod(tmp,0o600)
+                os.replace(tmp,path)
+                api=bot.API()
+                check=assess(api=api,allow_trade_test=False,mode="paper")
+                WORKER["wallet"]=check.get("wallet")
+                WORKER["preflight"]={
+                    "outboundAllowed":check.get("outboundAllowed",False),
+                    "credentialNamesPresent":check.get("keyPresent",False) and check.get("secretPresent",False),
+                    "authenticated":check.get("authenticated",False),
+                    "accountView":check.get("accountView"),
+                    "notice":check.get("notice"),
+                    "testOrderPermission":False,
+                    "blocker":check.get("blocker"),
+                }
+                if check.get("authenticated") and check.get("wallet"):
+                    threading.Thread(target=refresh_wallet,name="readonly-futures-wallet",daemon=True).start()
+                self.send_json({"ok":True,"accountView":check.get("accountView"),"authenticated":check.get("authenticated",False),
+                                "walletStatus":(check.get("wallet") or {}).get("status","unavailable"),
+                                "blocker":check.get("blocker")})
+            except (ValueError,TypeError,json.JSONDecodeError) as e:
+                self.send_json({"error":str(e)[:160]},400)
+            except Exception:
+                self.send_json({"error":"credential setup failed"},500)
+            return
         # This endpoint must NEVER be accessible without the HTTPS reverse-proxy login.
         # Without a configured origin all writes are disabled, including localhost calls.
         import urllib.parse

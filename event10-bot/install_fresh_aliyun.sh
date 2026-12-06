@@ -21,7 +21,7 @@ node --version | grep -E '^v22\.'
 
 # Caddy supplies HTTPS and Basic Auth. No other bots or reverse proxies are touched.
 install -d -m 0755 /etc/apt/keyrings
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key -o /etc/apt/keyrings/caddy-stable.asc
+curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
 apt-get update -y
 apt-get install -y caddy

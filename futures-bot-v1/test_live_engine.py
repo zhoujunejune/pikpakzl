@@ -43,9 +43,10 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         api.positions.assert_not_called()
     def test_hedge_order_includes_long_and_exchange_stop_tp(self):
         state=live_engine.blank()
-        s={"symbol":"BTCUSDT","side":"BUY","price":100.0,
-            "distance":1.5,"candle_close":10,"strength":1}
-        p={"symbol":"BTCUSDT","positionSide":"LONG","positionAmt":"1",
+        s={"symbol":"BTCUSDC","side":"BUY","price":100.0,
+            "distance":1.5,"tp":110.0,"candle_close":10,"strength":1}
+        state["entry_risk_budget_usdc"]=10.0
+        p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1",
            "entryPrice":"100"}
         class Fake:
             def __init__(self):
@@ -58,6 +59,9 @@ class LiveExecutionSafetyTests(unittest.TestCase):
                 if path=="/fapi/v1/order":
                     self.placed=True
                     self.orders.append(("entry",params))
+                if path=="/fapi/v1/marginType":
+                    self.orders.append(("margin",params))
+                    return {}
                     return {"orderId":100,"status":"FILLED"}
                 if path=="/fapi/v1/algoOrder":
                     self.n+=1
@@ -71,13 +75,15 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertIsNone(state["pending"])
         self.assertEqual(len(state["live_positions"]["BTCUSDT"]["algo_ids"]),2)
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
+        self.assertTrue(any(x[1].get("marginType")=="CROSSED" for x in fake.orders if x[0]=="margin"))
         self.assertEqual([x[1]["type"] for x in fake.orders[1:]],
                          ["STOP_MARKET","TAKE_PROFIT_MARKET"])
         self.assertTrue(all(x[1]["positionSide"]=="LONG" and
                             x[1]["closePosition"]=="true" for x in fake.orders[1:]))
     def test_reject_foreign_positions_before_market_order(self):
         state=live_engine.blank()
-        s={"symbol":"BTCUSDT","side":"BUY","distance":1.5}
+        s={"symbol":"BTCUSDC","side":"BUY","distance":1.5,"tp":110.0}
+        state["entry_risk_budget_usdc"]=10.0
         class Fake:
             def positions(self):
                 return [{"symbol":"ETHUSDT","positionSide":"SHORT",

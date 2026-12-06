@@ -85,7 +85,7 @@ def reconcile(api,state,hedge):
                     api.call("DELETE","/fapi/v1/algoOrder",
                              {"symbol":sym,"algoId":aid},signed=True)
             rows=api.call("GET","/fapi/v1/income",{
-                "symbol":sym,"startTime":max(0,int(trade["at"]-60)*1000),
+                "symbol":sym,"startTime":max(0,int(trade.get("opened_at_ms",trade["at"]*1000))),
                 "endTime":int(time.time()*1000),"limit":1000},signed=True)
             net=sum(float(x.get("income",0)) for x in rows
                     if x.get("incomeType") in ("REALIZED_PNL","COMMISSION"))
@@ -173,7 +173,8 @@ def enter(api,state,s,qty,info,hedge,leverage):
         raise
     state["live_positions"][sym]={"symbol":sym,"side":s["side"],"positionSide":pos_side,
        "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":stop,"tp":tp,
-       "at":int(time.time()),"paper":False,"algo_ids":[protective["algoId"]]}
+       "at":int(time.time()),"opened_at_ms":int(time.time()*1000),
+       "paper":False,"algo_ids":[protective["algoId"]]}
     state["pending"]=None
     persist(state)
     try:
@@ -230,7 +231,7 @@ def tick(api,state,hedge):
         s["symbol"]=sym
         key=str(sym)+"-"+str(s["candle_close"])
         if state["last_signals"].get(sym)!=key:candidates.append((s,key,market))
-    for s,key,market in sorted(candidates,key=lambda x:x[0]["strength"],reverse=True):
+    for s,key,market in candidates:
         # Switch can be turned off while scanning; never submit after OFF.
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
@@ -283,5 +284,7 @@ def snapshot(worker,quotes):
       "strategy":STRATEGY_VERSION,
       "strategyVersion":STRATEGY_VERSION,
       "leverageConfigured":30,"riskPerTradePercent":25.0,
+      "consecutiveLosses":int(state.get("consecutive_losses",0)),
+      "consecutiveLossLimit":2,
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

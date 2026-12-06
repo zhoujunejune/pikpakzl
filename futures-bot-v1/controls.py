@@ -9,18 +9,18 @@ import pathlib
 import tempfile
 
 CONTROL_FILE=pathlib.Path(os.getenv("CONTROL_FILE", "/var/lib/zl-futures-bot/control.json"))
-DEFAULT={"entry_enabled":True,"emergency_stop":False,"leverage":10,
-         "risk_fraction":0.015,"max_margin_fraction":0.15}
+DEFAULT={"entry_enabled":True,"emergency_stop":False,"leverage":30,
+         "risk_fraction":0.25,"max_margin_fraction":1.0}
 def validate(item):
     if not isinstance(item,dict):raise ValueError("control must be object")
     if set(item)!=set(DEFAULT):raise ValueError("invalid control keys")
     if not isinstance(item["entry_enabled"],bool) or not isinstance(item["emergency_stop"],bool):
         raise ValueError("invalid switches")
-    if not isinstance(item["leverage"],int) or isinstance(item["leverage"],bool) or item["leverage"] not in (1,2,3,5,10,15,20,25,30):
+    if not isinstance(item["leverage"],int) or isinstance(item["leverage"],bool) or item["leverage"] != 30:
         raise ValueError("invalid leverage")
-    if not isinstance(item["risk_fraction"],(int,float)) or isinstance(item["risk_fraction"],bool) or not .001<=item["risk_fraction"]<=.02:
+    if not isinstance(item["risk_fraction"],(int,float)) or isinstance(item["risk_fraction"],bool) or item["risk_fraction"] != 0.25:
         raise ValueError("invalid risk fraction")
-    if not isinstance(item["max_margin_fraction"],(int,float)) or isinstance(item["max_margin_fraction"],bool) or not .02<=item["max_margin_fraction"]<=.20:
+    if not isinstance(item["max_margin_fraction"],(int,float)) or isinstance(item["max_margin_fraction"],bool) or item["max_margin_fraction"] != 1.0:
         raise ValueError("invalid margin fraction")
     return item
 def read_control():

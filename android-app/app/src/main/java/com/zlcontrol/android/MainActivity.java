@@ -54,7 +54,7 @@ import java.util.List;
  */
 public final class MainActivity extends Activity {
     private static final String HOST="prediction.47-237-135-203.sslip.io";
-    private static final String START_URL="https://"+HOST+"/event10/";
+    private static final String START_URL="https://"+HOST+"/app/#event10";
     private static final String EVENT10_URL="https://"+HOST+"/app/#event10";
     private static final int NOTIFICATION_REQUEST=734;
     public static final String ACTION_OPEN_BINANCE="com.zlcontrol.android.OPEN_BINANCE_MANUAL";

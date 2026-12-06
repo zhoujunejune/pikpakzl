@@ -577,8 +577,8 @@ function renderFuturesStatus(s){
  put("futuresPnL",futuresMoney(closed.reduce((n,t)=>n+Number(t.net||0),0)));
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||10)+"x / 上限30x");
  put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
- put("futuresDailyEntries",String(s.dailyEntries??s.daily_entries??"—"));
- put("futuresLossStreak",String(s.consecutiveLosses??s.consecutive_losses??0)+" / 2");
+ put("futuresDailyEntries",String(s.dailyEntries??s.daily_entries??"纸面版暂未统计"));
+ put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"实盘风控验收中":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
  const pause=$("futuresPause"),resume=$("futuresResume");
  pause.disabled=futuresBusy||ctl.entry_enabled===false||ctl.emergency_stop===true;
  resume.disabled=futuresBusy||ctl.entry_enabled!==false||ctl.emergency_stop===true;

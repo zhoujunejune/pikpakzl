@@ -2,7 +2,7 @@ name: Move Haipai EVENT10 to new Alibaba server
 
 on:
   push:
-    branches: [deploy/event10-new-aliyun-20261206]
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
     paths:
       - "event10-bot/**"
       - "mobile-app/**"
@@ -31,6 +31,13 @@ jobs:
             node --check "event10-bot/$f"
           done
           node --test event10-bot/v23-reversal-quality.test.mjs event10-bot/alert-watch.test.mjs event10-bot/microstructure-signals.test.mjs
+      - name: Verify BTCUSDC futures bot and paper-only deployment guard
+        run: |
+          python -m pip install -q -r futures-bot-v1/requirements.txt
+          python -m unittest discover -s futures-bot-v1 -p 'test_*.py'
+          bash -n futures-bot-v1/install_mobile_paper.sh
+          grep -q 'Environment=MODE=paper' futures-bot-v1/install_mobile_paper.sh
+          ! grep -q 'Environment=MODE=live' futures-bot-v1/install_mobile_paper.sh
       - name: Verify no AI or order-execution path
         run: |
           python3 - <<'PY'
@@ -76,7 +83,7 @@ jobs:
           INSTANCE='bc690db99d43448ea0aed4b55547aafc'
           IP='47.237.135.203'
           sha=os.environ['GITHUB_SHA']
-          assert os.environ['GITHUB_REF_NAME']=='deploy/event10-new-aliyun-20261206'
+          assert os.environ['GITHUB_REF_NAME']=='feature/haipai-btcusdc-futures-integration-20261206'
           assert re.fullmatch(r'[0-9a-f]{40}',sha)
           ak=os.environ.get('ALIBABA_CLOUD_ACCESS_KEY_ID','')
           sk=os.environ.get('ALIBABA_CLOUD_ACCESS_KEY_SECRET','')
@@ -175,4 +182,12 @@ jobs:
           print('EVENT10_SIGNAL_API_OK=true')
           print('EVENT10_AUTO_TRADING_DISABLED=true')
           print('EVENT10_PANEL_HTML_OK=true')
+          f=get('/futures/status')
+          assert f.get('mode')=='paper'
+          assert f.get('liveTradingEnabled') is False
+          assert f.get('leverageMaximum')==30
+          assert abs(float(f.get('riskPerTradePercent',0))-0.25)<0.001
+          print('HAIPAI_FUTURES_PUBLIC_API_OK=true')
+          print('HAIPAI_FUTURES_MODE_PAPER=true')
+          print('HAIPAI_FUTURES_LIVE_ORDERS_DISABLED=true')
           PY

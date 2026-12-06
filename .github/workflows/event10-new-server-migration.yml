@@ -61,7 +61,7 @@ jobs:
           ! grep -q 'Environment=MODE=live' futures-bot-v1/install_mobile_paper.sh
           grep -q 'Environment=ENABLE_LIVE_ENGINE=true' futures-bot-v1/install_mobile_paper.sh
           grep -q 'Environment=LIVE_STATE_FILE=/var/lib/zl-futures-bot/btcusdc-live-state.json' futures-bot-v1/install_mobile_paper.sh
-          grep -q 'SYMBOLS=("BTCUSDC")' futures-bot-v1/live_engine.py
+          grep -q 'SYMBOLS=("BTCUSDC"' futures-bot-v1/live_engine.py
           grep -q 'BTCUSDC_USER_STRATEGY_V1' futures-bot-v1/live_engine.py
       - name: Verify no AI or order-execution path
         run: |

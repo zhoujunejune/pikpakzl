@@ -434,12 +434,27 @@ def flatten(api,p):
         "newClientOrderId":"ZL_EM_"+uuid.uuid4().hex[:20]},signed=True)
     log("emergency_flatten_submitted",symbol=p["symbol"])
 
+def money_stop_price(side, entry, quantity, risk_budget):
+    """Return the mark-price stop where estimated net PnL reaches -risk_budget."""
+    if entry <= 0 or quantity <= 0 or risk_budget <= 0:
+        raise ValueError("entry, quantity and risk budget must be positive")
+    fee = TAKER_FEE
+    if side == "BUY":
+        return (entry * quantity * (1 + fee) - risk_budget) / (quantity * (1 - fee))
+    if side == "SELL":
+        return (entry * quantity * (1 - fee) + risk_budget) / (quantity * (1 + fee))
+    raise ValueError("side must be BUY or SELL")
+
+
 def paper_enter(api,state,s,quantity,leverage=None):
     sym=s["symbol"]
     if sym in positions_for_display(state):
         raise RuntimeError("Paper position already open for "+sym)
     price=paper_price(api,sym)
-    sl,tp=(float(s["stop"]),float(s["tp"])) if s.get("stop") is not None and s.get("tp") is not None else levels(s["side"],price,s["distance"])
+    tp=float(s["tp"]) if s.get("tp") is not None else levels(s["side"],price,s["distance"])[1]
+    risk_fraction=read_control()["risk_fraction"]
+    risk_budget=state["balance"]*risk_fraction
+    sl=money_stop_price(s["side"],price,quantity,risk_budget)
     if s["side"]=="BUY" and not (sl<price<tp):
         log("paper_skip_invalid_long_levels",symbol=sym,entry=price,stop=sl,tp=tp)
         return
@@ -450,7 +465,7 @@ def paper_enter(api,state,s,quantity,leverage=None):
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
                     "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
-                     "risk_budget_usdc":round(state["balance"]*(read_control()["risk_fraction"] if MODE=="paper" else RISK_FRACTION),4),
+                     "risk_budget_usdc":round(risk_budget,4),
                      "strategy_version":s.get("strategyVersion","legacy")}
     save(state)
     log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp)

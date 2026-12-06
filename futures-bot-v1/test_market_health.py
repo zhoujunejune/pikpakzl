@@ -15,13 +15,13 @@ class MarketFreshnessTests(unittest.TestCase):
         self.assertIsNone(data["lastSuccessAt"])
     def test_fresh_5m_candle(self):
         result=market_health.record("/fapi/v1/klines",
-                  {"symbol":"BTCUSDT","interval":"5m"},
+                  {"symbol":"BTCUSDC","interval":"5m"},
                   [[900000,0,0,0,"100"]],now=1000)
         self.assertTrue(result)
         s=market_health.snapshot(True,now=1030)
         self.assertEqual(s["status"],"market_data_received")
         self.assertEqual(s["lastSuccessAgeSeconds"],30)
-        self.assertEqual(s["symbol"],"BTCUSDT")
+        self.assertEqual(s["symbol"],"BTCUSDC")
     def test_all_mtf_intervals_are_observed(self):
         for interval in ("1m","15m","30m"):
             with self.subTest(interval=interval):
@@ -35,11 +35,11 @@ class MarketFreshnessTests(unittest.TestCase):
         self.assertEqual(market_health.snapshot(True,now=1010)["symbol"],"BTCUSDC")
     def test_stale_input_not_counted_as_success(self):
         self.assertFalse(market_health.record("/fapi/v1/klines",
-                          {"symbol":"BTCUSDT","interval":"5m"},
+                          {"symbol":"BTCUSDC","interval":"5m"},
                           [[1000,0,0,0,"100"]],now=1000))
         self.assertEqual(market_health.snapshot(True,now=1000)["status"],"waiting_first_market_data")
     def test_success_becomes_stale_without_refresh(self):
-        market_health.record("/fapi/v1/premiumIndex",{"symbol":"ETHUSDT"},
+        market_health.record("/fapi/v1/premiumIndex",{"symbol":"BTCUSDC"},
                              {"markPrice":"100","time":1000000},now=1000)
         self.assertEqual(market_health.snapshot(True,now=1200)["status"],"market_data_stale")
     def test_failed_request_displayed(self):

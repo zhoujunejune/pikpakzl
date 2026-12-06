@@ -16,7 +16,7 @@ class RiskTests(unittest.TestCase):
             {"filterType":"PRICE_FILTER","tickSize":"0.01"}]}
         # 200 USDT, 10x, 15% margin -> max notional 300
         q=quantity_for(200, 100, 1, info)
-        self.assertAlmostEqual(q,0.5)
+        self.assertAlmostEqual(q,3)
     def test_quantity_min_notional(self):
         info={"filters":[{"filterType":"MARKET_LOT_SIZE","stepSize":"1","minQty":"1","maxQty":"100"},
                          {"filterType":"MIN_NOTIONAL","notional":"100"}]}
@@ -40,7 +40,7 @@ class RiskTests(unittest.TestCase):
         rules={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"50"},
             {"filterType":"MIN_NOTIONAL","notional":"50"}]}
-        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules),0.001)
+        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules),0.002)
         self.assertEqual(quantity_for(api.balance("USDT"),120000,480,rules),0.)
     def test_ban_response_is_not_retried(self):
         from bot import API

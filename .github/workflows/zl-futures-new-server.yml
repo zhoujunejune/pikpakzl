@@ -45,6 +45,8 @@ jobs:
           bash -n futures-bot-v1/install_new_server_paper.sh
           python - <<'PY'
           from pathlib import Path
+          import sys
+          sys.path.insert(0, 'futures-bot-v1')
           from dashboard import PAGE
           js=PAGE.split('<script>',1)[1].split('</script>',1)[0]
           Path('/tmp/zl-futures-dashboard.js').write_text(js)

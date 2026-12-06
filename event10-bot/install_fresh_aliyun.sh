@@ -83,7 +83,8 @@ echo EVENT10_MOBILE_APP_STATIC_INSTALLED=true
 # Install the BTCUSDC perpetual engine as a separate paper-only service.
 curl -fsSL --retry 3 --max-time 90 "https://codeload.github.com/zhoujunejune/pikpakzl/tar.gz/$APP_SHA" -o "$STAGE/repo.tar.gz"
 tar -xzf "$STAGE/repo.tar.gz" -C "$STAGE" --wildcards '*/futures-bot-v1/*'
-cd "$STAGE/$(tar -tzf "$STAGE/repo.tar.gz" | head -n 1 | cut -d/ -f1)"
+ARCHIVE_ROOT="$(tar -tzf "$STAGE/repo.tar.gz" | sed -n '1p' | cut -d/ -f1)"
+cd "$STAGE/$ARCHIVE_ROOT"
 bash futures-bot-v1/install_mobile_paper.sh
 cd - >/dev/null
 echo HAIPAI_FUTURES_PAPER_INSTALLED=true

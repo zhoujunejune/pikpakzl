@@ -54,7 +54,7 @@ echo FUTURES_PYTHON_SOURCE_AND_DEPENDENCIES_OK=true
 # the real-order switch. This service is intentionally MODE=paper.
 if test ! -s /var/lib/zl-futures-bot/control.json; then
   cat >/var/lib/zl-futures-bot/control.json <<'JSON'
-{"entry_enabled":true,"emergency_stop":false,"leverage":10,"risk_fraction":0.015,"max_margin_fraction":0.15}
+{"entry_enabled":true,"emergency_stop":false,"leverage":30,"risk_fraction":0.015,"max_margin_fraction":0.15}
 JSON
   chown zl-futures:zl-futures /var/lib/zl-futures-bot/control.json
   chmod 0600 /var/lib/zl-futures-bot/control.json
@@ -81,9 +81,9 @@ c=json.loads(p.read_text(encoding='utf-8'))
 if type(c.get('entry_enabled')) is not bool or type(c.get('emergency_stop')) is not bool:
     c['entry_enabled']=False
     c['emergency_stop']=True
-valid_leverages=(1,2,3,5,10,15,20)
+valid_leverages=(1,2,3,5,10,15,20,25,30)
 if type(c.get('leverage')) is not int or c['leverage'] not in valid_leverages:
-    c['leverage']=10
+    c['leverage']=30
 risk=c.get('risk_fraction')
 if type(risk) not in (int,float) or isinstance(risk,bool) or not 0.001<=risk<=0.02:
     c['risk_fraction']=0.015
@@ -93,7 +93,7 @@ if type(margin) not in (int,float) or isinstance(margin,bool) or not 0.02<=margi
 required={'entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction'}
 if set(c)!=required:
     c={**{'entry_enabled':False,'emergency_stop':True,
-          'leverage':10,'risk_fraction':0.015,'max_margin_fraction':0.15},
+          'leverage':30,'risk_fraction':0.015,'max_margin_fraction':0.15},
        **{k:v for k,v in c.items() if k in required}}
 tmp=p.with_suffix('.json.tmp')
 tmp.write_text(json.dumps(c,separators=(',',':')),encoding='utf-8')
@@ -103,6 +103,16 @@ print('FUTURES_PAPER_CONTROL_NORMALIZED=true')
 print('FUTURES_PAPER_LEVERAGE='+str(c['leverage']))
 print('FUTURES_PAPER_ENTRY_ENABLED='+str(c['entry_enabled']).lower())
 print('FUTURES_PAPER_EMERGENCY_STOP='+str(c['emergency_stop']).lower())
+profile=Path('/var/lib/zl-futures-bot/btcusdc-scalp-profile-v1')
+if not profile.exists():
+    c['leverage']=30
+    tmp=p.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(c,separators=(',',':')),encoding='utf-8')
+    tmp.chmod(0o600)
+    tmp.replace(p)
+    profile.write_text('BTCUSDC_15M_5M_1M_CROSS_30X')
+    print('FUTURES_PROFILE_MIGRATED=BTCUSDC_15M_5M_1M_CROSS_30X')
+
 PY
 chown -R zl-futures:zl-futures /var/lib/zl-futures-bot
 chmod 0750 /var/lib/zl-futures-bot
@@ -130,8 +140,8 @@ Environment=KILL_FILE=/var/lib/zl-futures-bot/KILL
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json
 Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
 Environment=PAPER_BALANCE=200
-Environment=SYMBOLS=BTCUSDT,ETHUSDT,BTCUSDC
-Environment=LEVERAGE=10
+Environment=SYMBOLS=BTCUSDC
+Environment=LEVERAGE=30
 Environment=RISK_FRACTION=0.015
 Environment=MAX_MARGIN_FRACTION=0.15
 Environment=MAX_DAILY_LOSS_FRACTION=0.08
@@ -217,7 +227,7 @@ print('FUTURES_LOCAL_HEALTH_OK=true')
 print('FUTURES_MODE=paper')
 print('FUTURES_LIVE_ORDER_SWITCH=false')
 print('FUTURES_WORKER_RUNNING='+str(s.get('workerRunning')).lower())
-print('FUTURES_SYMBOLS=BTCUSDT,ETHUSDT,BTCUSDC')
+print('FUTURES_SYMBOLS=BTCUSDC')
 PY
 then
   echo FUTURES_SERVICE_STATUS_DIAGNOSTICS_BEGIN

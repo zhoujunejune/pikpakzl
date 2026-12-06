@@ -36,7 +36,10 @@ jobs:
           from pathlib import Path
           s=Path('event10-bot/manual-engine.mjs').read_text()
           assert 'providerModel:"PURE_SIGNAL_V40_MIDRANGE_REBOUND"' in s
-          assert 'modelCalls:0' in s
+          assert 'import {reviewAiDirection' not in s
+          assert 'reviewAiDirection(' not in s
+          assert 'buildLearningProfile(' not in s
+          assert 'thinkingMode:"disabled"' in s
           assert 'aiMandatory:false' in s
           assert 'autoTradingEnabled:false' in s
           assert 'executionAvailable:false' in s

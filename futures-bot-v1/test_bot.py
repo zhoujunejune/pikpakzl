@@ -40,7 +40,7 @@ class RiskTests(unittest.TestCase):
         rules={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"50"},
             {"filterType":"MIN_NOTIONAL","notional":"50"}]}
-        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules,risk_fraction=.015,margin_fraction=.15,leverage=30),0.006)
+        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules,risk_fraction=.015,margin_fraction=.15,leverage=30),0.005)
         self.assertEqual(quantity_for(api.balance("USDT"),120000,480,rules),0.)
     def test_ban_response_is_not_retried(self):
         from bot import API

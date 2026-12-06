@@ -29,10 +29,10 @@ MODE = os.getenv("MODE", "paper").lower()
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://fapi.binance.com").rstrip("/")
 SYMBOLS = [s.strip().upper() for s in os.getenv("SYMBOLS", DEFAULT_SYMBOLS).split(",") if s.strip()]
 LEVERAGE = int(os.getenv("LEVERAGE", "30"))
-RISK_FRACTION = env_float("RISK_FRACTION", ".015")
-MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".15")
+RISK_FRACTION = env_float("RISK_FRACTION", ".25")
+MARGIN_FRACTION = env_float("MAX_MARGIN_FRACTION", ".80")
 DAILY_LOSS_FRACTION = env_float("MAX_DAILY_LOSS_FRACTION", ".08")
-PAPER_BALANCE = env_float("PAPER_BALANCE", "200")
+PAPER_BALANCE = env_float("PAPER_BALANCE", "50")
 TAKER_FEE = env_float("PAPER_TAKER_FEE", ".0005")
 LOOP_SECONDS = max(20, int(os.getenv("LOOP_SECONDS", "30")))
 STATE_FILE = pathlib.Path(os.getenv("STATE_FILE", "./futures-state.json"))
@@ -51,7 +51,7 @@ def seconds_until_binance_retry():
 
 assert MODE in ("paper", "live"), "MODE must be paper or live"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
-assert 0 < RISK_FRACTION <= .03 and 0 < MARGIN_FRACTION <= .20
+assert abs(RISK_FRACTION-.25)<1e-9 and 0 < MARGIN_FRACTION <= .80
 assert 0 < DAILY_LOSS_FRACTION <= .20
 assert SYMBOLS and len(SYMBOLS)==len(set(SYMBOLS)) and set(SYMBOLS).issubset(ALLOWED_SYMBOLS)
 assert BASE_URL in ("https://fapi.binance.com", "https://testnet.binancefuture.com")
@@ -76,10 +76,22 @@ def save(state):
 
 def load():
     if not STATE_FILE.exists():
-        return {"balance":PAPER_BALANCE, "day":None, "day_start":PAPER_BALANCE,
-                "trade":None, "pending":None, "halt":False,
-                "last_signal":None, "last_exit":0, "history":[]}
-    return json.loads(STATE_FILE.read_text())
+        return {"balance":PAPER_BALANCE, "paper_starting_balance":PAPER_BALANCE,
+                "paper_strategy_version":"BTCUSDC_MTF_30M_15M_5M_1M_V2",
+                "day":None, "day_start":PAPER_BALANCE, "trade":None, "pending":None,
+                "halt":False, "last_signal":None, "last_exit":0, "history":[]}
+    state=json.loads(STATE_FILE.read_text())
+    if MODE=="paper" and "paper_starting_balance" not in state:
+        # Rebase legacy 200-U paper accounts to the requested 50-USDC principal
+        # while preserving already-realized PnL and every journal entry.
+        old_start=float(state.get("startingBalance",state.get("initial_balance",200.0)))
+        old_balance=float(state.get("balance",old_start))
+        state["balance"]=round(PAPER_BALANCE+(old_balance-old_start),8)
+        state["paper_starting_balance"]=PAPER_BALANCE
+        state["paper_capital_migrated_from"]=old_start
+        state["paper_strategy_version"]="BTCUSDC_MTF_30M_15M_5M_1M_V2"
+        save(state)
+    return state
 
 class API:
     def __init__(self):
@@ -176,75 +188,139 @@ def atr(klines, n=14):
         trs.append(max(high-low,abs(high-closes[i-1]),abs(low-closes[i-1])))
     return sum(trs[-n:])/n
 
-def signal(c15, c5, c1):
-    """BTCUSDC scalping: 15m trend/5-bar levels, 5m retest or breakout, 1m trigger.
+def rsi(values, period=14):
+    if len(values)<period+1:
+        return 50.0
+    changes=[float(values[i])-float(values[i-1]) for i in range(1,len(values))]
+    gains=[max(x,0.0) for x in changes[-period:]]
+    losses=[max(-x,0.0) for x in changes[-period:]]
+    avg_gain=sum(gains)/period
+    avg_loss=sum(losses)/period
+    if avg_loss==0:
+        return 100.0 if avg_gain>0 else 50.0
+    return 100.0-(100.0/(1.0+avg_gain/avg_loss))
 
-    Only closed candles are used. The stop is the recent 5m swing with a small
-    ATR buffer; the take-profit is the requested 15m five-bar level +/- 120 USD.
-    """
-    if min(len(c15),len(c5),len(c1)) < 60:
-        return None
-    m15=c15[:-1]; m5=c5[:-1]; m1=c1[:-1]
-    if len(m15)<55 or len(m5)<25 or len(m1)<3:
-        return None
-    last15=m15[-1]
-    close15=[float(x[4]) for x in m15[-60:]]
-    trend_fast=ema(close15,20); trend_slow=ema(close15,50)
-    if trend_fast>trend_slow:
-        side="BUY"
-    elif trend_fast<trend_slow:
-        side="SELL"
-    else:
-        return None
 
-    level_bars=m15[-5:]
-    resistance=max(float(x[2]) for x in level_bars)
-    support=min(float(x[3]) for x in level_bars)
+def timeframe_direction(candles):
+    closes=[float(x[4]) for x in candles]
+    if len(closes)<51:
+        return None
+    e9,e21,e50=ema(closes[-60:],9),ema(closes[-60:],21),ema(closes[-60:],50)
+    momentum=rsi(closes,14)
+    if e9>e21>e50 and momentum>=50:
+        return "BUY"
+    if e9<e21<e50 and momentum<=50:
+        return "SELL"
+    return None
 
-    close5=[float(x[4]) for x in m5[-50:]]
-    ema5=ema(close5,20)
-    last5=m5[-1]; prev5=m5[-2]
-    last5_close=float(last5[4]); last5_low=float(last5[3]); last5_high=float(last5[2])
-    prior5=m5[-6:-1]
+
+def take_profit_from_15m(side, closed_15m):
+    """Exactly the last five CLOSED 15m candles; target offsets are 120 BTC points."""
+    if len(closed_15m)<5:
+        return None
+    recent=closed_15m[-5:]
+    resistance=max(float(x[2]) for x in recent)
+    support=min(float(x[3]) for x in recent)
+    if side=="BUY":
+        return resistance-120.0
+    if side=="SELL":
+        return support+120.0
+    raise ValueError("side must be BUY or SELL")
+
+
+def signal(c30, c15, c5, c1):
+    """30m regime -> 15m direction -> 5m setup -> 1m execution, BTCUSDC only."""
+    if min(len(c30),len(c15),len(c5),len(c1))<60:
+        return None
+    # Binance returns the currently-forming candle last; only closed candles count.
+    m30,m15,m5,m1=c30[:-1],c15[:-1],c5[:-1],c1[:-1]
+    if min(len(m30),len(m15),len(m5),len(m1))<51:
+        return None
+    direction30=timeframe_direction(m30)
+    direction15=timeframe_direction(m15)
+    if not direction30 or direction30!=direction15:
+        return None
+    side=direction30
+
+    close5=[float(x[4]) for x in m5[-60:]]
+    ema9_5,ema21_5=ema(close5,9),ema(close5,21)
+    last5,prev5=m5[-1],m5[-2]
+    last5_open,last5_close=float(last5[1]),float(last5[4])
+    last5_low,last5_high=float(last5[3]),float(last5[2])
     atr5=atr(m5)
     if not math.isfinite(atr5) or atr5<=0:
         return None
-    if side=="BUY":
-        retest=(last5_low<=ema5*1.0015 and last5_close>ema5 and last5_close>float(prev5[4]))
-        breakout=last5_close>max(float(x[2]) for x in prior5)
-        stop=min(float(x[3]) for x in m5[-5:])-0.15*atr5
-        entry_trigger=float(m1[-1][4])>float(m1[-1][1]) and float(m1[-1][4])>float(m1[-2][2])
-        take_profit=resistance-120.0
-        if not (retest or breakout) or not entry_trigger:
-            return None
-        if not (stop<last5_close<take_profit):
-            return None
-    else:
-        retest=(last5_high>=ema5*0.9985 and last5_close<ema5 and last5_close<float(prev5[4]))
-        breakout=last5_close<min(float(x[3]) for x in prior5)
-        stop=max(float(x[2]) for x in m5[-5:])+0.15*atr5
-        entry_trigger=float(m1[-1][4])<float(m1[-1][1]) and float(m1[-1][4])<float(m1[-2][3])
-        take_profit=support+120.0
-        if not (retest or breakout) or not entry_trigger:
-            return None
-        if not (take_profit<last5_close<stop):
-            return None
 
-    entry=float(m1[-1][4])
+    # Strategy A: trend-aligned EMA21 pullback/rebound.
+    if side=="BUY":
+        pullback=(last5_low<=ema21_5*1.0015 and last5_close>ema21_5
+                  and last5_close>float(prev5[4]) and last5_close>last5_open
+                  and ema9_5>ema21_5)
+    else:
+        pullback=(last5_high>=ema21_5*0.9985 and last5_close<ema21_5
+                  and last5_close<float(prev5[4]) and last5_close<last5_open
+                  and ema9_5<ema21_5)
+
+    # Strategy B: prior candle breaks a five-bar level on volume; current candle
+    # retests and holds that broken level before the 1m execution trigger.
+    base=m5[-7:-2]
+    if len(base)!=5:
+        return None
+    level=max(float(x[2]) for x in base) if side=="BUY" else min(float(x[3]) for x in base)
+    avg_volume=sum(float(x[5]) for x in m5[-22:-2])/20.0
+    breakout_volume=float(prev5[5])>=avg_volume*1.20 if avg_volume>0 else False
+    if side=="BUY":
+        breakout_retest=(float(prev5[4])>level and breakout_volume
+                         and last5_low<=level*1.0015 and last5_close>level)
+    else:
+        breakout_retest=(float(prev5[4])<level and breakout_volume
+                         and last5_high>=level*0.9985 and last5_close<level)
+    if not (pullback or breakout_retest):
+        return None
+
+    # The last CLOSED 1m candle confirms momentum beyond the prior candle extreme.
+    last1,prev1=m1[-1],m1[-2]
+    close1,open1=float(last1[4]),float(last1[1])
+    closes1=[float(x[4]) for x in m1]
+    if side=="BUY":
+        entry_trigger=close1>open1 and close1>float(prev1[2]) and rsi(closes1,14)>=50
+        stop=min(float(x[3]) for x in m5[-5:])-0.15*atr5
+    else:
+        entry_trigger=close1<open1 and close1<float(prev1[3]) and rsi(closes1,14)<=50
+        stop=max(float(x[2]) for x in m5[-5:])+0.15*atr5
+    if not entry_trigger:
+        return None
+
+    entry=close1
+    take_profit=take_profit_from_15m(side,m15)
+    if take_profit is None:
+        return None
+    if side=="BUY" and not (stop<entry<take_profit):
+        return None
+    if side=="SELL" and not (take_profit<entry<stop):
+        return None
     distance=abs(entry-stop)
     if distance<=0 or not math.isfinite(distance):
         return None
-    # The configured position-risk sizing is 1.5% by default and hard-capped
-    # below the user's 25% per-trade principal-loss ceiling.
-    strength=abs(trend_fast/trend_slow-1)+abs(ema5/close5[-1]-1)
+    recent15=m15[-5:]
+    resistance=max(float(x[2]) for x in recent15)
+    support=min(float(x[3]) for x in recent15)
+    close30=[float(x[4]) for x in m30[-60:]]
+    strength=(abs(ema(close5[-60:],9)/ema(close5[-60:],21)-1)
+              +abs(ema(close30,9)/ema(close30,21)-1))
     return {"symbol":None,"side":side,"price":entry,"distance":distance,
-            "stop":stop,"tp":take_profit,"candle_close":int(m1[-1][6]),
-            "strength":strength,"trend15m":side,"resistance15m":resistance,
-            "support15m":support,"entryTimeframe":"1m"}
-def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None):
+            "stop":stop,"tp":take_profit,"candle_close":int(last1[6]),
+            "strength":strength,"trend30m":direction30,"trend15m":direction15,
+            "resistance15m":resistance,"support15m":support,
+            "entryTimeframe":"1m","setup":"pullback" if pullback else "breakout_retest",
+            "strategyVersion":"BTCUSDC_MTF_30M_15M_5M_1M_V2"}
+
+
+def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None, risk_base=None):
     if balance<=0 or price<=0 or distance<=0:
         return 0.
-    risk_notional=balance*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/distance
+    risk_capital=balance if risk_base is None else float(risk_base)
+    risk_notional=risk_capital*(RISK_FRACTION if risk_fraction is None else risk_fraction)*price/distance
     max_margin_notional=balance*(MARGIN_FRACTION if margin_fraction is None else margin_fraction)*(LEVERAGE if leverage is None else leverage)
     desired=min(risk_notional,max_margin_notional)
     filters={x["filterType"]:x for x in sym_info["filters"]}
@@ -359,7 +435,9 @@ def paper_enter(api,state,s,quantity,leverage=None):
     lev=LEVERAGE if leverage is None else leverage
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
-                    "leverage":lev,"margin_reserved":round(quantity*price/lev,8)}
+                    "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
+                     "risk_budget_usdc":round(PAPER_BALANCE*(read_control()["risk_fraction"] if MODE=="paper" else RISK_FRACTION),4),
+                     "strategy_version":s.get("strategyVersion","legacy")}
     save(state)
     log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp)
 
@@ -480,7 +558,7 @@ def tick(api,state):
             or contract.get("marginAsset")!=margin_asset(sym)):
             log("symbol_unavailable_or_margin_mismatch",symbol=sym)
             continue
-        s=signal(api.candles(sym,"15m",100),api.candles(sym,"5m",100),api.candles(sym,"1m",100))
+        s=signal(api.candles(sym,"30m",100),api.candles(sym,"15m",100),api.candles(sym,"5m",100),api.candles(sym,"1m",100))
         if s:
             s["symbol"]=sym
             candidates.append(s)
@@ -514,7 +592,8 @@ def tick(api,state):
         q=quantity_for(wallet,current,s["distance"],markets[s["symbol"]],
                        risk_fraction=control["risk_fraction"] if control else None,
                        margin_fraction=paper_margin_fraction if MODE=="paper" else None,
-                       leverage=paper_leverage if MODE=="paper" else None)
+                       leverage=paper_leverage if MODE=="paper" else None,
+                       risk_base=PAPER_BALANCE if MODE=="paper" else None)
         if q<=0:
             log("skip_below_minimum_order",symbol=s["symbol"])
             continue

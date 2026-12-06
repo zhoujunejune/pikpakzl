@@ -82,4 +82,5 @@ PY
   sleep 2
 done
 systemctl status zl-futures-bot-paper.service --no-pager -l | tail -n 30
+journalctl -u zl-futures-bot-paper.service -n 80 --no-pager || true
 exit 32

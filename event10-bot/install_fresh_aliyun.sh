@@ -7,7 +7,6 @@ echo EVENT10_PRECHECKS_OK=true
 HOST="prediction.47-237-135-203.sslip.io"
 BASE="https://${HOST}"
 STAGE="$(mktemp -d /tmp/zl-event10-fresh.XXXXXXXX)"
-trap 'rm -rf "$STAGE"' EXIT
 
 echo EVENT10_TARGET_HOST="$HOST"
 echo EVENT10_SOURCE_SHA="$APP_SHA"
@@ -171,6 +170,7 @@ code=$(curl -k -sS --max-time 8 -o /dev/null -w '%{http_code}' --resolve "$HOST:
 test "$code" = 401 || { echo EVENT10_AUTH_ROUTE_BAD_STATUS="$code"; exit 61; }
 echo EVENT10_AUTH_ROUTE_READY=true
 echo EVENT10_FRESH_INSTALL_COMPLETE=true
+rm -rf "$STAGE"
 *|'$2b
 HOST="prediction.47-237-135-203.sslip.io"
 BASE="https://${HOST}"

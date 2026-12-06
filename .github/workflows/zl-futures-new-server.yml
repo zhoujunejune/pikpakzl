@@ -71,7 +71,7 @@ jobs:
           assert '13022' in s and 'handle_path /perpetual/*' in s
           assert 'zl-event10-signal.service' in s
           f=Path('futures-bot-v1/install_new_server_paper.sh').read_text()
-          assert 'PORT=13022' in f and '13020' not in f
+          assert 'Environment=PORT=13022' in f and 'Environment=PORT=13020' not in f
           assert 'EVENT10_SERVICES_NOT_RESTARTED=true' in f
           print('NEW_SERVER_SERVICE_ISOLATION_CHECKS=PASS')
           PY

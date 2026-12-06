@@ -571,6 +571,22 @@ function renderFuturesStatus(s){
  put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"已暂停":"允许新开仓");
  put("futuresLiveState",live?"实盘下单已开启":"实盘下单关闭");
  put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||"未知");
+ // Only authenticated Binance USD-M wallet data is shown here, never paper funds.
+ const wallet=s.futuresWallet||{},assets=wallet.assets||{};
+ const realWallet=wallet.status==="ok"||wallet.status==="stale";
+ const fmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:4});
+ const usdt=assets.USDT||{},usdc=assets.USDC||{};
+ put("futuresRealUsdt",realWallet?fmt(usdt.walletBalance):"—");
+ put("futuresFreeUsdt",realWallet?fmt(usdt.availableBalance):"—");
+ put("futuresRealUsdc",realWallet?fmt(usdc.walletBalance):"—");
+ put("futuresFreeUsdc",realWallet?fmt(usdc.availableBalance):"—");
+ const known=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
+ const total=known(usdt.walletBalance)&&known(usdc.walletBalance)?Number(usdt.walletBalance)+Number(usdc.walletBalance):null;
+ put("futuresRealTotal",realWallet&&total!==null?fmt(total)+" U":"—");
+ put("futuresWalletAsOf",realWallet&&wallet.asOf?"币安账户数据 · 更新于 "+stamp(Date.parse(wallet.asOf)):"尚未取得币安账户余额");
+ const walletState=$("futuresWalletState");
+ if(walletState){walletState.className="pill"+(wallet.status==="ok"?" good":wallet.status==="stale"?" bad":"");walletState.textContent=wallet.status==="ok"?"实时账户余额":wallet.status==="stale"?"余额数据已过期":wallet.status==="exchange_restricted"?"交易所暂时限制访问":"账户余额不可用";}
+
  put("futuresPositions",String((s.positions||[]).length));
  const closed=(s.lastTrades||[]);
  put("futuresClosed",String(closed.length));

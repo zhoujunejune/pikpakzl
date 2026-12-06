@@ -264,6 +264,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("invalid command")
             action=obj.get("action")
             if not isinstance(action,str):raise ValueError("action must be a string")
+            if bot.MODE=="paper" and action=="set_params":
+                paper_payload=obj.get("payload")
+                if not isinstance(paper_payload,dict) or abs(float(paper_payload.get("risk_fraction",0))-0.25)>1e-9:
+                    raise ValueError("模拟策略单笔止损比例固定为初始本金25%")
             if bot.MODE=="live":
                 if action=="live_off":
                     result=live_control.save_enabled(False)

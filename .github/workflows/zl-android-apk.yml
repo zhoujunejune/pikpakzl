@@ -40,7 +40,7 @@ jobs:
             assert k in m
           for k in ('setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)',
                     'onReceivedSslError','handler.cancel()','onReceivedHttpAuthRequest',
-                    'https://','/event10/','isTrusted(uri)'):
+                    'https://','/app/#event10','isTrusted(uri)'):
             assert k in j,k
           assert 'DEEPSEEK_API_KEY' not in j and 'BINANCE_API_KEY' not in j
           service=Path('android-app/app/src/main/java/com/zlcontrol/android/SignalAlertService.java').read_text()
@@ -242,7 +242,7 @@ jobs:
           g=Path('android-app/app/build.gradle').read_text()
           m=Path('android-app/app/src/main/AndroidManifest.xml').read_text()
           assert "applicationId 'com.zlcontrol.android'" in g
-          assert 'versionCode 25' in g and "versionName '1.4.3'" in g
+          assert 'versionCode 25' in g and "versionName '1.4.4'" in g
           assert 'android:label="海派事件合约"' in m
           print('HAIPAI_EVENT10_V1_4_3_PACKAGE_IDENTITY_OK')
           PY
@@ -269,20 +269,20 @@ jobs:
           test -n "$cert"
           echo "ANDROID_RELEASE_CERT_SHA256=$cert"
           mkdir -p dist
-          cp "$apk" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk
+          cp "$apk" dist/Haipai-Event10-v1.4.4-STABLE-RELEASE.apk
           sha256sum dist/*.apk
-          tag=haipai-event10-v1.4.3-only-20261206
+          tag=haipai-event10-v1.4.4-only-20261206
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            if gh release upload "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
+            if gh release upload "$tag" dist/Haipai-Event10-v1.4.4-STABLE-RELEASE.apk \
               --repo "$GITHUB_REPOSITORY" --clobber; then
               echo 'HAIPAI_GITHUB_RELEASE_ASSET_UPLOADED=true'
             else
               echo "::warning::GitHub Release asset upload is not permitted; Actions artifact will be used."
             fi
           else
-            if gh release create "$tag" dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk \
+            if gh release create "$tag" dist/Haipai-Event10-v1.4.4-STABLE-RELEASE.apk \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "海派事件合约 v1.4.3 - 新阿里云正式签名版" \
+              --title "海派事件合约 v1.4.4 - 新阿里云正式签名版" \
               --notes "BTC 十分钟事件合约信号版。连接新的阿里云生产服务器；使用保存在新服务器上的持久正式签名。仅提供信号、提醒、记录与胜率统计，不发送实盘订单。"; then
               echo 'HAIPAI_GITHUB_RELEASE_CREATED=true'
             else
@@ -292,7 +292,7 @@ jobs:
           echo 'HAIPAI_EVENT10_V1_4_3_SIGNED_BUILD_VERIFIED=true'
       - uses: actions/upload-artifact@v4
         with:
-          name: Haipai-Event10-v1.4.3-STABLE-RELEASE
-          path: dist/Haipai-Event10-v1.4.3-STABLE-RELEASE.apk
+          name: Haipai-Event10-v1.4.4-STABLE-RELEASE
+          path: dist/Haipai-Event10-v1.4.4-STABLE-RELEASE.apk
           if-no-files-found: error
           retention-days: 90

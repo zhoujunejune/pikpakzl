@@ -50,7 +50,7 @@ def seconds_until_binance_retry():
         raise ValueError("BINANCE_RETRY_NOT_BEFORE_UTC needs a timezone")
     return max(0,int((t-dt.datetime.now(dt.timezone.utc)).total_seconds()))
 
-assert MODE in ("paper", "live"), "MODE must be paper or live"
+assert MODE == "paper", "This deployment is the BTCUSDC paper simulator only"
 assert 1 <= LEVERAGE <= 30, "This bot caps leverage at 30x"
 assert 0 < RISK_FRACTION <= 1.0 and MARGIN_FRACTION == 1.0
 assert DAILY_LOSS_FRACTION == 1.0
@@ -166,35 +166,6 @@ def atr(klines, n=14):
         high=float(klines[i][2]); low=float(klines[i][3])
         trs.append(max(high-low,abs(high-closes[i-1]),abs(low-closes[i-1])))
     return sum(trs[-n:])/n
-
-def signal(c5, c1):
-    # Never use an unclosed candle. No look-ahead and no mandatory direction.
-    if len(c5)<50 or len(c1)<70:
-        return None
-    closed5=c5[:-1]; closed1=c1[:-1]
-    now=closed5[-1]
-    price=float(now[4])
-    look=closed5[-13:-1]
-    avg_vol=sum(float(x[5]) for x in closed5[-21:-1])/20
-    if avg_vol<=0 or float(now[5])<1.3*avg_vol:
-        return None
-    volatility=atr(closed5)
-    if not .0008 < volatility/price < .025:
-        return None
-    closes1=[float(x[4]) for x in closed1]
-    fast=ema(closes1,20); slow=ema(closes1,50)
-    side=None
-    if fast>slow*1.0005 and price>max(float(x[2]) for x in look):
-        side="BUY"
-    elif fast<slow*.9995 and price<min(float(x[3]) for x in look):
-        side="SELL"
-    if side is None:
-        return None
-    # ATR-based stops; no guarantee against gaps, slippage, or liquidation.
-    distance=max(1.5*volatility, price*.004)
-    strength=abs(fast/slow-1)
-    return {"symbol":None,"side":side,"price":price,"distance":distance,
-            "candle_close":int(now[6]),"strength":strength}
 
 def quantity_for(balance, price, distance, sym_info, risk_fraction=None, margin_fraction=None, leverage=None, cost_rate=0.0):
     if balance<=0 or price<=0 or distance<=0 or cost_rate<0:
@@ -325,7 +296,6 @@ def paper_enter(api,state,s,quantity,leverage=None):
                     "slippage_rate":PAPER_SLIPPAGE,"strategy":s.get("setup","MTF_TREND_PULLBACK_V1"),
                     "setupId":s.get("setup_id"),"strategyVersion":s.get("strategy_version","BTCUSDC_MTF_V1"),
                     "candleClose":s.get("candle_close"),"indicatorSnapshot":s.get("snapshot",{}),"targetR":None}
-    state["entries_today"]=int(state.get("entries_today",0))+1
     save(state)
     log("paper_open",symbol=sym,side=s["side"],qty=quantity,entry=price,stop=sl,tp=tp,
         strategy=s.get("setup","MTF_TREND_PULLBACK_V1"),setupId=s.get("setup_id"))

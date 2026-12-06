@@ -13,10 +13,9 @@ permissions:
 jobs:
   swas-readonly-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
@@ -25,61 +24,116 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install alibabacloud_swas_open20200601
 
-      - name: Query only the target Singapore server (read-only)
+      - name: Find target server and run harmless system check
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
         run: |
           python - <<'PY'
-          import json
-          import os
-          import sys
+          import os, sys, json, time
           from alibabacloud_swas_open20200601.client import Client
-          from alibabacloud_swas_open20200601.models import ListInstancesRequest
+          from alibabacloud_swas_open20200601.models import (
+              ListInstancesRequest, RunCommandRequest,
+              DescribeCommandInvocationsRequest
+          )
           from alibabacloud_tea_openapi.models import Config
 
-          access_key_id = os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_ID", "")
-          access_key_secret = os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "")
-          if not access_key_id or not access_key_secret:
-              print("FAIL: GitHub Actions 阿里云 Secret 缺失或为空。")
-              sys.exit(2)
+          ak = os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_ID", "")
+          sk = os.environ.get("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "")
+          if not ak or not sk:
+              raise SystemExit("FAIL: GitHub Actions 中阿里云 Secret 缺失或为空")
 
-          config = Config(
-              access_key_id=access_key_id,
-              access_key_secret=access_key_secret,
+          client = Client(Config(
+              access_key_id=ak,
+              access_key_secret=sk,
               region_id="ap-southeast-1",
               endpoint="swas.ap-southeast-1.aliyuncs.com",
-          )
-          client = Client(config)
-          request = ListInstancesRequest(
-              instance_ids=json.dumps(["bc690db99d943448ea0aed4b55547aafe"]),
-              page_number=1,
-              page_size=10,
-          )
-          response = client.list_instances(request)
-          body = response.body
-          request_id = getattr(body, "request_id", "unknown")
-          print(f"API_CALL=SUCCESS request_id={request_id}")
-          payload = body.to_map() if hasattr(body, "to_map") else {}
-          instances = payload.get("Instances") or payload.get("instances") or {}
-          if isinstance(instances, dict):
-              items = instances.get("Instance") or instances.get("instance") or []
-          elif isinstance(instances, list):
-              items = instances
-          else:
-              items = []
+          ))
+
+          def as_map(obj):
+              if obj is None: return {}
+              if isinstance(obj, dict): return obj
+              return obj.to_map() if hasattr(obj, "to_map") else {}
+
+          resp = client.list_instances(ListInstancesRequest(page_number=1, page_size=50))
+          root = as_map(resp.body)
+          data = root.get("Instances") or root.get("instances") or {}
+          data = as_map(data)
+          items = data.get("Instance") or data.get("instance") or []
           if not items:
-              print("API_CALL=SUCCESS；返回结构中未发现实例列表。返回字段：" + ",".join(sorted(payload.keys())))
-              print(json.dumps(payload, ensure_ascii=False, default=str)[:6000])
-              sys.exit(3)
-          for item in items:
-              if not isinstance(item, dict):
-                  item = item.to_map() if hasattr(item, "to_map") else {}
-              print(
-                  "INSTANCE_FOUND"
-                  f" name={item.get('InstanceName', item.get('instance_name', 'unknown'))}"
-                  f" status={item.get('Status', item.get('status', 'unknown'))}"
-                  f" public_ip={item.get('PublicIpAddress', item.get('public_ip_address', 'unknown'))}"
-                  f" instance_id={item.get('InstanceId', item.get('instance_id', 'unknown'))}"
-              )
+              print("FAIL: API认证成功，但没有返回轻量服务器列表。")
+              print("response_fields=" + ",".join(sorted(root.keys())))
+              print(json.dumps(root, ensure_ascii=False, default=str)[:4000])
+              raise SystemExit(3)
+
+          target = None
+          for raw in items:
+              item = as_map(raw)
+              ip = item.get("PublicIpAddress") or item.get("public_ip_address")
+              if ip == "47.237.135.203":
+                  target = item
+                  break
+          if not target:
+              print("FAIL: API认证成功，但当前地域账号下未找到公网IP为47.237.135.203的服务器。")
+              for raw in items:
+                  item = as_map(raw)
+                  print("FOUND_SERVER name=%s status=%s ip=%s id=%s" % (
+                      item.get("InstanceName") or item.get("instance_name"),
+                      item.get("Status") or item.get("status"),
+                      item.get("PublicIpAddress") or item.get("public_ip_address"),
+                      item.get("InstanceId") or item.get("instance_id")))
+              raise SystemExit(4)
+
+          instance_id = target.get("InstanceId") or target.get("instance_id")
+          print("TARGET_FOUND name=%s status=%s ip=47.237.135.203 instance_id=%s" % (
+              target.get("InstanceName") or target.get("instance_name"),
+              target.get("Status") or target.get("status"), instance_id))
+          if not instance_id:
+              raise SystemExit("FAIL: 找到目标服务器但响应中没有 InstanceId")
+          
+          command = "uname -a; printf '\\nOS='; . /etc/os-release 2>/dev/null && printf '%s\\n' \"$PRETTY_NAME\""
+          run_resp = client.run_command(RunCommandRequest(
+              region_id="ap-southeast-1",
+              instance_id=instance_id,
+              name="github-readonly-connectivity-check",
+              type="RunShellScript",
+              command_content=command,
+              timeout=60,
+          ))
+          run_map = as_map(run_resp.body)
+          invoke_id = run_map.get("InvokeId") or run_map.get("invoke_id")
+          if not invoke_id:
+              print("FAIL: RunCommand未返回InvokeId。")
+              print(json.dumps(run_map, ensure_ascii=False, default=str)[:3000])
+              raise SystemExit(5)
+          print("COMMAND_SUBMITTED invoke_id=" + str(invoke_id))
+
+          for attempt in range(12):
+              time.sleep(5)
+              q = client.describe_command_invocations(DescribeCommandInvocationsRequest(
+                  region_id="ap-southeast-1",
+                  instance_id=instance_id,
+                  invoke_id=invoke_id,
+                  page_number=1,
+                  page_size=10,
+              ))
+              qmap = as_map(q.body)
+              inv = qmap.get("Invocations") or qmap.get("invocations") or []
+              if isinstance(inv, dict):
+                  inv = inv.get("Invocation") or inv.get("invocation") or []
+              if inv:
+                  detail = as_map(inv[0])
+                  status = detail.get("InvocationStatus") or detail.get("invocation_status")
+                  print("COMMAND_STATUS=" + str(status))
+                  if status == "Success":
+                      output = detail.get("Output") or detail.get("output") or ""
+                      print("SERVER_COMMAND_SUCCESS")
+                      if output:
+                          print(str(output)[:3000])
+                      sys.exit(0)
+                  if status in ("Failed", "Error", "Timeout", "Aborted", "Invalid"):
+                      print(json.dumps(detail, ensure_ascii=False, default=str)[:4000])
+                      sys.exit(6)
+          print("FAIL: 命令已提交，但在60秒内未取得最终成功状态。")
+          raise SystemExit(7)
           PY

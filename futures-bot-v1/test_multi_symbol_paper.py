@@ -36,8 +36,8 @@ class MultiSymbolPaperTests(unittest.TestCase):
     def setUp(self):
         self.api=FakeAPI()
         self.candle_close=1111
-        def build_signal(c5,c1):
-            symbol=c5[0]
+        def build_signal(c15,c5,c1):
+            symbol=c15[0]
             return {"symbol":None,"side":"BUY","price":self.api.prices[symbol],
                     "distance":self.api.prices[symbol]*0.004,
                     "strength":0.1,"candle_close":self.candle_close}

@@ -187,14 +187,63 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 <section id="panel-perpetual" class="section-panel" aria-label="永续模拟机器人">
  <h1 class="hi">BTC 永续</h1>
  <p class="desc">独立模拟交易模块 · 与十分钟事件信号分开运行 · 真实下单保持关闭</p>
- <div class="card" style="padding:10px">
-  <div class="mini" style="padding:6px 5px 11px">模拟自动开仓、持仓止盈止损和交易记录由独立永续服务管理。账户真实仓位或双向持仓模式不会阻断模拟交易。</div>
-  <div style="border:1px solid #dceaf5;border-radius:16px;background:#f5faff;padding:20px 16px;text-align:center">
-   <div style="font-size:34px;margin-bottom:8px">📈</div>
-   <strong style="display:block;font-size:17px;margin-bottom:6px">永续模拟交易控制台</strong>
-   <p class="mini" style="margin:0 0 15px">为避免安卓 WebView 拦截嵌入网页，控制台将在当前 App 窗口中完整打开；返回即可回到信号 App。</p>
-   <a href="/perpetual/" class="btn primary full" style="display:block;text-align:center">进入永续控制台</a>
+ <div class="card">
+  <div class="card-top"><div class="card-title">币安合约账户余额 · 只读</div><span class="pill" id="pWalletState">正在连接</span></div>
+  <div class="stat-row">
+   <div class="stat"><span class="k">USDT 钱包</span><span class="v small" id="pUsdtWallet">—</span></div>
+   <div class="stat"><span class="k">USDC 钱包</span><span class="v small" id="pUsdcWallet">—</span></div>
+   <div class="stat"><span class="k">合计余额（1:1）</span><span class="v small" id="pWalletTotal">—</span></div>
   </div>
+  <div class="two" style="margin-top:9px">
+   <div class="stat"><span class="k">USDT 可用</span><span class="v small" id="pUsdtAvailable">—</span></div>
+   <div class="stat"><span class="k">USDC 可用</span><span class="v small" id="pUsdcAvailable">—</span></div>
+  </div>
+  <div class="kvline"><span class="label">合约账户可用余额合计（1:1）</span><span class="value" id="pAvailableTotal">—</span></div>
+  <div class="mini" id="pWalletTime">等待币安 U 本位合约账户只读数据…</div>
+ </div>
+ <div class="card">
+  <div class="card-top"><div class="card-title">模拟账户</div><span class="pill" id="pEngineState">检查中</span></div>
+  <div class="stat-row">
+   <div class="stat"><span class="k">模拟余额</span><span class="v" id="pPaperBalance">—</span></div>
+   <div class="stat"><span class="k">累计净盈亏</span><span class="v" id="pPaperPnl">—</span></div>
+   <div class="stat"><span class="k">模拟胜率</span><span class="v" id="pPaperWinrate">—</span></div>
+  </div>
+  <div class="two" style="margin-top:9px">
+   <div class="stat"><span class="k">模拟可用保证金</span><span class="v small" id="pPaperFree">—</span></div>
+   <div class="stat"><span class="k">已平仓 / 盈利</span><span class="v small" id="pPaperWins">—</span></div>
+  </div>
+  <div class="kvline"><span class="label">模拟初始本金</span><span class="value" id="pPaperStart">—</span></div>
+  <div class="kvline"><span class="label">当前开仓状态</span><span class="value" id="pEntryState">—</span></div>
+  <div class="mini" id="pEngineError"></div>
+ </div>
+ <div class="card">
+  <div class="sect-head"><h2>当前模拟持仓</h2><span class="pill" id="pPositionCount">0 笔</span></div>
+  <div id="pPositions"><div class="mini">正在读取模拟仓位…</div></div>
+ </div>
+ <div class="card">
+  <div class="card-title">当前执行策略</div>
+  <div class="kvline"><span class="label">交易标的</span><span class="value">BTCUSDC 永续</span></div>
+  <div class="kvline"><span class="label">保证金模式 / 杠杆</span><span class="value">全仓 Cross / 30x</span></div>
+  <div class="kvline"><span class="label">分析周期</span><span class="value">15分钟 / 5分钟 / 1分钟</span></div>
+  <div class="kvline"><span class="label">15分钟</span><span class="value">方向判断 + 最近5根已收盘K线支撑阻力</span></div>
+  <div class="kvline"><span class="label">5分钟</span><span class="value">回踩、反弹或突破确认</span></div>
+  <div class="kvline"><span class="label">1分钟</span><span class="value">精确入场确认</span></div>
+  <div class="kvline"><span class="label">止盈规则</span><span class="value">多：阻力−120点；空：支撑+120点</span></div>
+  <div class="kvline"><span class="label">风险上限</span><span class="value">单笔止损不超过模拟本金25%</span></div>
+  <div class="message">此页显示真实币安合约账户余额，但自动开仓、持仓和盈亏均为独立模拟仓；不会发送真实下单指令。事件合约的数据与永续模拟仓完全分开。</div>
+ </div>
+ <div class="card">
+  <div class="card-title">模拟交易控制</div>
+  <div class="two actions">
+   <button class="btn" id="pPause" type="button">暂停新开仓</button>
+   <button class="btn primary" id="pResume" type="button">恢复自动模拟</button>
+  </div>
+  <button class="btn full" style="margin-top:9px;color:#b44451" id="pEmergency" type="button">紧急停止新开仓</button>
+  <div class="mini" id="pControlMessage" role="status" aria-live="polite" style="margin-top:9px">等待控制状态…</div>
+ </div>
+ <div class="card">
+  <div class="sect-head"><h2>模拟交易记录</h2><span class="pill">最近12笔</span></div>
+  <div id="pTrades" class="records"><div class="mini">正在读取模拟交易记录…</div></div>
  </div>
 </section>
 <section id="panel-stats" class="section-panel" aria-label="信号统计">

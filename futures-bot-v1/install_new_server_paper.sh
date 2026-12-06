@@ -138,6 +138,7 @@ systemctl enable zl-futures-bot-paper.service >/dev/null
 systemctl restart zl-futures-bot-paper.service
 systemctl reload caddy
 echo FUTURES_SERVICE_RESTARTED=true
+echo FUTURES_CONTROL_API_ORIGIN=https://prediction.47-237-135-203.sslip.io
 echo EVENT10_SERVICES_NOT_RESTARTED=true
 
 ready=0

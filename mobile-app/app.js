@@ -584,18 +584,22 @@ async function refreshPerpetualPanel(){
    (wallet.asOf?"更新时间："+pTime(wallet.asOf):"尚无账户余额时间戳")+" · U 本位合约账户 · 只读");
   const c=s.control||{},market=s.marketHealth||{};
   pill("pEngineState",s.workerRunning===true?"good":"bad",s.workerRunning===true?"模拟引擎运行中":"模拟引擎未运行");
-  put("pPaperBalance",pMoney(s.simulatedBalance)+" U");
+  put("pPaperBalance",pMoney(s.simulatedBalance)+" USDC");
   const pnl=Number(s.simulatedPnL);
-  put("pPaperPnl",(Number.isFinite(pnl)&&pnl>0?"+":"")+pMoney(pnl)+" U");
+  put("pPaperPnl",(Number.isFinite(pnl)&&pnl>0?"+":"")+pMoney(pnl)+" USDC");
   $("pPaperPnl").className="v"+(pnl>0?" uptext":pnl<0?" downtext":"");
   put("pPaperWinrate",s.closedTrades?((Number(s.wins)||0)*100/Number(s.closedTrades)).toFixed(1)+"%":"—");
-  put("pPaperFree",pMoney(s.paperFreeMargin)+" U");
+  put("pPaperFree",pMoney(s.paperFreeMargin)+" USDC");
   put("pPaperWins",(s.closedTrades??0)+" / "+(s.wins??0));
-  put("pPaperStart",pMoney(s.startingBalance)+" U（独立模拟本金）");
+  put("pPaperStart",pMoney(s.startingBalance)+" USDC（独立模拟本金）");
   put("pEntryState",c.emergency_stop?"紧急锁定":c.entry_enabled?"自动模拟开仓已开启":"已暂停新开仓");
+   const controlReady=typeof c.entry_enabled==="boolean"&&typeof c.emergency_stop==="boolean";
+   put("pControlMessage",!controlReady?"控制状态未返回，暂不可操作":
+    c.emergency_stop?"紧急停止已锁定；需要服务器人工解除":
+    c.entry_enabled?"控制连接正常 · 自动模拟开仓已开启":"控制连接正常 · 已暂停新开仓");
   const btcQuote=(s.latestPrices?.symbols||{}).BTCUSDC||{};
   put("pBtcMark",btcQuote.price?("$"+pMoney(btcQuote.price)+(btcQuote.stale?" · 已过期":" · 实时")):"暂无有效报价");
-  put("pRiskPercent",pMoney(s.riskPerTradePercent)+"%（上限25%）");
+  put("pRiskPercent",pMoney(s.riskPerTradePercent)+"%（固定初始本金，"+pMoney(s.riskBudgetUSDC)+" USDC）");
   put("pEngineError",s.workerError||((market.status&&market.status!=="market_data_received")?"行情状态："+market.status:""));
   put("pPositionCount",(s.positionDetails||[]).length+" 笔");
   const positions=s.positionDetails||[];
@@ -644,13 +648,15 @@ async function refreshPerpetualPanel(){
   }
   const marketText={market_data_received:"行情正常",market_data_stale:"行情超时",waiting_first_market_data:"等待行情",exchange_restricted:"币安访问受限",request_failed:"行情请求失败",engine_stopped:"行情任务停止"};
   if(market.status&&market.status!=="market_data_received")put("pEngineError",(s.workerError||"")+" "+(marketText[market.status]||market.status));
-  $("pPause").disabled=pControlBusy||!s.workerRunning||!c.entry_enabled||c.emergency_stop;
-  $("pResume").disabled=pControlBusy||!s.workerRunning||c.entry_enabled||c.emergency_stop;
-  $("pEmergency").disabled=pControlBusy||!s.workerRunning||c.emergency_stop;
+  $("pPause").disabled=pControlBusy||!controlReady||!c.entry_enabled||c.emergency_stop;
+  $("pResume").disabled=pControlBusy||!controlReady||c.entry_enabled||c.emergency_stop;
+  $("pEmergency").disabled=pControlBusy||!controlReady||c.emergency_stop;
  }catch(error){
   pill("pWalletState","bad","连接失败");
   put("pWalletTime","永续服务暂时无法读取："+String(error.message||error));
   pill("pEngineState","bad","服务连接失败");
+   put("pControlMessage","控制状态读取失败，检查网络或服务连接");
+   for(const id of ["pPause","pResume","pEmergency"])$(id).disabled=true;
  }finally{pRefreshBusy=false;}
 }
 async function perpetualAction(action){

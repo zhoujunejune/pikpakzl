@@ -63,6 +63,26 @@ class LiveSizingSettingsTests(unittest.TestCase):
         live_switch.assert_not_called()
         exchange_call.assert_not_called()
         self.assertEqual(responses,[(200,{"ok":True,"control":settings})])
+    def test_paper_route_rejects_risk_other_than_fixed_25_percent(self):
+        payload={"action":"set_params","payload":{"leverage":30,"risk_fraction":.015,"max_margin_fraction":.8}}
+        data=json.dumps(payload).encode()
+        handler=object.__new__(serve.Handler)
+        handler.path="/api/control"
+        handler.headers={"Origin":"https://prediction.47-237-135-203.sslip.io",
+            "Host":"prediction.47-237-135-203.sslip.io","X-ZL-Control":"v1",
+            "Content-Type":"application/json","Sec-Fetch-Site":"same-origin",
+            "Content-Length":str(len(data))}
+        handler.rfile=io.BytesIO(data)
+        responses=[]
+        handler.send_json=lambda body,status=200:responses.append((status,body))
+        with patch.dict(os.environ,{"PUBLIC_ORIGIN":"https://prediction.47-237-135-203.sslip.io"}), \\
+             patch.object(serve.bot,"MODE","paper"), \\
+             patch.object(serve,"change") as change:
+            handler.do_POST()
+        change.assert_not_called()
+        self.assertEqual(responses[0][0],400)
+        self.assertIn("25%",responses[0][1]["error"])
+
     def test_live_panel_labels_and_save_request_present(self):
         self.assertIn('id="lev"',PAGE)
         self.assertIn('id="marginPct"',PAGE)

@@ -6,6 +6,7 @@ Never adopts foreign positions, retries an uncertain entry or fabricates fills.
 """
 import datetime as dt
 import json
+import os
 import time
 import uuid
 
@@ -180,6 +181,12 @@ def tick(api,state,hedge):
     active=live_control.read()["enabled"]
     if bot.KILL_FILE.exists():
         halt(state,"Kill file present")
+        return
+    # This prototype is not production-certified. Require a separate, explicit
+    # operator certification after testnet, order-recovery and risk-settlement audits.
+    # The production paper service never sets this variable.
+    if os.getenv("LIVE_EXECUTION_CERTIFIED") != "YES":
+        halt(state,"Live execution certification incomplete; real entries blocked")
         return
     # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
     unknown=reconcile(api,state,hedge) if state["live_positions"] or active else []

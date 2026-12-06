@@ -53,7 +53,7 @@ import java.util.List;
  * All order controls remain on Alibaba; native code only reads event10 signal records.
  */
 public final class MainActivity extends Activity {
-    private static final String HOST="prediction.47-237-188-69.sslip.io";
+    private static final String HOST="prediction.47-237-135-203.sslip.io";
     private static final String START_URL="https://"+HOST+"/app/#event10";
     private static final String EVENT10_URL="https://"+HOST+"/app/#event10";
     private static final int NOTIFICATION_REQUEST=734;

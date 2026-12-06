@@ -140,7 +140,7 @@ print('FUTURES_PAPER_EMERGENCY_STOP='+str(c['emergency_stop']).lower())
 # The paper profile is explicitly versioned; never silently keep the old 15m/5m/1m strategy.
 c['leverage']=30
 c['risk_fraction']=0.25
-c['max_margin_fraction']=0.80
+c['max_margin_fraction']=1.0
 tmp=p.with_suffix('.json.tmp')
 tmp.write_text(json.dumps(c,separators=(',',':')),encoding='utf-8')
 tmp.chmod(0o600)

@@ -340,6 +340,12 @@ def paper_enter(api,state,s,quantity,leverage=None):
         raise RuntimeError("Paper position already open for "+sym)
     price=paper_price(api,sym)
     sl,tp=(float(s["stop"]),float(s["tp"])) if s.get("stop") is not None and s.get("tp") is not None else levels(s["side"],price,s["distance"])
+    if s["side"]=="BUY" and not (sl<price<tp):
+        log("paper_skip_invalid_long_levels",symbol=sym,entry=price,stop=sl,tp=tp)
+        return
+    if s["side"]=="SELL" and not (tp<price<sl):
+        log("paper_skip_invalid_short_levels",symbol=sym,entry=price,stop=sl,tp=tp)
+        return
     lev=LEVERAGE if leverage is None else leverage
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,

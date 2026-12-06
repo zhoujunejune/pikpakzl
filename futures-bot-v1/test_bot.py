@@ -1,5 +1,5 @@
 import unittest
-from bot import ema, atr, signal, quantity_for, levels, pnl, take_profit_from_15m, timeframe_direction, update_paper_loss_streak
+from bot import ema, atr, signal, quantity_for, levels, pnl, take_profit_from_15m, timeframe_direction, update_paper_loss_streak, money_stop_price
 
 class RiskTests(unittest.TestCase):
     def test_ema_flat(self):
@@ -91,6 +91,16 @@ class RiskTests(unittest.TestCase):
         self.assertEqual(update_paper_loss_streak(state,"STOP"),2)
         self.assertEqual(update_paper_loss_streak(state,"TAKE_PROFIT"),0)
         self.assertEqual(update_paper_loss_streak(state,"STOP"),1)
+
+    def test_money_stop_price_hits_exact_current_balance_loss_budget(self):
+        # Net PnL including both taker fees equals the current-account risk cap.
+        q1=11.363
+        sl1=money_stop_price("BUY",100,q1,12.5)
+        from bot import TAKER_FEE
+        self.assertAlmostEqual((sl1-100)*q1-(sl1+100)*q1*TAKER_FEE,-12.5,places=6)
+        q2=8.522
+        sl2=money_stop_price("BUY",100,q2,9.375)
+        self.assertAlmostEqual((sl2-100)*q2-(sl2+100)*q2*TAKER_FEE,-9.375,places=6)
 
     def test_timeframe_direction_requires_aligned_ema_and_rsi(self):
         rising=[]

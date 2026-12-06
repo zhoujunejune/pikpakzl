@@ -1,0 +1,83 @@
+name: Haipai BTCUSDC live switch API smoke
+on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - '.github/workflows/haipai-btcusdc-live-switch-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-live-switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify deployed App live controls and safely confirm OFF path
+        env:
+          ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64, json, os, urllib.request
+          from urllib.parse import urlsplit
+
+          base = 'https://prediction.47-237-135-203.sslip.io'
+          password = os.environ.get('ZL_PANEL_PASSWORD', '')
+          assert len(password) >= 10, 'PANEL_AUTH_SECRET_MISSING'
+          host = urlsplit(base).netloc
+          auth = 'Basic ' + base64.b64encode(('zl:' + password).encode()).decode()
+
+          def get(path):
+              req = urllib.request.Request(base + path, headers={
+                  'Authorization': auth,
+                  'Cache-Control': 'no-store',
+              })
+              with urllib.request.urlopen(req, timeout=18) as r:
+                  assert r.status == 200, (path, r.status)
+                  return r.read(500000)
+
+          html = get('/app/').decode('utf-8')
+          js = get('/app/app.js').decode('utf-8')
+          assert 'id="futuresLiveOn"' in html and 'id="futuresLiveOff"' in html
+          assert 'futuresLiveControl(true)' in js and 'futuresLiveControl(false)' in js
+          assert '"/futures/api/control"' in js or "'/futures/api/control'" in js
+          print('HAIPAI_APP_LIVE_BUTTONS_PRESENT=true')
+
+          before = json.loads(get('/futures/status'))
+          assert before.get('mode') == 'paper', before.get('mode')
+          assert before.get('liveEngineAvailable') is True
+          assert before.get('liveWorkerRunning') is True, before.get('liveWorkerError')
+          assert before.get('liveWorkerError') is None
+          assert before.get('liveHalted') is False
+          assert (before.get('liveControl') or {}).get('enabled') is False
+          p = before.get('preflight') or {}
+          for k in ('durableStorageCertified', 'recoverySelfTestPassed',
+                    'testOrderPermission', 'canEnableRealTrading'):
+              assert p.get(k) is True, ('LIVE_PREFLIGHT_BLOCKED', k, p.get('blocker'))
+          assert before.get('configuredSymbols') == ['BTCUSDC']
+          assert before.get('strategyVersion') == 'BTCUSDC_USER_STRATEGY_V1'
+          assert before.get('leverageMaximum') == 30
+          assert abs(float(before.get('riskPerTradePercent', 0)) - 25.0) < 0.001
+          print('HAIPAI_LIVE_ENGINE_READY=true')
+          print('HAIPAI_LIVE_PREFLIGHT_READY=true')
+
+          body = json.dumps({'action': 'live_off'}).encode()
+          req = urllib.request.Request(base + '/futures/api/control', data=body, method='POST',
+              headers={
+                  'Authorization': auth,
+                  'Origin': base,
+                  'Host': host,
+                  'Content-Type': 'application/json',
+                  'X-ZL-Control': 'v1',
+                  'Sec-Fetch-Site': 'same-origin',
+                  'Cache-Control': 'no-store',
+              })
+          with urllib.request.urlopen(req, timeout=18) as r:
+              reply = json.loads(r.read(20000))
+              assert r.status == 200 and reply.get('ok') is True, reply
+          after = json.loads(get('/futures/status'))
+          assert (after.get('liveControl') or {}).get('enabled') is False
+          assert after.get('liveTradingEnabled') is False
+          print('HAIPAI_APP_TO_ALIYUN_CONTROL_ROUTE_OK=true')
+          print('HAIPAI_LIVE_SWITCH_CONFIRMED_OFF=true')
+          print('HAIPAI_LIVE_ORDERS_SENT=false')
+          PY

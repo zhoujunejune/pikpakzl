@@ -33,7 +33,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <nav class="bot-nav" aria-label="选择机器人">
 <a href="/perpetual/" class="active" aria-current="page">合约机器人</a>
 <a href="/event10/">预测机器人</a>
-<a href="/app/">交易所 API 管理</a>
+<a href="/app/#perpetual">返回海派事件合约 App</a>
 </nav>
 <div class="warn">研究测试版：无真实下单。停止新开仓不代表立即平掉已有模拟仓位；“紧急停止”会锁定新开仓，恢复前需人工检查。</div>
 <section class="card quotes">

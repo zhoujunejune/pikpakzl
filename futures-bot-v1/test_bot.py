@@ -72,15 +72,25 @@ class RiskTests(unittest.TestCase):
         self.assertAlmostEqual(take_profit_from_15m("BUY",candles),10080)
         self.assertAlmostEqual(take_profit_from_15m("SELL",candles),9920)
 
-    def test_fixed_initial_principal_risk_budget(self):
+    def test_risk_budget_uses_current_balance_and_compounds_down(self):
         info={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"100"},
             {"filterType":"MIN_NOTIONAL","notional":"5"}]}
-        # Fixed 50 USDC initial principal x 25% = 12.5 USDC risk budget.
-        q=quantity_for(50,100,1,info,risk_fraction=.25,margin_fraction=.80,
-                       leverage=30,risk_base=50)
-        self.assertAlmostEqual(q,11.363)
-        self.assertLessEqual(q*1,12.5)
+        q1=quantity_for(50,100,1,info,risk_fraction=.25,margin_fraction=.80,
+                        leverage=30,risk_base=50)
+        self.assertAlmostEqual(q1,11.363)
+        self.assertLessEqual(q1*1,12.5)
+        q2=quantity_for(37.5,100,1,info,risk_fraction=.25,margin_fraction=.80,
+                        leverage=30,risk_base=37.5)
+        self.assertAlmostEqual(q2,8.522)
+        self.assertLessEqual(q2*1,9.375)
+
+    def test_two_consecutive_stops_halt_for_day_and_win_resets_streak(self):
+        state={"consecutive_stop_losses":0}
+        self.assertEqual(update_paper_loss_streak(state,"STOP"),1)
+        self.assertEqual(update_paper_loss_streak(state,"STOP"),2)
+        self.assertEqual(update_paper_loss_streak(state,"TAKE_PROFIT"),0)
+        self.assertEqual(update_paper_loss_streak(state,"STOP"),1)
 
     def test_timeframe_direction_requires_aligned_ema_and_rsi(self):
         rising=[]

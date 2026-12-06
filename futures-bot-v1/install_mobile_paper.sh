@@ -26,6 +26,25 @@ if [ ! -e /var/lib/zl-futures-bot/control.json ]; then
 JSON
   chown zlbot:zlbot /var/lib/zl-futures-bot/control.json
   chmod 0600 /var/lib/zl-futures-bot/control.json
+else
+  # Apply the user's paper profile while preserving a latched emergency stop.
+  python3 - <<'PY'
+import json,os,tempfile
+from pathlib import Path
+path=Path('/var/lib/zl-futures-bot/control.json')
+c=json.loads(path.read_text())
+assert set(c)=={'entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction'}
+c['leverage']=30
+c['risk_fraction']=0.0025
+c['max_margin_fraction']=0.15
+c['entry_enabled']=not bool(c['emergency_stop'])
+fd,name=tempfile.mkstemp(prefix='.control-',dir=str(path.parent))
+with os.fdopen(fd,'w') as f:
+ json.dump(c,f,separators=(',',':'));f.flush();os.fsync(f.fileno())
+os.chmod(name,0o600);os.replace(name,path)
+PY
+  chown zlbot:zlbot /var/lib/zl-futures-bot/control.json
+  chmod 0600 /var/lib/zl-futures-bot/control.json
 fi
 if [ -f /etc/zl-futures-bot-panel.env ]; then
   chown root:root /etc/zl-futures-bot-panel.env

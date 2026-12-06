@@ -81,7 +81,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <button class="primary" id="resume" onclick="act('resume')">开启模拟交易</button>
 <button class="stop" id="stop" style="grid-column:span 2" onclick="stopNow()">紧急停止（锁定）</button>
 </div><div id="message" aria-live="polite"></div>
-<small>关闭模拟交易只停止新的自动开仓；已有模拟仓位仍由机器人按原止盈止损规则管理，不会被强制平仓。开启只恢复模拟自动开仓，不会开启真实下单。交易引擎未运行或遇到真实行情访问限制时，按钮会保持不可用。</small>
+<small>关闭模拟交易只停止新的自动开仓；已有模拟仓位仍由机器人按原止盈止损规则管理，不会被强制平仓。开启只恢复模拟自动开仓，不会开启真实下单。控制状态独立于行情线程；即使行情线程停止，也可以先暂停或恢复开仓开关。</small>
 </section>
 <section class="card"><h2>模拟风险参数</h2>
 <div class="formgrid">
@@ -111,7 +111,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1728;border-radius
 <section class="card"><h2>各交易对模拟统计</h2>
 <div id="symbol-stats" class="sub">正在读取…</div>
 <div class="row" style="margin-top:12px;align-items:start"><small>为什么暂时没有其他开仓？</small><b id="entry-reason" style="text-align:right;max-width:69%;font-size:12px">正在读取…</b></div>
-<small>三种合约独立扫描，符合策略条件就可分别开仓、同时持仓；各交易对同一时刻最多一单。已取消模拟平仓后30分钟冷却；仍须满足突破、成交量和趋势条件，同一根5分钟K线的信号只使用一次。模拟资金池共用，并非无限保证金。</small>
+<small>当前只扫描BTCUSDC；30分钟判断环境、15分钟确认方向、5分钟寻找回踩/突破回踩机会、1分钟确认执行。同一根1分钟K线只触发一次。模拟账户仅使用独立USDC本金。</small>
 </section>
 <section class="card"><h2>最近12笔模拟平仓（含交易对）</h2><div id="trades" class="sub">暂无记录</div></section>
 <section class="card"><h2>安全与数据</h2><small id="storage">状态读取中</small><p class="sub" style="font-size:12px">2026年实验版 · 模拟成交基于标记价格估算，并非交易所真实成交结果。页面需HTTPS身份验证；请勿公开密码。</p></section>

@@ -9,8 +9,8 @@ import pathlib
 import tempfile
 
 CONTROL_FILE=pathlib.Path(os.getenv("CONTROL_FILE", "/var/lib/zl-futures-bot/control.json"))
-DEFAULT={"entry_enabled":True,"emergency_stop":False,"leverage":30,
-         "risk_fraction":0.0025,"max_margin_fraction":0.15}
+DEFAULT={"entry_enabled":True,"emergency_stop":False,"leverage":10,
+         "risk_fraction":0.015,"max_margin_fraction":0.15}
 def validate(item):
     if not isinstance(item,dict):raise ValueError("control must be object")
     if set(item)!=set(DEFAULT):raise ValueError("invalid control keys")

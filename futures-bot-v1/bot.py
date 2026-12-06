@@ -396,7 +396,7 @@ def tick(api,state):
         return
 
     from mtf_strategy import signal as user_strategy
-    s=user_strategy(api.candles(symbol,"30m"),api.candles(symbol,"15m"),
+    s=user_strategy(api.candles(symbol,"30m",300),api.candles(symbol,"15m"),
                     api.candles(symbol,"5m"),api.candles(symbol,"1m"))
     if not s:
         return

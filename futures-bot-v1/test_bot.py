@@ -1,5 +1,5 @@
 import unittest
-from bot import ema, atr, signal, quantity_for, levels, pnl, take_profit_from_15m, timeframe_direction
+from bot import ema, atr, signal, quantity_for, levels, pnl, take_profit_from_15m, timeframe_direction, update_paper_loss_streak
 
 class RiskTests(unittest.TestCase):
     def test_ema_flat(self):

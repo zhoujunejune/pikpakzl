@@ -142,7 +142,7 @@ jobs:
           assert status.get('stopAfterConsecutiveLosses')==2
           assert status.get('consecutiveStopLosses')==0
           assert status.get('control',{}).get('risk_fraction')==0.25
-          assert status.get('control',{}).get('max_margin_fraction')==0.80
+          assert status.get('control',{}).get('max_margin_fraction')==1.0
           assert 'last 5 closed 15m candles' in status.get('takeProfitRule','')
           assert status.get('marginMode')=='CROSS'
           assert status.get('leverageConfigured')==30

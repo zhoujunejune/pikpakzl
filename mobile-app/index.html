@@ -225,14 +225,15 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <div class="kvline"><span class="label">交易标的</span><span class="value">BTCUSDC 永续</span></div>
   <div class="kvline"><span class="label">BTCUSDC 标记价格</span><span class="value" id="pBtcMark">—</span></div>
   <div class="kvline"><span class="label">保证金模式 / 杠杆</span><span class="value">全仓 Cross / 30x</span></div>
-  <div class="kvline"><span class="label">分析周期</span><span class="value">15分钟 / 5分钟 / 1分钟</span></div>
-  <div class="kvline"><span class="label">15分钟</span><span class="value">EMA20/50方向 + 最近5根已收盘K线支撑阻力</span></div>
-  <div class="kvline"><span class="label">5分钟</span><span class="value">EMA20回踩/反弹或突破确认</span></div>
+  <div class="kvline"><span class="label">分析周期</span><span class="value">30分钟 / 15分钟 / 5分钟 / 1分钟</span></div>
+  <div class="kvline"><span class="label">30分钟</span><span class="value">EMA9/21/50趋势环境 + RSI14判断大方向</span></div>
+   <div class="kvline"><span class="label">15分钟</span><span class="value">EMA9/21/50方向确认 + 最近5根已收盘K线支撑阻力</span></div>
+  <div class="kvline"><span class="label">5分钟</span><span class="value">EMA21顺势回踩，或放量突破后的回踩确认</span></div>
   <div class="kvline"><span class="label">1分钟</span><span class="value">收盘突破前一根高点/跌破前一根低点确认入场</span></div>
-  <div class="kvline"><span class="label">止损规则</span><span class="value">5分钟最近5根摆动高低点 + ATR缓冲</span></div>
-  <div class="kvline"><span class="label">止盈规则</span><span class="value">多：阻力−120点；空：支撑+120点</span></div>
+  <div class="kvline"><span class="label">止损规则</span><span class="value">5分钟结构高低点 + ATR14缓冲；仓位止损上限固定为初始本金25%（12.50 USDC）</span></div>
+  <div class="kvline"><span class="label">止盈规则</span><span class="value">多：最近5根15分钟K线最高阻力−120点；空：最近5根15分钟K线最低支撑+120点</span></div>
   <div class="kvline"><span class="label">当前单笔风险预算</span><span class="value" id="pRiskPercent">—</span></div>
-  <div class="kvline"><span class="label">风险上限</span><span class="value">单笔止损不超过模拟本金25%</span></div>
+  <div class="kvline"><span class="label">风险上限</span><span class="value">单笔最大止损额固定为初始本金25%（50 USDC × 25% = 12.50 USDC）</span></div>
   <div class="message">此页显示真实币安合约账户余额，但自动开仓、持仓和盈亏均为独立模拟仓；不会发送真实下单指令。事件合约的数据与永续模拟仓完全分开。</div>
  </div>
  <div class="card">

@@ -259,6 +259,26 @@ def main():
     if state["pending"]:
         halt(state,"Crash recovery: unresolved exchange order intent")
     hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
+    # Read-only startup recovery. Restore only when both bot-owned protective
+    # orders match exactly; always remain disarmed for manual review.
+    if not state["live_positions"]:
+        from recovery import reconstruct_owned_position, ManualReviewRequired
+        try:
+            exchange_positions=api.positions()
+            exchange_algos=[]
+            for symbol in SYMBOLS:
+                exchange_algos.extend(api.algo_open(symbol))
+            recovered=reconstruct_owned_position(exchange_positions,exchange_algos,SYMBOLS)
+            if recovered:
+                state["live_positions"][recovered["symbol"]]=recovered
+                state["halt"]=True
+                persist(state)
+                live_control.save_enabled(False)
+                bot.log("live_position_recovered_disarmed",symbol=recovered["symbol"],
+                        positionSide=recovered["positionSide"])
+        except ManualReviewRequired as exc:
+            halt(state,"Crash recovery requires manual review: "+str(exc))
+            bot.log("live_recovery_manual_review",reason=str(exc)[:120])
     bot.log("futures_live_monitor_started",symbols=SYMBOLS,hedgeMode=hedge,armed=False)
     while True:
         try:tick(api,state,hedge)

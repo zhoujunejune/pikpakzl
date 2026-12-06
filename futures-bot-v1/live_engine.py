@@ -182,14 +182,14 @@ def tick(api,state,hedge):
     if bot.KILL_FILE.exists():
         halt(state,"Kill file present")
         return
+    # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
+    unknown=reconcile(api,state,hedge) if state["live_positions"] or active else []
     # This prototype is not production-certified. Require a separate, explicit
     # operator certification after testnet, order-recovery and risk-settlement audits.
     # The production paper service never sets this variable.
-    if os.getenv("LIVE_EXECUTION_CERTIFIED") != "YES":
+    if active and os.getenv("LIVE_EXECUTION_CERTIFIED") != "YES":
         halt(state,"Live execution certification incomplete; real entries blocked")
         return
-    # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
-    unknown=reconcile(api,state,hedge) if state["live_positions"] or active else []
     if state["halt"] or not active or not controls["entry_enabled"] or controls["emergency_stop"]:
         return
     if unknown:

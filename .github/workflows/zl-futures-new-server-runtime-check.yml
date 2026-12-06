@@ -56,10 +56,13 @@ jobs:
           assert s.get('liveTradingEnabled') is False
           assert s.get('workerRunning') is True
           assert s.get('configuredSymbols')==['BTCUSDC']
-          assert s.get('strategy')=='BTCUSDC 15m trend + 5m retest/breakout + 1m entry trigger'
+          assert s.get('strategy')=='BTCUSDC 30m regime + 15m direction + 5m pullback/breakout-retest + 1m execution'
           assert s.get('marginMode')=='CROSS'
           assert s.get('leverageConfigured')==30
           assert s.get('maxLossPerTradePercent')==25
+          assert s.get('dailyLossLimitEnabled') is False
+          assert s.get('stopAfterConsecutiveLosses')==2
+          assert 'current simulated USDC balance at entry' in s.get('stopLossRule','')
           assert (s.get('marketHealth') or {}).get('status')=='market_data_received'
           assert (s.get('futuresWallet') or {}).get('status') in ('ok','unavailable','stale','refresh_failed','exchange_restricted')
           control=s.get('control') or {}

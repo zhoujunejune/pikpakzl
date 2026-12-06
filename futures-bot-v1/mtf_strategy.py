@@ -20,7 +20,7 @@ def _ema(values, period):
 
 def signal(c30,c15,c5,c1,now_ms=None):
     a,b,c,d=(_closed(x,now_ms) for x in (c30,c15,c5,c1))
-    if min(map(len,(a,b,c,d)))<max(200,60): return None
+    if len(a)<200 or len(b)<5 or len(c)<13 or len(d)<6: return None
     close30=[float(x[4]) for x in a]
     e50,e200=_ema(close30,50),_ema(close30,200)
     last30=close30[-1]

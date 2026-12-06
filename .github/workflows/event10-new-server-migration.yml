@@ -213,6 +213,11 @@ jobs:
           assert f.get('mode')=='paper'
           assert f.get('liveTradingEnabled') is False
           assert f.get('liveEngineAvailable') is True
+          preflight=f.get('preflight') or {}
+          assert preflight.get('durableStorageCertified') is True, preflight
+          assert preflight.get('recoverySelfTestPassed') is True, preflight
+          assert preflight.get('testOrderPermission') is True, preflight
+          assert preflight.get('canEnableRealTrading') is True, preflight
           assert f.get('liveWorkerRunning') is True, f.get('liveWorkerError')
           assert (f.get('liveControl') or {}).get('enabled') is False
           assert f.get('liveHalted') is False

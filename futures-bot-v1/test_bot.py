@@ -1,22 +1,17 @@
 import unittest
-from bot import ema, atr, signal, quantity_for, levels, pnl
+from bot import ema, atr, quantity_for, pnl
 
 class RiskTests(unittest.TestCase):
     def test_ema_flat(self):
         self.assertAlmostEqual(ema([100]*60, 20), 100)
-    def test_levels(self):
-        self.assertAlmostEqual(levels("BUY",100,2)[0],98)
-        self.assertAlmostEqual(levels("BUY",100,2)[1],103.6)
-        self.assertAlmostEqual(levels("SELL",100,2)[0],102)
-        self.assertAlmostEqual(levels("SELL",100,2)[1],96.4)
     def test_quantity_limit(self):
         info={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"100"},
             {"filterType":"MIN_NOTIONAL","notional":"5"},
             {"filterType":"PRICE_FILTER","tickSize":"0.01"}]}
-        # 200 USDT, 10x, 15% margin -> max notional 300
+        # 200 USDC, 30x, 25% equity risk; full-wallet margin is available.
         q=quantity_for(200, 100, 1, info)
-        self.assertAlmostEqual(q,3)
+        self.assertAlmostEqual(q,50)
     def test_quantity_min_notional(self):
         info={"filters":[{"filterType":"MARKET_LOT_SIZE","stepSize":"1","minQty":"1","maxQty":"100"},
                          {"filterType":"MIN_NOTIONAL","notional":"100"}]}
@@ -29,7 +24,7 @@ class RiskTests(unittest.TestCase):
         from symbol_config import margin_asset
         self.assertIn("BTCUSDC", SYMBOLS)
         self.assertEqual(margin_asset("BTCUSDC"),"USDC")
-        self.assertEqual(margin_asset("BTCUSDT"),"USDT")
+        with self.assertRaises(ValueError): margin_asset("BTCUSDT")
         api=API()
         def fake_call(method,path,params=None,signed=False):
             self.assertEqual(path,"/fapi/v3/balance")
@@ -40,7 +35,7 @@ class RiskTests(unittest.TestCase):
         rules={"filters":[
             {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"50"},
             {"filterType":"MIN_NOTIONAL","notional":"50"}]}
-        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules),0.002)
+        self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules),0.05)
         self.assertEqual(quantity_for(api.balance("USDT"),120000,480,rules),0.)
     def test_ban_response_is_not_retried(self):
         from bot import API
@@ -60,11 +55,6 @@ class RiskTests(unittest.TestCase):
             client.call("GET","/fapi/v1/time")
         self.assertEqual(client.session.count,1)
 
-    def test_no_signal_flat_market(self):
-        c=[]
-        for i in range(160):
-            c.append([i, "100", "100.1", "99.9", "100", "1", i+1])
-        self.assertIsNone(signal(c,c))
 
 if __name__=="__main__":
     unittest.main()

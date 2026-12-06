@@ -76,10 +76,11 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertEqual(len(state["live_positions"]["BTCUSDT"]["algo_ids"]),2)
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
         self.assertTrue(any(x[1].get("marginType")=="CROSSED" for x in fake.orders if x[0]=="margin"))
-        self.assertEqual([x[1]["type"] for x in fake.orders[1:]],
+        algo_orders=[x[1] for x in fake.orders if x[0]=="algo"]
+        self.assertEqual([x["type"] for x in algo_orders],
                          ["STOP_MARKET","TAKE_PROFIT_MARKET"])
-        self.assertTrue(all(x[1]["positionSide"]=="LONG" and
-                            x[1]["closePosition"]=="true" for x in fake.orders[1:]))
+        self.assertTrue(all(x["positionSide"]=="LONG" and
+                            x["closePosition"]=="true" for x in algo_orders))
     def test_reject_foreign_positions_before_market_order(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","distance":1.5,"tp":110.0}

@@ -53,7 +53,11 @@ jobs:
           html=Path('mobile-app/index.html').read_text()
           assert 'id="panel-perpetual"' in html
           assert 'data-go="perpetual"' in html
-          assert '/perpetual/' in html
+          for marker in ['id="pUsdtWallet"','id="pUsdcWallet"','id="pWalletTotal"','id="pPaperBalance"','id="pPositions"','id="pTrades"','id="pPause"','id="pResume"']:
+            assert marker in html,marker
+          appjs=Path('mobile-app/app.js').read_text()
+          assert 'refreshPerpetualPanel' in appjs and 'fetch("/perpetual/status"' in appjs
+          assert 'fetch("/perpetual/api/control"' in appjs
           installer=Path('futures-bot-v1/install_new_server_paper.sh').read_text()
           assert 'Environment=MODE=paper' in installer
           assert '13022' in installer
@@ -142,6 +146,9 @@ jobs:
           assert 'id="panel-perpetual"' in app
           assert 'data-go="perpetual"' in app
           assert 'navigate(page)' in appjs
+          assert 'refreshPerpetualPanel' in appjs
+          for marker in ['id="pUsdtWallet"','id="pUsdcWallet"','id="pWalletTotal"','id="pPaperBalance"','id="pPositions"','id="pTrades"','id="pPause"','id="pResume"']:
+              assert marker in app,marker
           with urllib.request.urlopen(request('/app/version.json'),timeout=20) as r:
               version=json.load(r)
           assert isinstance(version.get('commit'),str) and len(version['commit'])==40

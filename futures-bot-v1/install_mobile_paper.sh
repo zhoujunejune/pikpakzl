@@ -19,10 +19,10 @@ python3 -m venv /opt/zl-futures-bot/venv
 /opt/zl-futures-bot/venv/bin/python -m pip install --disable-pip-version-check -r /opt/zl-futures-bot/requirements.txt
 chown -R zlbot:zlbot /opt/zl-futures-bot /var/lib/zl-futures-bot
 chmod 0750 /var/lib/zl-futures-bot
-# Initial safe controls: BTCUSDC only, 30x margin ceiling, 0.25% risk budget.
+# Initial safe controls: BTCUSDC only, 30x leverage, 25% risk budget.
 if [ ! -e /var/lib/zl-futures-bot/control.json ]; then
   cat >/var/lib/zl-futures-bot/control.json <<'JSON'
-{"entry_enabled":true,"emergency_stop":false,"leverage":30,"risk_fraction":0.0025,"max_margin_fraction":0.15}
+{"entry_enabled":true,"emergency_stop":false,"leverage":30,"risk_fraction":0.25,"max_margin_fraction":1.0}
 JSON
   chown zlbot:zlbot /var/lib/zl-futures-bot/control.json
   chmod 0600 /var/lib/zl-futures-bot/control.json
@@ -35,8 +35,8 @@ path=Path('/var/lib/zl-futures-bot/control.json')
 c=json.loads(path.read_text())
 assert set(c)=={'entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction'}
 c['leverage']=30
-c['risk_fraction']=0.0025
-c['max_margin_fraction']=0.15
+c['risk_fraction']=0.25
+c['max_margin_fraction']=1.0
 c['entry_enabled']=not bool(c['emergency_stop'])
 fd,name=tempfile.mkstemp(prefix='.control-',dir=str(path.parent))
 with os.fdopen(fd,'w') as f:
@@ -68,8 +68,8 @@ Environment=MODE=paper
 Environment=SYMBOLS=BTCUSDC
 Environment=PAPER_BALANCE=50
 Environment=LEVERAGE=30
-Environment=RISK_FRACTION=0.0025
-Environment=MAX_DAILY_LOSS_FRACTION=0.01
+Environment=RISK_FRACTION=0.25
+Environment=MAX_DAILY_LOSS_FRACTION=1.0
 Environment=PAPER_SLIPPAGE=0.0002
 Environment=STATE_FILE=/var/lib/zl-futures-bot/btcusdc-mtf-paper-state.json
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json

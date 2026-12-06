@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/zl-futures-new-server-runtime-check.yml"
       - "mobile-app/index.html"
+      - "mobile-app/app.js"
       - "futures-bot-v1/dashboard.py"
   workflow_dispatch:
 
@@ -43,7 +44,11 @@ jobs:
           assert s.get('mode')=='paper'
           assert s.get('liveTradingEnabled') is False
           assert s.get('workerRunning') is True
-          assert s.get('configuredSymbols')==['BTCUSDT','ETHUSDT','BTCUSDC']
+          assert s.get('configuredSymbols')==['BTCUSDC']
+          assert s.get('strategy')=='BTCUSDC 15m trend + 5m retest/breakout + 1m entry trigger'
+          assert s.get('marginMode')=='CROSS'
+          assert s.get('leverageConfigured')==30
+          assert s.get('maxLossPerTradePercent')==25
           assert (s.get('marketHealth') or {}).get('status')=='market_data_received'
           control=s.get('control') or {}
           assert control.get('entry_enabled') is True,control
@@ -62,7 +67,9 @@ jobs:
           app=app.decode('utf-8');js=js.decode('utf-8')
           assert 'id="panel-perpetual"' in app and 'data-go="perpetual"' in app
           assert 'id="perpetualFrame"' not in app and 'src="/perpetual/"' not in app
-          assert 'href="/perpetual/"' in app and '进入永续控制台' in app
+          for marker in ['id="pUsdtWallet"','id="pUsdcWallet"','id="pWalletTotal"','id="pPaperBalance"','id="pPositions"','id="pTrades"','id="pPause"','id="pResume"']:
+              assert marker in app,marker
+          assert 'refreshPerpetualPanel' in js and 'fetch("/perpetual/status"' in js
           assert 'navigate(page)' in js
           assert len(version.get('commit',''))==40
           _,event=get('/event10/api/status')

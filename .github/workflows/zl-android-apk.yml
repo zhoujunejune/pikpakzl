@@ -242,7 +242,7 @@ jobs:
           g=Path('android-app/app/build.gradle').read_text()
           m=Path('android-app/app/src/main/AndroidManifest.xml').read_text()
           assert "applicationId 'com.zlcontrol.android'" in g
-          assert 'versionCode 25' in g and "versionName '1.4.4'" in g
+          assert 'versionCode 26' in g and "versionName '1.4.4'" in g
           assert 'android:label="海派事件合约"' in m
           print('HAIPAI_EVENT10_V1_4_3_PACKAGE_IDENTITY_OK')
           PY

@@ -32,14 +32,14 @@ echo "REMOTE_HOST=$(hostname)"
 echo "REMOTE_UTC=$(date -u +%FT%TZ)"
 echo "REMOTE_UPTIME=$(uptime -p 2>/dev/null)"
 echo "OS_RELEASE=$(grep PRETTY_NAME /etc/os-release | cut -d= -f2-)"
-echo "--- MATCHING SERVICES ---"
+echo "--- LISTENING SOCKETS ---"\nss -ltnp 2>/dev/null | head -60\necho "--- SERVICE UNIT ---"\nsystemctl cat zl-futures-bot-paper.service 2>/dev/null | head -120\necho "--- MATCHING SERVICES ---"
 systemctl list-units --type=service --all --no-legend 2>/dev/null | grep -Ei 'zl|futures|event|prediction|gunicorn|uvicorn|nginx|docker' | head -60
 echo "--- MATCHING PROCESSES ---"
 ps -eo pid,etimes,cmd --sort=-etimes | grep -Ei 'python|gunicorn|uvicorn|nginx|docker' | grep -v grep | head -60
-echo "--- DEPLOYMENT DIRECTORIES ---"
+echo "--- NGINX ROUTING ---"\nnginx -T 2>/dev/null | grep -E "server_name|proxy_pass|listen " | head -100\necho "--- DEPLOYMENT DIRECTORIES ---"\nfind /opt/zl-futures-bot -maxdepth 2 -type f -printf "%p\\n" 2>/dev/null | head -100
 for d in /opt/zl-futures-bot /opt /srv /var/www; do [ -e "$d" ] && ls -ld "$d"; done
 echo "--- LOCAL HEALTH PROBES ---"
-for u in http://127.0.0.1:8000/status http://127.0.0.1:8080/status http://127.0.0.1:5000/status http://127.0.0.1/status; do echo "URL=$u"; curl -sS --max-time 2 -o /tmp/zl_probe.$$ -w "HTTP=%{http_code}\n" "$u"; head -c 500 /tmp/zl_probe.$$ 2>/dev/null; echo; done
+for u in http://127.0.0.1:8000/status http://127.0.0.1:8080/status http://127.0.0.1:5000/status http://127.0.0.1:8765/status http://127.0.0.1/status; do echo "URL=$u"; curl -sS --max-time 2 -o /tmp/zl_probe.$$ -w "HTTP=%{http_code}\n" "$u"; head -c 500 /tmp/zl_probe.$$ 2>/dev/null; echo; done
 echo "--- END READ ONLY INSPECTION ---"
 '''
         req=m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,name="zl-new-server-readonly-inspection",type="RunShellScript",command_content=cmd,working_user="root",timeout=180)

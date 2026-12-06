@@ -10,6 +10,8 @@ class FakeAPI:
     def __init__(self, positions=None, hedge=True):
         self._positions = positions or []
         self.hedge = hedge
+        self.key = "test-key"
+        self.secret = "test-secret"
         self.calls = []
 
     def server_time(self):
@@ -59,6 +61,14 @@ class PreflightModeTests(unittest.TestCase):
             result = preflight.assess(mode="paper")
         self.assertIsNone(result["blocker"])
         self.assertEqual(result["accountView"], "credentials_not_configured")
+
+    def test_paper_mode_recognizes_credentials_loaded_from_secure_file(self):
+        api = FakeAPI()
+        with patch.dict(os.environ, {"BINANCE_API_KEY": "", "BINANCE_API_SECRET": ""}):
+            result = preflight.assess(api=api, mode="paper")
+        self.assertTrue(result["authenticated"])
+        self.assertEqual(result["accountView"], "read_only")
+        self.assertEqual(result["wallet"]["status"], "ok")
 
     def test_paper_mode_ignores_existing_positions_and_hedge_mode(self):
         api = FakeAPI(positions=[{

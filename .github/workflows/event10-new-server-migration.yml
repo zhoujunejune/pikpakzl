@@ -1,0 +1,156 @@
+name: Move Haipai EVENT10 to new Alibaba server
+
+on:
+  push:
+    branches: [deploy/event10-new-aliyun-20261206]
+    paths:
+      - "event10-bot/**"
+      - "android-app/app/src/main/java/**"
+      - ".github/workflows/event10-new-server-migration.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: event10-new-aliyun-migration
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify pure-rule EVENT10 code and regression tests
+        run: |
+          for f in server.mjs manual-engine.mjs pure-signal.mjs pure-signal-v19.mjs multi-timeframe-trend.mjs readonly-candles.mjs microstructure-signals.mjs market-enrichment.mjs price-structure.mjs chinese-display.mjs trade-stream-collector.mjs; do
+            node --check "event10-bot/$f"
+          done
+          node --test event10-bot/server.test.mjs event10-bot/v23-reversal-quality.test.mjs event10-bot/v7-reversal-review.test.mjs event10-bot/alert-watch.test.mjs event10-bot/microstructure-signals.test.mjs event10-bot/market-enrichment.test.mjs event10-bot/decision-review.test.mjs event10-bot/compact-evidence.test.mjs event10-bot/price-structure.test.mjs event10-bot/trade-stream-collector.test.mjs event10-bot/ui-layout.test.mjs event10-bot/chinese-display.test.mjs
+      - name: Verify no AI or order-execution path
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('event10-bot/manual-engine.mjs').read_text()
+          assert 'providerModel:"PURE_SIGNAL_V40_MIDRANGE_REBOUND"' in s
+          assert 'modelCalls:0' in s
+          assert 'aiMandatory:false' in s
+          assert 'autoTradingEnabled:false' in s
+          assert 'executionAvailable:false' in s
+          server=Path('event10-bot/server.mjs').read_text()
+          assert 'NO_EVENT_CONTRACT_ORDER_API' in server
+          for forbidden in ('/fapi/v1/order','/papi/v1/order','/api/v3/order','BINANCE_API_SECRET','place-order-bundle'):
+              assert forbidden not in server
+          print('EVENT10_PURE_RULE_NO_AI_NO_ORDER_GUARDS_PASS=true')
+          PY
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Alibaba SWAS SDK and bcrypt
+        run: python -m pip install -q alibabacloud_swas_open20200601==4.1.0 bcrypt
+      - name: Deploy to the new Singapore light server using RAM API
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64,os,re,sys,time,bcrypt
+          from alibabacloud_swas_open20200601.client import Client
+          from alibabacloud_swas_open20200601 import models as sw
+          from alibabacloud_tea_openapi import models as api
+          REGION='ap-southeast-1'
+          INSTANCE='bc690db99d43448ea0aed4b55547aafc'
+          IP='47.237.135.203'
+          sha=os.environ['GITHUB_SHA']
+          assert os.environ['GITHUB_REF_NAME']=='deploy/event10-new-aliyun-20261206'
+          assert re.fullmatch(r'[0-9a-f]{40}',sha)
+          ak=os.environ.get('ALIBABA_CLOUD_ACCESS_KEY_ID','')
+          sk=os.environ.get('ALIBABA_CLOUD_ACCESS_KEY_SECRET','')
+          password=os.environ.get('ZL_PANEL_PASSWORD','')
+          assert ak and sk,'ALIYUN_RAM_SECRETS_MISSING'
+          assert len(password)>=10,'ZL_PANEL_PASSWORD_SECRET_MISSING_OR_TOO_SHORT'
+          client=Client(api.Config(access_key_id=ak,access_key_secret=sk,
+              region_id=REGION,endpoint='swas.ap-southeast-1.aliyuncs.com'))
+          body=client.list_instances(sw.ListInstancesRequest(page_number=1,page_size=50)).body
+          data=body.to_map()
+          instances=data.get('Instances') or []
+          target=next((x for x in instances if x.get('InstanceId')==INSTANCE and
+                       x.get('PublicIpAddress')==IP and x.get('Status')=='Running'),None)
+          assert target,'NEW_ALIYUN_TARGET_INSTANCE_NOT_RUNNING_OR_MISMATCHED'
+          panel_hash=bcrypt.hashpw(password.encode(),bcrypt.gensalt(rounds=12)).decode()
+          remote=f"""#!/bin/bash
+          set -Eeuo pipefail
+          stage=$(mktemp -d /tmp/event10-new-server.XXXXXXXX)
+          trap 'rm -rf "$stage"' EXIT
+          curl -fsSL --retry 3 --max-time 45 "https://raw.githubusercontent.com/zhoujunejune/pikpakzl/{sha}/event10-bot/install_fresh_aliyun.sh" -o "$stage/install.sh"
+          export APP_SHA="{sha}"
+          export PANEL_HASH='{panel_hash}'
+          bash "$stage/install.sh"
+          """
+          response=client.run_command(sw.RunCommandRequest(region_id=REGION,
+              instance_id=INSTANCE,name='haipai-event10-fresh-install',
+              type='RunShellScript',working_user='root',command_content=remote,timeout=600))
+          invoke=response.body.invoke_id
+          assert invoke,'EVENT10_DEPLOY_INVOKE_ID_MISSING'
+          print('EVENT10_REMOTE_COMMAND_SUBMITTED=true')
+          print('EVENT10_TARGET=Ubuntu-ljfm/47.237.135.203')
+          for _ in range(210):
+              time.sleep(3)
+              result=client.describe_invocation_result(sw.DescribeInvocationResultRequest(
+                  region_id=REGION,instance_id=INSTANCE,invoke_id=invoke)).body.invocation_result
+              if not result:continue
+              status=str(result.invocation_status)
+              if status not in ('Success','Failed','Aborted','ExecutionTimeout','ExitCodeNonzero',
+                                'ClientNotRunning','InstanceNotRunning'):continue
+              raw=base64.b64decode(result.output or '').decode('utf-8','replace')
+              for line in raw.splitlines():
+                  if line.startswith('EVENT10_'):print(line,flush=True)
+              assert status=='Success' and int(result.exit_code or 0)==0 and 'EVENT10_FRESH_INSTALL_COMPLETE=true' in raw, 'EVENT10_REMOTE_INSTALL_FAILED'
+              break
+          else:raise RuntimeError('EVENT10_REMOTE_INSTALL_RESULT_UNCONFIRMED')
+          PY
+      - name: Verify public HTTPS API, pure-rule version and safety state
+        env:
+          ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64,json,os,time,urllib.request
+          base='https://prediction.47-237-135-203.sslip.io'
+          pw=os.environ['ZL_PANEL_PASSWORD']
+          token=base64.b64encode(('zl:'+pw).encode()).decode()
+          def get(path):
+              req=urllib.request.Request(base+path,headers={
+                  'Authorization':'Basic '+token,'Cache-Control':'no-store'})
+              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
+          last=None
+          for _ in range(30):
+              try:
+                  s=get('/event10/api/status')
+                  if s.get('ok') is True:break
+              except Exception as e:last=e;time.sleep(5)
+          else:raise RuntimeError('EVENT10_PUBLIC_HTTPS_API_NOT_READY: '+str(last))
+          assert s.get('decisionReviewVersion')=='EVENT10_MIDRANGE_REBOUND_CALIBRATION_V40_20261115'
+          assert s.get('providerModel')=='PURE_SIGNAL_V40_MIDRANGE_REBOUND'
+          assert s.get('autoSignalEnabled') is True
+          assert s.get('autoTradingEnabled') is False and s.get('executionAvailable') is False
+          assert s.get('modelCalls')==0 and s.get('thinkingMode')=='disabled'
+          signals=get('/event10/api/signals?limit=5&offset=0')
+          assert signals.get('ok') is True and signals.get('autoTradingEnabled') is False
+          page=urllib.request.urlopen(urllib.request.Request(base+'/event10/',headers={'Authorization':'Basic '+token}),timeout=20).read().decode()
+          assert 'BTC 10分钟事件合约' in page
+          print('EVENT10_PUBLIC_HTTPS_OK=true')
+          print('EVENT10_STRATEGY_VERSION='+s['decisionReviewVersion'])
+          print('EVENT10_SIGNAL_API_OK=true')
+          print('EVENT10_AUTO_TRADING_DISABLED=true')
+          print('EVENT10_PANEL_HTML_OK=true')
+          PY

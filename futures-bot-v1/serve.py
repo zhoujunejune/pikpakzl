@@ -171,7 +171,7 @@ def public_snapshot():
             "marketHealth":market,
             "exchangeAccess":market["status"],
             "leverageConfigured":bot.LEVERAGE,
-            "leverageMaximum":20,
+            "leverageMaximum":30,
             "riskPerTradePercent":round(bot.RISK_FRACTION*100,2),
             "instanceBootAt":BOOT_AT,
             "serverNow":dt.datetime.now(dt.timezone.utc).isoformat(),

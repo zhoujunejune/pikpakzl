@@ -88,7 +88,7 @@ echo FUTURES_PYTHON_SOURCE_AND_DEPENDENCIES_OK=true
 # the real-order switch. This service is intentionally MODE=paper.
 if test ! -s /var/lib/zl-futures-bot/control.json; then
   cat >/var/lib/zl-futures-bot/control.json <<'JSON'
-{"entry_enabled":true,"emergency_stop":false,"leverage":30,"risk_fraction":0.25,"max_margin_fraction":0.80}
+{"entry_enabled":true,"emergency_stop":false,"leverage":30,"risk_fraction":0.25,"max_margin_fraction":1.0}
 JSON
   chown zl-futures:zl-futures /var/lib/zl-futures-bot/control.json
   chmod 0600 /var/lib/zl-futures-bot/control.json
@@ -122,8 +122,8 @@ risk=c.get('risk_fraction')
 if type(risk) not in (int,float) or isinstance(risk,bool) or abs(float(risk)-0.25)>1e-9:
     c['risk_fraction']=0.25
 margin=c.get('max_margin_fraction')
-if type(margin) not in (int,float) or isinstance(margin,bool) or not 0.02<=margin<=0.80:
-    c['max_margin_fraction']=0.80
+if type(margin) not in (int,float) or isinstance(margin,bool) or not 0.02<=margin<=1.0:
+    c['max_margin_fraction']=1.0
 required={'entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction'}
 if set(c)!=required:
     c={**{'entry_enabled':False,'emergency_stop':True,
@@ -179,7 +179,7 @@ Environment=PAPER_BALANCE=50
 Environment=SYMBOLS=BTCUSDC
 Environment=LEVERAGE=30
 Environment=RISK_FRACTION=0.25
-Environment=MAX_MARGIN_FRACTION=0.80
+Environment=MAX_MARGIN_FRACTION=1.0
 Environment=PAPER_TAKER_FEE=0.0005
 Environment=LOOP_SECONDS=30
 ExecStart=/opt/zl-futures-bot/venv/bin/python -u futures-bot-v1/serve.py

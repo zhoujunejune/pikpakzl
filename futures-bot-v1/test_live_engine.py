@@ -30,7 +30,7 @@ class LiveSwitchTests(unittest.TestCase):
         with patch.dict("os.environ", {"LIVE_EXECUTION_CERTIFIED": ""}), \
              patch.object(live_engine,"read_control",return_value={"entry_enabled":True,"emergency_stop":False,
                  "leverage":30,"risk_fraction":.25,"max_margin_fraction":1.0}), \
-             patch.object(live_engine.live_control,"read",return_value={"enabled":True}), \
+             patch.object(live_engine.live_control,"read",return_value={"enabled":True,"revision":0}), \
              patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)):
             live_engine.tick(api,state,False)
         self.assertTrue(state["halt"])
@@ -73,10 +73,10 @@ class LiveExecutionSafetyTests(unittest.TestCase):
                 if path=="/fapi/v1/order":
                     self.placed=True
                     self.orders.append(("entry",params))
+                    return {"orderId":100,"status":"FILLED"}
                 if path=="/fapi/v1/marginType":
                     self.orders.append(("margin",params))
                     return {}
-                    return {"orderId":100,"status":"FILLED"}
                 if path=="/fapi/v1/algoOrder":
                     self.n+=1
                     self.orders.append(("algo",params))
@@ -87,7 +87,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
             live_engine.enter(fake,state,s,1.0,
                 {"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},True,10)
         self.assertIsNone(state["pending"])
-        self.assertEqual(len(state["live_positions"]["BTCUSDT"]["algo_ids"]),2)
+        self.assertEqual(len(state["live_positions"]["BTCUSDC"]["algo_ids"]),2)
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
         self.assertTrue(any(x[1].get("marginType")=="CROSSED" for x in fake.orders if x[0]=="margin"))
         algo_orders=[x[1] for x in fake.orders if x[0]=="algo"]

@@ -139,6 +139,9 @@ rm -rf "$stage"
             except Exception as exc:
                 print("FUTURES_BINANCE_CREDENTIAL_PROVISION_ERROR:",type(exc).__name__)
                 return 10
+            print("FUTURES_BINANCE_ACCOUNT_VIEW="+str(configured.get("accountView")))
+            print("FUTURES_BINANCE_WALLET_STATUS="+str(configured.get("walletStatus")))
+            print("FUTURES_BINANCE_AUTH_BLOCKER="+str(configured.get("blocker")))
             if configured.get("ok") is not True or configured.get("authenticated") is not True:
                 print("FUTURES_BINANCE_CREDENTIAL_AUTH_FAILED")
                 return 11

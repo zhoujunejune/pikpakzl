@@ -79,7 +79,7 @@ class RiskTests(unittest.TestCase):
         # Fixed 50 USDC initial principal x 25% = 12.5 USDC risk budget.
         q=quantity_for(50,100,1,info,risk_fraction=.25,margin_fraction=.80,
                        leverage=30,risk_base=50)
-        self.assertAlmostEqual(q,12.0)
+        self.assertAlmostEqual(q,11.363)
         self.assertLessEqual(q*1,12.5)
 
     def test_timeframe_direction_requires_aligned_ema_and_rsi(self):

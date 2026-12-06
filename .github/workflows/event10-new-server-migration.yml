@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: event10-new-aliyun-migration
+  group: haipai-new-aliyun-shared
   cancel-in-progress: false
 
 jobs:

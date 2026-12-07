@@ -216,27 +216,23 @@ def tick(api,state,hedge):
         persist(state)
     # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
     unknown=reconcile(api,state,hedge) if state["live_positions"] or active else [] 
+    # Signal monitoring is independent of the real-order owner switch.
+    # These gates suppress execution only; they must not suppress market scans.
+    block_reason=None
     if state["halt"]:
-        state["last_scan"]={"status":"BLOCKED","reason":"实盘风控锁定，禁止新开仓","updatedAt":int(time.time()),"haltReason":state.get("halt_reason")}
-        persist(state);return
-    if not active:
-        state["last_scan"]={"status":"BLOCKED","reason":"实盘下单开关关闭","updatedAt":int(time.time())}
-        persist(state);return
-    if not controls["entry_enabled"] or controls["emergency_stop"]:
-        state["last_scan"]={"status":"BLOCKED","reason":"交易控制暂停新开仓或紧急锁定","updatedAt":int(time.time())}
-        persist(state);return
-    if unknown:
+        block_reason="实盘风控锁定，仅展示信号，不允许下单"
+    elif not active:
+        block_reason="实盘下单开关关闭，仅展示信号，不会提交订单"
+    elif not controls["entry_enabled"] or controls["emergency_stop"]:
+        block_reason="交易控制暂停新开仓或紧急锁定，仅展示信号"
+    elif unknown:
         halt(state,"Manual or foreign exchange position found")
-        state["last_scan"]={"status":"BLOCKED","reason":"发现非机器人持仓，需人工核对","updatedAt":int(time.time())}
-        persist(state);return
-    if state.get("pending"):
+        block_reason="发现非机器人持仓，需人工核对，仅展示信号"
+    elif state.get("pending"):
         halt(state,"Unresolved prior order intent")
-        state["last_scan"]={"status":"BLOCKED","reason":"存在未确认订单，需人工核对","updatedAt":int(time.time())}
-        persist(state);return
-    if state["live_positions"]:
-        state["last_scan"]={"status":"POSITION_OPEN","reason":"已有 BTCUSDC 实盘持仓，当前不重复开仓","updatedAt":int(time.time())}
-        persist(state);return
-    available,equity=wallet_assets(api)
+        block_reason="存在未确认订单，需人工核对，仅展示信号"
+    elif state["live_positions"]:
+        block_reason="已有 BTCUSDC 实盘持仓，不重复开仓"
     markets=api.info()
     candidates=[]
     for sym in SYMBOLS:
@@ -248,13 +244,25 @@ def tick(api,state,hedge):
         c5=api.candles(sym,"5m",100);c1=api.candles(sym,"1m",100)
         s=user_strategy(c30,c15,c5,c1)
         diag=strategy_diagnose(c30,c15,c5,c1)
-        state["last_scan"]={**diag,"updatedAt":int(time.time()),"symbol":sym,
+        state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待四周期策略条件",
+                            "updatedAt":int(time.time()),"symbol":sym,
                             "lastPrice":float(c1[-1][4]) if c1 else None}
-        persist(state)
-        if not s:continue
+        if not s:
+            persist(state);continue
         s["symbol"]=sym
+        state["last_scan"]={**state["last_scan"],"status":"SIGNAL","side":s["side"],
+                            "signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
+                            "reason":block_reason or "四周期候选信号已形成，仅展示、不自动下单",
+                            "setup":s.get("setup")}
+        persist(state)
+        if block_reason:
+            continue
         key=str(sym)+"-"+str(s["candle_close"])
         if state["last_signals"].get(sym)!=key:candidates.append((s,key,market))
+    if candidates:
+        available,equity=wallet_assets(api)
+    else:
+        available={}
     for s,key,market in candidates:
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]

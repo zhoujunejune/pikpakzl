@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only production state inspection. Never restarts or mutates the bot."""
+# Diagnostic trigger refresh: inspect current live-cycle risk lock after V5.2 rollout.
 import base64, os, re, sys, time
 REGION="ap-southeast-1"
 INSTANCE="bc690db99d43448ea0aed4b55547aafc"

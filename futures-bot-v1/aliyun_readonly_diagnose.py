@@ -122,6 +122,13 @@ import json
 from pathlib import Path
 import bot
 base=Path('/var/lib/zl-futures-bot')
+current_state=base/'btcusdc-live-state.json'
+current_pending=None
+if current_state.exists():
+ try:
+  current_pending=json.loads(current_state.read_text()).get('pending')
+  print('CURRENT_PENDING_INTENT',json.dumps({k:current_pending.get(k) for k in ('symbol','clientId','positionSide','at')} if isinstance(current_pending,dict) else None,ensure_ascii=False))
+ except Exception as e: print('CURRENT_PENDING_READ_ERROR',type(e).__name__)
 backup=base/'btcusdc-live-state.json.pre-v5-stale-pending-backup'
 pending=None
 if backup.exists():
@@ -148,15 +155,16 @@ try:
  },ensure_ascii=False))
 except Exception as e:
  print('BINANCE_READONLY_ERROR',type(e).__name__,('order_not_found_or_http_error' if 'HTTP 400' in str(e) else 'request_failed'))
-if isinstance(pending,dict) and pending.get('symbol') and pending.get('clientId'):
- try:
-  row=api.call('GET','/fapi/v1/order',{'symbol':pending['symbol'],'origClientOrderId':pending['clientId']},signed=True)
-  print('ARCHIVED_ORDER_QUERY',json.dumps({k:row.get(k) for k in ('symbol','clientOrderId','status','origQty','executedQty','avgPrice','side','positionSide','updateTime')},ensure_ascii=False))
- except Exception as e:
-  code='not_found' if '-2013' in str(e) else 'query_failed'
-  print('ARCHIVED_ORDER_QUERY',code,type(e).__name__)
-else:
- print('ARCHIVED_ORDER_QUERY','no_archived_client_order_id')
+for label,item in (('CURRENT',current_pending),('ARCHIVED',pending)):
+ if isinstance(item,dict) and item.get('symbol') and item.get('clientId'):
+  try:
+   row=api.call('GET','/fapi/v1/order',{'symbol':item['symbol'],'origClientOrderId':item['clientId']},signed=True)
+   print(label+'_ORDER_QUERY',json.dumps({k:row.get(k) for k in ('symbol','clientOrderId','status','origQty','executedQty','avgPrice','side','positionSide','updateTime')},ensure_ascii=False))
+  except Exception as e:
+   code='not_found' if '-2013' in str(e) else 'query_failed'
+   print(label+'_ORDER_QUERY',code,type(e).__name__,str(e)[:120])
+ else:
+  print(label+'_ORDER_QUERY','no_client_order_id')
 PY
 fi
 """

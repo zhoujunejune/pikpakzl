@@ -92,7 +92,7 @@ if [ -f /etc/zl-futures-bot-panel.env ]; then . /etc/zl-futures-bot-panel.env; f
 set +a
 WD="$(systemctl show zl-futures-bot-paper.service -p WorkingDirectory --value)"
 cd "$WD"
- MODDIR="$(find /opt/zl-futures-bot/releases -path '*/futures-bot-v1/bot.py' -printf '%h\\n' 2>/dev/null | sort | tail -n 1)"
+ MODDIR="$(find /opt/zl-futures-bot/releases -path '*/futures-bot-v1/bot.py' -print -quit 2>/dev/null | xargs -r dirname)"
 if [ -z "$MODDIR" ]; then echo 'BINANCE_READONLY_ERROR module_path_unavailable'; else
 PYTHONPATH="$MODDIR" /opt/zl-futures-bot/venv/bin/python - <<'PY'
 import json

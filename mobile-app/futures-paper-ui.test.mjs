@@ -65,7 +65,7 @@ test("risk panel does not display an invented daily percentage loss cap",()=>{
 
 test("live panel exposes current signal scan and concrete no-entry diagnostics",()=>{
   for(const id of ["futuresSignalStatus","futuresSignalSide","futuresSignalPrices","futuresSignalStops",
-    "futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m","futuresSignalReason"])
+    "futuresCheck15m","futuresCheck5m","futuresCheck3m","futuresCheck1m","futuresSignalReason"])
     assert.ok(html.includes('id="'+id+'"'),id);
   for(const field of ["s.liveSignal","scan.reason","scan.checks","scan.updatedAt"])
     assert.ok(js.includes(field),field);

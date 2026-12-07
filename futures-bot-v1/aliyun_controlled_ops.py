@@ -17,7 +17,7 @@ def main():
     client=Client(om.Config(access_key_id=key,access_key_secret=secret,endpoint="swas.ap-southeast-1.aliyuncs.com",region_id=REGION))
     remote=r"""#!/bin/bash
 set -Eeuo pipefail
-export MODE=live ENABLE_LIVE_ENGINE=true
+export MODE=live ENABLE_LIVE_ENGINE=true ALLOW_REAL_TRADING=I_ACCEPT_REAL_TRADING DURABLE_STORAGE_CONFIRMED=YES
 set -a
 [ ! -f /etc/zl-futures-bot-panel.env ] || . /etc/zl-futures-bot-panel.env
 set +a

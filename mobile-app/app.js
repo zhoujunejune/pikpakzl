@@ -560,14 +560,8 @@ let futuresBusy=false;
 let futuresSnapshot=null;
 // Recompute buttons whenever the status snapshot or busy state changes.
 function syncFuturesButtons(){
- const s=futuresSnapshot;
- const pause=$("futuresPause"),resume=$("futuresResume");
- const liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
- if(!s){
-  for(const el of [pause,resume,liveOn,liveOff])if(el)el.disabled=true;
-  return;
- }
- const ctl=s.control||{};
+ const s=futuresSnapshot,liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
+ if(!s){for(const el of [liveOn,liveOff])if(el)el.disabled=true;return;}
  const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
  const liveEnabled=s.liveControl?.enabled===true;
  if(liveOn&&liveOff){
@@ -576,9 +570,6 @@ function syncFuturesButtons(){
   liveOn.textContent=liveEnabled?"实盘已开启":"开启实盘";
   liveOff.textContent=liveEnabled?"关闭实盘":"实盘已关闭";
  }
- const canControl=s.mode==="paper"&&s.workerRunning===true&&ctl.emergency_stop!==true;
- if(pause)pause.disabled=futuresBusy||!canControl||ctl.entry_enabled!==true;
- if(resume)resume.disabled=futuresBusy||!canControl||ctl.entry_enabled!==false;
 }
 function futuresNotice(message){put("futuresNotice",message);}
 function futuresMoney(value){
@@ -589,32 +580,15 @@ function renderFuturesStatus(s){
  if(!s||typeof s!=="object")throw Error("永续机器人返回数据格式错误");
  const live=s.liveControl?.enabled===true;
  const ctl=s.control||{};
- put("futuresState",s.workerRunning?(s.halted?"已锁定":ctl.entry_enabled===false?"模拟运行·已暂停开仓":"模拟运行·自动开仓中"):"未运行");
- put("futuresMode",s.mode==="paper"?"模拟运行":s.mode==="live"?"实盘引擎（未必已启用）":"未知");
- put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"已关闭（暂停新开仓）":"已开启（自动开仓）");
- put("futuresLiveState",!s.liveEngineAvailable?"实盘引擎未安装":!s.liveWorkerRunning?"实盘引擎未运行":live?"实盘下单已开启":"实盘下单关闭");
+ const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
+ put("futuresState",!liveReady?"实盘引擎未就绪":s.liveHalted===true?"风控锁定":live?"实盘运行中":"实盘已关闭");
+ put("futuresMode","BTCUSDC 永续实盘");
+ put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"暂停新开仓":"策略监控中");
+ put("futuresLiveState",!liveReady?"实盘引擎未就绪":live?"实盘下单已开启":"实盘下单关闭");
  put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||"未知");
- // Only authenticated Binance USD-M wallet data is shown here, never paper funds.
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
  const realWallet=wallet.status==="ok"||wallet.status==="stale";
  const fmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:4});
- const validNumber=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
- const paperBalance=Number(s.simulatedBalance),paperStart=Number(s.startingBalance);
- const paperPositions=Array.isArray(s.positionDetails)?s.positionDetails:[];
- const floatReady=paperPositions.every(p=>validNumber(p.estimatedNetPnl));
- const floatingPnl=floatReady?paperPositions.reduce((sum,p)=>sum+Number(p.estimatedNetPnl||0),0):null;
- const paperEquity=Number.isFinite(paperBalance)&&floatReady?paperBalance+floatingPnl:null;
- const paperReserved=validNumber(s.paperReservedMargin)?Number(s.paperReservedMargin):null;
- const paperStatus=$("futuresPaperStatus");
- put("futuresPaperEquity",paperEquity===null?"行情过期":fmt(paperEquity));
- put("futuresPaperStarting",validNumber(s.startingBalance)?fmt(paperStart)+" USDC":"—");
- put("futuresPaperBalance",validNumber(s.simulatedBalance)?fmt(paperBalance)+" USDC":"—");
- put("futuresPaperFree",validNumber(s.paperFreeMargin)?fmt(s.paperFreeMargin)+" USDC":"—");
- put("futuresPaperReserved",paperReserved===null?"—":fmt(paperReserved)+" USDC");
- put("futuresPaperUnrealized",floatingPnl===null?"行情过期":(floatingPnl>0?"+":"")+fmt(floatingPnl)+" USDC");
- put("futuresPaperRealized",validNumber(s.simulatedPnL)?(Number(s.simulatedPnL)>0?"+":"")+fmt(s.simulatedPnL)+" USDC":"—");
- put("futuresPaperNote","初始本金 "+(validNumber(s.startingBalance)?fmt(paperStart):"—")+" USDC · 当前余额来自模拟账本 · "+(paperPositions.length?"浮盈按最新标记价估算":"当前空仓，浮动盈亏为 0.00 USDC")+"。");
- if(paperStatus){paperStatus.className="pill"+(s.mode==="paper"&&s.workerRunning?" good":"");paperStatus.textContent=s.mode!=="paper"?"非模拟模式":!s.workerRunning?"机器人未运行":ctl.emergency_stop?"风控锁定":ctl.entry_enabled===false?"已关闭":"自动开仓中";}
  const usdt=assets.USDT||{},usdc=assets.USDC||{};
  put("futuresRealUsdt",realWallet?fmt(usdt.walletBalance):"—");
  put("futuresFreeUsdt",realWallet?fmt(usdt.availableBalance):"—");
@@ -623,43 +597,27 @@ function renderFuturesStatus(s){
  const known=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
  const total=known(usdt.walletBalance)&&known(usdc.walletBalance)?Number(usdt.walletBalance)+Number(usdc.walletBalance):null;
  put("futuresRealTotal",realWallet&&total!==null?fmt(total)+" U":"—");
- put("futuresWalletAsOf",realWallet&&wallet.asOf?"币安账户数据 · 更新于 "+stamp(Date.parse(wallet.asOf)):"尚未取得币安账户余额");
+ put("futuresWalletAsOf",realWallet&&wallet.asOf?"币安 U 本位合约账户 · 更新于 "+stamp(Date.parse(wallet.asOf)):"尚未取得币安账户余额");
  const walletState=$("futuresWalletState");
  if(walletState){walletState.className="pill"+(wallet.status==="ok"?" good":wallet.status==="stale"?" bad":"");walletState.textContent=wallet.status==="ok"?"实时账户余额":wallet.status==="stale"?"余额数据已过期":wallet.status==="exchange_restricted"?"交易所暂时限制访问":"账户余额不可用";}
-
- put("futuresPositions",String((s.positions||[]).length));
- const closed=(s.lastTrades||[]);
- put("futuresClosed",String(s.closedTrades??closed.length));
- put("futuresPnL",futuresMoney(s.simulatedPnL));
- put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||10)+"x / 上限30x");
+ const livePositions=Array.isArray(s.livePositions)?s.livePositions:[];
+ const liveTrades=Array.isArray(s.liveTrades)?s.liveTrades:[];
+ put("futuresPositions",String(livePositions.length));
+ put("futuresClosed",String(s.liveClosedTrades??liveTrades.length));
+ put("futuresPnL",futuresMoney(s.liveRealizedPnL));
+ put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||30)+"x / 上限30x");
  put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
- put("futuresDailyEntries",String(s.entriesToday??s.dailyEntries??s.daily_entries??0));
- put("futuresLossStreak",s.consecutiveLosses==null&&s.consecutive_losses==null?"暂无记录":String(s.consecutiveLosses??s.consecutive_losses)+" / 2");
- futuresSnapshot=s;
- syncFuturesButtons();
+ put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??0));
+ put("futuresLossStreak",s.liveConsecutiveLosses==null?"暂无记录":String(s.liveConsecutiveLosses)+" / 2");
+ futuresSnapshot=s;syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
- for(const p of (s.positionDetails||s.positions||[])){
-  const row=node("div","record-row");
-  const side=String(p.side||p.positionSide||"—").toUpperCase();
-  row.append(node("strong","",side+" · BTCUSDC"));
-  row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));
-  pos.append(row);
- }
- if(!pos.childNodes.length)pos.append(node("div","mini","当前没有永续持仓"));
+ for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));pos.append(row);}
+ if(!pos.childNodes.length)pos.append(node("div","mini","当前没有实盘持仓"));
  const hist=$("futuresHistory");hist.replaceChildren();
- for(const t of closed.slice(-8).reverse()){
-  const row=node("div","record-row");
-  row.append(node("strong","",String(t.symbol||"BTCUSDC")+" · "+String(t.side||"交易记录")));
-  row.append(node("span","",futuresMoney(t.net)+" · "+String(t.reason||"已平仓")));
-  hist.append(row);
- }
- if(!hist.childNodes.length)hist.append(node("div","mini","暂无已平仓记录"));
+ for(const t of liveTrades.slice(-8).reverse()){const row=node("div","record-row");row.append(node("strong","",String(t.symbol||"BTCUSDC")+" · "+String(t.side||"实盘交易")));row.append(node("span","",futuresMoney(t.net)+" · "+String(t.reason||"已平仓")));hist.append(row);}
+ if(!hist.childNodes.length)hist.append(node("div","mini","暂无实盘成交记录"));
  const pre=s.preflight||{};
- futuresNotice(s.workerError?"机器人异常："+s.workerError:
-  pre.blocker?"当前限制："+pre.blocker:
-  live?"实盘开关已开启，请持续监控。":
-  s.mode==="paper"?(ctl.entry_enabled===false?"模拟机器人已关闭自动开仓；已有模拟仓继续按止盈止损规则管理。":"模拟机器人已开启，等待 BTCUSDC 入场信号；真实下单始终关闭。"):
-  "服务已连接。");
+ futuresNotice(s.liveWorkerError?"实盘引擎异常："+s.liveWorkerError:pre.blocker?"当前限制："+pre.blocker:live?"实盘开关已开启，请持续监控真实账户。":"实盘开关当前关闭；策略与行情状态继续读取，不会发送真实订单。");
 }
 async function futuresLiveControl(enabled){
  if(futuresBusy)return;

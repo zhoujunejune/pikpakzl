@@ -42,7 +42,7 @@ mkdir -p "$ROOT/releases"
 if [ -d "$RELEASE/.git" ]; then
   git -C "$RELEASE" fetch --depth=1 origin {BRANCH}
 else
-  test ! -e "$RELEASE" || { echo "DEPLOY_ABORT: release path exists but is not a git checkout"; exit 44; }
+  if [ -e "$RELEASE" ]; then echo "DEPLOY_ABORT: release path exists but is not a git checkout"; exit 44; fi
   git clone --depth 1 --branch {BRANCH} {REPO} "$RELEASE"
 fi
 git -C "$RELEASE" checkout --force --detach {sha}

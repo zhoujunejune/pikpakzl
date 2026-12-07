@@ -45,11 +45,11 @@ class MicroScalperTests(unittest.TestCase):
         result=diagnose(flat5,flat5,flat3,flat)
         self.assertEqual(result["status"],"WAIT")
         self.assertIn("震荡背景（仅参考）",result["checks"]["15m背景"])
-        self.assertIn("无明确方向",result["checks"]["5m形态"])
+        self.assertIn("仅参与评分",result["checks"]["5m辅助"])
         short=diagnose(flat5[:10],flat5[:10],flat3[:10],flat[:10])
         self.assertIn("数据不足",short["checks"]["15m背景"])
 
-    def test_v2_multiple_trigger_families(self):
+    def test_v3_multiple_trigger_families(self):
         base=[candle(i*300000,1000.5,1001,999,1000.5,duration=300000) for i in range(30)]
         breakout=base+[candle(30*300000,1000.5,1003,1000,1002.5,duration=300000)]
         self.assertTrue(_setup_5m(breakout,"BUY")[0])

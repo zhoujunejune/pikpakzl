@@ -1,5 +1,10 @@
 name: BTCUSDC controlled production risk operations
 on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - 'futures-bot-v1/aliyun_controlled_ops.py'
+      - '.github/workflows/btcusdc-controlled-risk-ops.yml'
   workflow_dispatch:
     inputs:
       operation:
@@ -35,6 +40,6 @@ jobs:
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
-          OPS_OPERATION: ${{ inputs.operation }}
+          OPS_OPERATION: ${{ inputs.operation || 'status' }}
           OPS_CONFIRMATION: ${{ inputs.confirmation }}
         run: python futures-bot-v1/aliyun_controlled_ops.py

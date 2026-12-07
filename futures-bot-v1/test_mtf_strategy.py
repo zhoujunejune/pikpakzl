@@ -1,5 +1,5 @@
 import unittest
-from mtf_strategy import _closed, signal, STRATEGY_VERSION
+from mtf_strategy import _closed, signal, diagnose, STRATEGY_VERSION
 
 
 def candle(ts, price):

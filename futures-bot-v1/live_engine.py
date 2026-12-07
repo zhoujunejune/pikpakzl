@@ -3,6 +3,7 @@ Real orders remain disabled unless the owner switch is explicitly enabled.
 Never adopts foreign positions, retries uncertain entries, or fabricates fills.
 """
 import datetime as dt
+from zoneinfo import ZoneInfo
 import json
 import os
 import pathlib
@@ -98,7 +99,7 @@ def reconcile(api,state,hedge):
             if not rows:
                 halt(state,"Closed position PnL unavailable; manual review required")
                 raise RuntimeError("Cannot verify realized PnL after exchange close")
-            today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+            today=dt.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
             if state.get("day")!=today:
                 state["day"]=today
                 state["daily_stop_losses"]=0

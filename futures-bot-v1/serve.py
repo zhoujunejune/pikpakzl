@@ -89,7 +89,14 @@ def worker():
             threading.Thread(target=refresh_wallet,
                              name="readonly-futures-wallet",daemon=True).start()
         if bot.MODE=="live":
-            live_engine.main()
+            # MODE=live owns the single live engine in this process. Keep the
+            # status flag aligned with the actual engine lifecycle; the owner
+            # switch remains OFF until the dashboard explicitly arms it.
+            LIVE_WORKER["running"]=True
+            try:
+                live_engine.main()
+            finally:
+                LIVE_WORKER["running"]=False
         else:
             if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true":
                 threading.Thread(target=live_worker,name="btc-usdc-live-engine",daemon=True).start()
@@ -236,9 +243,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("invalid command")
             action=obj.get("action")
             if not isinstance(action,str):raise ValueError("action must be a string")
-            if action in ("live_off","live_on"):
-                if os.getenv("ENABLE_LIVE_ENGINE","false").lower()!="true":
-                    raise ValueError("实盘引擎尚未安装")
+            if bot.MODE=="live" and action in ("live_off","live_on"):
                 if action=="live_off":
                     result=live_control.save_enabled(False)
                 else:
@@ -253,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                     if params["emergency_stop"] or not params["entry_enabled"]:
                         raise ValueError("交易控制仍是暂停或紧急锁定状态")
                     if params["leverage"]!=30 or params["risk_fraction"]!=0.25 or params["max_margin_fraction"]!=1.0:
-                        raise ValueError("实盘参数与已确认的模拟盘参数不一致")
+                        raise ValueError("实盘风控参数与已确认配置不一致")
                     readiness=assess(allow_trade_test=True)
                     if not readiness.get("canEnableRealTrading"):
                         raise ValueError("实盘验收未通过："+str(readiness.get("blocker","unknown")))
@@ -263,28 +268,7 @@ class Handler(BaseHTTPRequestHandler):
                         live_engine.persist(live_engine.blank())
                     result=live_control.save_enabled(True)
             elif bot.MODE=="live":
-                if action=="live_off":
-                    result=live_control.save_enabled(False)
-                elif action=="live_on":
-                    if not WORKER["running"] or WORKER["error"]:
-                        raise ValueError("实盘引擎尚未正常运行")
-                    if bot.KILL_FILE.exists():
-                        raise ValueError("存在紧急锁定文件，禁止实盘开启")
-                    state=live_engine.load()
-                    if state.get("halt") or state.get("pending"):
-                        raise ValueError("实盘流水存在未确认或锁定状态，禁止开启")
-                    params=read_control()
-                    if params["emergency_stop"] or not params["entry_enabled"]:
-                        raise ValueError("交易控制仍是暂停或紧急锁定状态")
-                    readiness=assess(allow_trade_test=True)
-                    if not readiness.get("canEnableRealTrading"):
-                        raise ValueError("实盘验收未通过："+str(readiness.get("blocker","unknown")))
-                    if not live_engine.STATE_FILE.exists():
-                        live_engine.persist(live_engine.blank())
-                    if not bot.STATE_FILE.exists():
-                        live_engine.persist(live_engine.blank())
-                    result=live_control.save_enabled(True)
-                elif action=="set_params":
+                if action=="set_params":
                     # Adjust sizing of FUTURE positions only; do not change
                     # existing exchange orders or enable the live switch.
                     result=change("set_params",obj.get("payload"))

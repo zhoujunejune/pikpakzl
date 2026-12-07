@@ -13,14 +13,15 @@ check_safe_to_restart() {
 import json
 from pathlib import Path
 ctl=Path('/var/lib/zl-futures-bot/live-control.json')
-state=Path('/var/lib/zl-futures-bot/live-state.json')
+states=[Path('/var/lib/zl-futures-bot/live-state.json'), Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')]
 if ctl.exists():
  c=json.loads(ctl.read_text())
  assert c.get('enabled') is False, 'LIVE_OWNER_SWITCH_IS_ON_ABORT_REDEPLOY'
-if state.exists():
- s=json.loads(state.read_text())
- assert not s.get('live_positions'), 'LIVE_OWNED_POSITIONS_PRESENT_ABORT_REDEPLOY'
- assert not s.get('pending'), 'LIVE_ORDER_PENDING_ABORT_REDEPLOY'
+for state in states:
+ if state.exists():
+  s=json.loads(state.read_text())
+  assert not s.get('live_positions'), 'LIVE_OWNED_POSITIONS_PRESENT_ABORT_REDEPLOY: '+str(state)
+  assert not s.get('pending'), 'LIVE_ORDER_PENDING_ABORT_REDEPLOY: '+str(state)
 print('FUTURES_SAFE_RESTART_CHECK=PASS')
 PY
 }
@@ -58,6 +59,7 @@ Environment=MODE=live
 Environment=ALLOW_REAL_TRADING=I_ACCEPT_REAL_TRADING
 Environment=DURABLE_STORAGE_CONFIRMED=YES
 Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
+Environment=LIVE_STATE_FILE=/var/lib/zl-futures-bot/btcusdc-live-state.json
 Environment=PAPER_BALANCE=200
 Environment=SYMBOLS=BTCUSDC
 Environment=LEVERAGE=30

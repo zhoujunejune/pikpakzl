@@ -133,10 +133,13 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertAlmostEqual(short_levels["stop"], 48400)
         self.assertGreaterEqual(long_levels["rewardRisk"], 1.0)
 
-    def test_target_wrong_side_or_reward_risk_too_small_is_rejected(self):
+    def test_target_wrong_side_is_rejected_but_low_reward_risk_is_allowed(self):
         self.assertFalse(execution_levels("BUY", 100, 99)["valid"])
         self.assertFalse(execution_levels("SELL", 100, 101)["valid"])
-        self.assertFalse(execution_levels("BUY", 100, 100.5)["valid"])
+        small_target = execution_levels("BUY", 100, 100.5)
+        self.assertTrue(small_target["valid"])
+        self.assertAlmostEqual(small_target["rewardRisk"], 0.06)
+        self.assertAlmostEqual(small_target["stop"], 99.1666666667)
 
     def test_one_minute_rejects_flat_non_directional_market(self):
         rows = [candle(i * 60000, 90000, 90001, 89999, 90000, 60000)

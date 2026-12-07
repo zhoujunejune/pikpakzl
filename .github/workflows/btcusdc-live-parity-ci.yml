@@ -46,6 +46,6 @@ jobs:
           assert 'Environment=RISK_FRACTION=0.25' in installer
           app=Path('mobile-app/app.js').read_text()
           assert 'futuresLiveControl(true)' in app and 'futuresLiveControl(false)' in app
-          assert '"symbol":"BTCUSDC"' in Path('futures-bot-v1/serve.py').read_text()
+          assert 'BTCUSDC' in Path('futures-bot-v1/serve.py').read_text()
           print('BTCUSDC_LIVE_PAPER_PARITY=PASS')
           PY

@@ -88,22 +88,35 @@ python3 - <<'PY'
 import json, time, urllib.request
 url='http://127.0.0.1:10000/status'
 last=None
-for attempt in range(12):
+payload=None
+ready=False
+for attempt in range(20):
     try:
         with urllib.request.urlopen(url, timeout=3) as response:
             payload=json.loads(response.read().decode('utf-8'))
         stream=payload.get('marketStream') or {{}}
-        print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC:', json.dumps(dict(
-            mode=payload.get('mode'),
-            liveTradingEnabled=payload.get('liveTradingEnabled'),
-            marketStream=stream
-        ), ensure_ascii=False, sort_keys=True))
-        break
+        klines=stream.get('klines') or {{}}
+        ready=bool(stream.get('fresh') and all(
+            (klines.get(tf) or {{}}).get('fresh')
+            for tf in ('1m','5m','15m','30m')
+        ))
+        if ready:
+            break
     except Exception as exc:
         last=type(exc).__name__
-        time.sleep(2)
-else:
-    print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC_UNAVAILABLE:', last)
+    time.sleep(2)
+if payload is not None:
+    stream=payload.get('marketStream') or {{}}
+    print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC:', json.dumps(dict(
+        mode=payload.get('mode'),
+        liveTradingEnabled=payload.get('liveTradingEnabled'),
+        marketStream=stream
+    ), ensure_ascii=False, sort_keys=True))
+if not ready:
+    print('PRODUCTION_MARKET_STREAM_NOT_FRESH_AFTER_WAIT:', last)
+    subprocess.run(['journalctl','-u','zl-futures-bot-paper.service','-n','80','--no-pager'],check=False)
+    raise SystemExit(9)
+print('PRODUCTION_MARKET_STREAM_FRESH_ALL_PERIODS=true')
 PY
 """
     try:

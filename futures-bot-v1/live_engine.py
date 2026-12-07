@@ -348,8 +348,8 @@ def tick(api,state,hedge):
     if bot.KILL_FILE.exists():
         halt(state,"Kill file present")
         return
-    # Daily stop counter uses UTC day boundaries; only its own daily latch auto-resets.
-    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    # Daily stop counter follows Shanghai calendar days; only its own daily latch auto-resets.
+    today=dt.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
     if state.get("day")!=today:
         state["day"]=today
         state["daily_stop_losses"]=0

@@ -116,7 +116,7 @@ class MarketStream:
             return {
                 "provider": "Binance USD-M WebSocket",
                 "connected": self.connected,
-                "fresh": bool(age is not None and age <= self.stale_after and self.mark_price is not None),
+                "fresh": bool(mark_age is not None and mark_age <= self.stale_after * 1000 and self.mark_price is not None),
                 "messageAgeSeconds": age,
                 "markPrice": self.mark_price,
                 "markEventAgeMs": mark_age,

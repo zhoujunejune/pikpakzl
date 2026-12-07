@@ -1,4 +1,4 @@
-name: BTCUSDC controlled production risk operations
+name: BTCUSDC controlled production risk operations # read-only state verification
 on:
   push:
     branches: [feature/haipai-btcusdc-futures-integration-20261206]

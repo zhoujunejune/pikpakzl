@@ -585,7 +585,11 @@ function renderFuturesStatus(s){
  put("futuresMode","BTCUSDC 永续实盘");
  put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"暂停新开仓":"策略监控中");
  put("futuresLiveState",!liveReady?"实盘引擎未就绪":live?"实盘下单已开启":"实盘下单关闭");
- put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||"未知");
+ const preflightState=s.preflight||{};
+ const exchangeState=preflightState.authenticated===true?"已认证连接":
+  ["exchange_cooldown","exchange_access_denied"].includes(preflightState.blocker)?"访问受限":
+  preflightState.blocker==="authenticated_preflight_failed"?"认证失败":"未验证";
+ put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||exchangeState);
  const scan=s.liveSignal||{};
  const scanLabels={WAIT:"等待策略条件",SIGNAL:"已形成候选信号",CANDIDATE:"候选信号核验中",ORDERING:"正在提交订单",POSITION_OPEN:"已有持仓/已开仓",BLOCKED:"暂不允许开仓"};
  put("futuresSignalStatus",scanLabels[scan.status]||"等待实盘扫描");

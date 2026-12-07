@@ -86,6 +86,53 @@ try:o['liveSwitch']=json.loads(cp.read_text()) if cp.exists() else {'exists':Fal
 except Exception as e:o['liveSwitchError']=type(e).__name__
 print(json.dumps(o,ensure_ascii=False))
 PY
+echo '===BINANCE_READONLY_RECONCILE==='
+set -a
+if [ -f /etc/zl-futures-bot-panel.env ]; then . /etc/zl-futures-bot-panel.env; fi
+set +a
+WD="$(systemctl show zl-futures-bot-paper.service -p WorkingDirectory --value)"
+cd "$WD"
+ /opt/zl-futures-bot/venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+import bot
+base=Path('/var/lib/zl-futures-bot')
+backup=base/'btcusdc-live-state.json.pre-v5-stale-pending-backup'
+pending=None
+if backup.exists():
+ try:
+  old=json.loads(backup.read_text()); pending=old.get('pending')
+  print('ARCHIVED_PENDING_PRESENT',bool(pending))
+ except Exception as e: print('ARCHIVE_READ_ERROR',type(e).__name__)
+else: print('ARCHIVED_PENDING_PRESENT',False)
+api=bot.API()
+if not api.key or not api.secret:
+ print('BINANCE_READONLY_ERROR','credentials_unavailable')
+ raise SystemExit(0)
+try:
+ api.server_time()
+ positions=api.positions()
+ algos=api.algo_open('BTCUSDC')
+ orders=api.call('GET','/fapi/v1/openOrders',{'symbol':'BTCUSDC'},signed=True)
+ print('BINANCE_CURRENT_STATE',json.dumps({
+  'positionCount':len(positions),
+  'positions':[{'symbol':p.get('symbol'),'positionSide':p.get('positionSide'),'amount':p.get('positionAmt')} for p in positions],
+  'openStandardOrders':len(orders),
+  'openAlgoOrders':len(algos),
+  'algoTypes':[{'type':x.get('orderType') or x.get('type'),'status':x.get('algoStatus')} for x in algos]
+ },ensure_ascii=False))
+except Exception as e:
+ print('BINANCE_READONLY_ERROR',type(e).__name__,('order_not_found_or_http_error' if 'HTTP 400' in str(e) else 'request_failed'))
+if isinstance(pending,dict) and pending.get('symbol') and pending.get('clientId'):
+ try:
+  row=api.call('GET','/fapi/v1/order',{'symbol':pending['symbol'],'origClientOrderId':pending['clientId']},signed=True)
+  print('ARCHIVED_ORDER_QUERY',json.dumps({k:row.get(k) for k in ('symbol','clientOrderId','status','origQty','executedQty','avgPrice','side','positionSide','updateTime')},ensure_ascii=False))
+ except Exception as e:
+  code='not_found' if '-2013' in str(e) else 'query_failed'
+  print('ARCHIVED_ORDER_QUERY',code,type(e).__name__)
+else:
+ print('ARCHIVED_ORDER_QUERY','no_archived_client_order_id')
+PY
 """
     try:
         r=client.run_command(m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,name="zl-futures-v1-readonly-state-diagnostic",type="RunShellScript",command_content=cmd,working_user="root",timeout=120))

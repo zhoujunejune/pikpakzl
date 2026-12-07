@@ -25,7 +25,10 @@ export LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
 export LIVE_STATE_FILE=/var/lib/zl-futures-bot/btcusdc-live-state.json
 export CONTROL_FILE=/var/lib/zl-futures-bot/control.json
 export STATE_FILE=/var/lib/zl-futures-bot/live-state.json
-cd "$(find /opt/zl-futures-bot/releases -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
+WD="$(systemctl show zl-futures-bot-paper.service -p WorkingDirectory --value)"
+test -n "$WD" && test -f "$WD/futures-bot-v1/serve.py" || { echo "OPS_ABORT: service working directory not resolved"; exit 31; }
+cd "$WD"
+export PYTHONPATH="$WD/futures-bot-v1"
 PY=/opt/zl-futures-bot/venv/bin/python
 case "OPS_OPERATION_TOKEN" in
 status)

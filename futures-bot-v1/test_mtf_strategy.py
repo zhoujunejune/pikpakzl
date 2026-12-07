@@ -1,5 +1,5 @@
 import unittest
-from mtf_strategy import (_atr, _five_minute_setup, _one_minute_confirm, _price_location, _bollinger, _fifteen_minute_rejection, _bollinger, _fifteen_minute_rejection,
+from mtf_strategy import (_atr, _five_minute_setup, _one_minute_confirm, _price_location, _structural_target_15m, _bollinger, _fifteen_minute_rejection,
                           execution_levels, signal, diagnose, STRATEGY_VERSION)
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
@@ -46,7 +46,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_1")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, STRATEGY_VERSION)
 
     def test_flat_market_does_not_force_trade(self):
@@ -76,6 +76,19 @@ class MtfStrategyTests(unittest.TestCase):
                 for i in range(32)]
         self.assertLessEqual(_price_location(rows, 95)["position"], 0.30)
         self.assertGreaterEqual(_price_location(rows, 105)["position"], 0.70)
+
+    def test_structural_target_uses_nearest_15m_resistance_or_support(self):
+        rows = [
+            candle(i * 900000, 100, high, low, 100, 900000)
+            for i, (high, low) in enumerate([
+                (108, 92), (107, 93), (106, 94), (105, 95),
+                (104, 96), (103, 97), (102, 98), (101, 99),
+            ])
+        ]
+        self.assertEqual(_structural_target_15m(rows, "BUY", 100), 101)
+        self.assertEqual(_structural_target_15m(rows, "SELL", 100), 99)
+        self.assertIsNone(_structural_target_15m(rows, "BUY", 110))
+        self.assertIsNone(_structural_target_15m(rows, "SELL", 90))
 
     def test_bollinger_uses_prior_completed_candles_and_classifies_position(self):
         rows = [candle(i * 900000, 99 + (i % 2) * 2, 101 + (i % 2) * 2,

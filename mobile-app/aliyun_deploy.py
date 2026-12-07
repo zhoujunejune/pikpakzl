@@ -56,7 +56,7 @@ for marker in ('/app/app.js','/app/manifest.webmanifest','id="panel-futures"',
 assert "/futures/api/control" in js
 manifest=json.loads((root/"manifest.webmanifest").read_text())
 assert manifest.get("scope")=="/app/"
-assert manifest.get("start_url")=="/app/#event10"
+assert manifest.get("start_url")=="/app/#futures"
 for size in (192,512):
     raw=(root/f"icon-{size}.png").read_bytes()
     assert raw[:8]==b"\x89PNG\r\n\x1a\n"

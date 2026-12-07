@@ -75,11 +75,11 @@ for attempt in range(12):
         with urllib.request.urlopen(url, timeout=3) as response:
             payload=json.loads(response.read().decode('utf-8'))
         stream=payload.get('marketStream') or {}
-        print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC:', json.dumps({
-            'mode': payload.get('mode'),
-            'liveTradingEnabled': payload.get('liveTradingEnabled'),
-            'marketStream': stream
-        }, ensure_ascii=False, sort_keys=True))
+        print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC:', json.dumps(dict(
+            mode=payload.get('mode'),
+            liveTradingEnabled=payload.get('liveTradingEnabled'),
+            marketStream=stream
+        ), ensure_ascii=False, sort_keys=True))
         break
     except Exception as exc:
         last=type(exc).__name__

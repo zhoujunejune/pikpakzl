@@ -190,7 +190,7 @@ test "$event_before" = "$(systemctl show zl-event10-deepseek -p MainPID --value 
 systemctl is-active --quiet caddy
 echo MOBILE_APP_ALL_TRADING_WORKERS_UNCHANGED=true
 checkpoint=COMPLETE
-echo MOBILE_APP_EVENT10_ONLY=true
+echo MOBILE_APP_CURRENT_BTCUSDC_APP_RELEASED=true
 echo MOBILE_APP_PWA_RELEASED=true
 echo MOBILE_APP_TRADING_ENGINES_UNCHANGED=true
 echo MOBILE_APP_HTTPS_URL="https://$HOST/app/"

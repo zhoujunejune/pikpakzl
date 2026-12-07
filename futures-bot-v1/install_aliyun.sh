@@ -17,11 +17,18 @@ states=[Path('/var/lib/zl-futures-bot/live-state.json'), Path('/var/lib/zl-futur
 if ctl.exists():
  c=json.loads(ctl.read_text())
  assert c.get('enabled') is False, 'LIVE_OWNER_SWITCH_IS_ON_ABORT_REDEPLOY'
+else:
+ c={'enabled':False}
 for state in states:
  if state.exists():
   s=json.loads(state.read_text())
   assert not s.get('live_positions'), 'LIVE_OWNED_POSITIONS_PRESENT_ABORT_REDEPLOY: '+str(state)
-  assert not s.get('pending'), 'LIVE_ORDER_PENDING_ABORT_REDEPLOY: '+str(state)
+  pending=s.get('pending')
+  if pending:
+   assert state.name=='btcusdc-live-state.json', 'UNEXPECTED_PENDING_STATE_FILE_ABORT_REDEPLOY: '+str(state)
+   assert ctl.exists() and c.get('enabled') is False, 'PENDING_ORDER_REQUIRES_OWNER_SWITCH_OFF'
+   assert pending.get('symbol')=='BTCUSDC' and str(pending.get('clientId','')).startswith('ZLF_') and int(pending.get('at',0))>0, 'INVALID_PENDING_ORDER_INTENT_ABORT_REDEPLOY'
+   print('PENDING_MARKET_ORDER_PRESERVED_FOR_STARTUP_RECONCILIATION:',pending.get('clientId'))
 print('FUTURES_SAFE_RESTART_CHECK=PASS')
 PY
 }

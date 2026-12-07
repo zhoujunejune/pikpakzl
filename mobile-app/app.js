@@ -655,7 +655,8 @@ function renderFuturesStatus(s){
  const pre=s.preflight||{};
  const blocker=String(pre.blocker||"");
  let notice;
- if(s.liveWorkerError) notice="实盘引擎异常："+s.liveWorkerError;
+ if(s.halted===true||s.liveHalted===true) notice="风控锁定："+String(s.haltReason||"存在未确认的实盘安全状态，已禁止新开仓");
+ else if(s.liveWorkerError) notice="实盘引擎异常："+s.liveWorkerError;
  else if(blocker==="ready_for_explicit_owner_confirmation"&&live) notice="预检查已通过，负责人确认已生效；实盘下单开关已开启。";
  else if(blocker==="ready_for_explicit_owner_confirmation"&&!live) notice="预检查已通过，等待你在 App 点击“开启实盘”完成最终确认。";
  else if(blocker==="trade_permission_test_not_run"&&live) notice="当前下单开关显示开启，但启动时未执行交易权限测试；请先关闭实盘开关，再通过手动开启流程完成验收。";

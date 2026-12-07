@@ -437,9 +437,6 @@ def tick(api,state):
     signal_key=f'{symbol}-{s["candle_close"]}'
     if state["last_signals"].get(symbol)==signal_key:
         return
-    state["last_signals"][symbol]=signal_key
-    save(state)
-
     current=api.mark(symbol)
     paper_levels=validate_execution_levels(s["side"],current,s["tp"],30,0.25)
     if not paper_levels["valid"]:
@@ -460,6 +457,8 @@ def tick(api,state):
         log("skip_below_minimum_order",symbol=symbol)
         return
     paper_enter(api,state,s,quantity,leverage=30)
+    state["last_signals"][symbol]=signal_key
+    save(state)
 
 def main():
     api=API()

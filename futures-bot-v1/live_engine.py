@@ -286,7 +286,6 @@ def tick(api,state,hedge):
     for s,key,market in candidates:
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
-        state["last_signals"][sym]=key
         state["last_scan"]={"status":"CANDIDATE","reason":"四周期信号已形成，正在核验最新价格与下单条件",
                             "side":s["side"],"signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
                             "setup":s.get("setup"),"updatedAt":int(time.time())}
@@ -319,6 +318,7 @@ def tick(api,state,hedge):
         state["last_scan"].update({"status":"ORDERING","reason":"信号与风控检查通过，正在提交订单"})
         persist(state)
         enter(api,state,s,q,market,hedge,controls["leverage"])
+        state["last_signals"][sym]=key
         state["last_scan"].update({"status":"POSITION_OPEN","reason":"订单已成交并已设置交易所止损止盈保护单"})
         persist(state)
         available,_=wallet_assets(api)

@@ -57,6 +57,19 @@ class RiskTests(unittest.TestCase):
             {"filterType":"MIN_NOTIONAL","notional":"50"}]}
         self.assertAlmostEqual(quantity_for(api.balance("USDC"),120000,480,rules),0.05)
         self.assertEqual(quantity_for(api.balance("USDT"),120000,480,rules),0.)
+    def test_mark_prefers_fresh_websocket_and_falls_back_to_rest(self):
+        from bot import API
+        class Stream:
+            def __init__(self,value): self.value=value
+            def latest_mark(self,max_age=None): return self.value
+        api=API()
+        api.market_stream=Stream(65001.5)
+        api.call=lambda *a,**k: (_ for _ in ()).throw(AssertionError("REST should not be called"))
+        self.assertEqual(api.mark("BTCUSDC"),65001.5)
+        api.market_stream=Stream(None)
+        api.call=lambda *a,**k: {"markPrice":"65002.5"}
+        self.assertEqual(api.mark("BTCUSDC"),65002.5)
+
     def test_ban_response_is_not_retried(self):
         from bot import API
         class FakeResp:

@@ -179,18 +179,55 @@ def diagnose(c15, c5, c3, c1, now_ms=None):
     counts = {"15m": len(c15), "5m": len(c5), "3m": len(c3), "1m": len(c1)}
     checks = {
         "15m背景": "数据通过" if len(c15) >= 22 else f"数据不足：{len(c15)}/22",
-        "5m形态": "等待形态" if len(c5) >= 22 else f"数据不足：{len(c5)}/22",
-        "3m方向": "等待方向确认" if len(c3) >= 22 else f"数据不足：{len(c3)}/22",
-        "1m触发": "等待入场确认" if len(c1) >= 22 else f"数据不足：{len(c1)}/22"
+        "5m形态": "等待形态",
+        "3m方向": "等待方向确认",
+        "1m触发": "等待入场确认"
     }
-    s = signal(c15, c5, c3, c1, now_ms)
-    if s:
-        checks.update({"5m形态": "通过：" + s["setup"],
-                       "1m/3m触发": "通过：" + s["snapshot"]["entryConfirm"]})
-    return {"status": "SIGNAL" if s else "WAIT",
-            "reason": "Micro Scalper V1信号形成" if s else "；".join(checks.values()),
-            "checks": checks, "klineCount": counts,
-            "side": s["side"] if s else None,
-            "targetPrice": s["tp"] if s else None,
-            "stopPrice": s["stop"] if s else None,
-            "strategyVersion": VERSION}
+    if min(counts.values()) < 22:
+        for tf, n in counts.items():
+            if n < 22:
+                key = {"15m":"15m背景","5m":"5m形态","3m":"3m方向","1m":"1m触发"}[tf]
+                checks[key] = f"数据不足：{n}/22"
+        return {"status":"WAIT","reason":"；".join(checks.values()),
+                "checks":checks,"klineCount":counts,"side":None,
+                "targetPrice":None,"stopPrice":None,"strategyVersion":VERSION}
+
+    trend15, _, _ = _trend(c15)
+    trend5, _, _ = _trend(c5)
+    side = trend5 or trend15
+    checks["15m背景"] = "多头背景" if trend15 == "BUY" else "空头背景" if trend15 == "SELL" else "震荡/均线粘合"
+    if side not in ("BUY","SELL"):
+        checks["5m形态"] = "无明确方向，等待EMA9/21分离"
+    else:
+        ok5, why5 = _setup_5m(c5, side)
+        checks["5m形态"] = ("通过：" if ok5 else "未出现") + why5
+        closes3 = [_f(r,4) for r in c3]
+        e9_3, e21_3 = _ema(closes3,9), _ema(closes3,21)
+        aligned3 = (e9_3 is not None and e21_3 is not None and
+                    (e9_3 >= e21_3 if side=="BUY" else e9_3 <= e21_3))
+        checks["3m方向"] = ("通过：" if aligned3 else "未确认：") + (
+            "EMA9/21方向一致" if aligned3 else
+            ("3m EMA9未站上EMA21" if side=="BUY" else "3m EMA9未跌破EMA21"))
+        closes1 = [_f(r,4) for r in c1]
+        e9_1 = _ema(closes1,9)
+        atr1 = _atr(c1)
+        price, prev = closes1[-1], closes1[-2]
+        trigger = (e9_1 is not None and atr1 is not None and atr1>0 and
+                   (price>e9_1 and price>=prev and price-e9_1<=2*atr1 if side=="BUY"
+                    else price<e9_1 and price<=prev and e9_1-price<=2*atr1))
+        checks["1m触发"] = ("通过：价格动能确认" if trigger else
+            ("未确认：价格未站上EMA9/未延续" if side=="BUY" else "未确认：价格未跌破EMA9/未延续"))
+        if ok5 and aligned3 and trigger:
+            levels = _levels(side,price,c5,c1)
+            if levels is None:
+                checks["1m触发"] += "；结构止损超风险上限或止盈盈亏比不足1.2"
+            else:
+                checks["1m触发"] += "；止损止盈空间通过"
+    s = signal(c15,c5,c3,c1,now_ms)
+    return {"status":"SIGNAL" if s else "WAIT",
+            "reason":"Micro Scalper V1信号形成" if s else "；".join(checks.values()),
+            "checks":checks,"klineCount":counts,
+            "side":s["side"] if s else None,
+            "targetPrice":s["tp"] if s else None,
+            "stopPrice":s["stop"] if s else None,
+            "strategyVersion":VERSION}

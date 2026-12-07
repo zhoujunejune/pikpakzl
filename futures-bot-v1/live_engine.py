@@ -140,7 +140,7 @@ def wallet_assets(api):
     return available,equity
 
 def _binance_error_code(exc):
-    match=re.search(r'"code"\\s*:\\s*(-?\\d+)',str(exc))
+    match=re.search(r'"code"\s*:\s*(-?\d+)',str(exc))
     return int(match.group(1)) if match else None
 
 

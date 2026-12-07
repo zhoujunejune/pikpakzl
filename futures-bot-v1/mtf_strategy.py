@@ -10,7 +10,6 @@ RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 8
 LOW_ZONE_MAX = 0.30
 HIGH_ZONE_MIN = 0.70
-MIN_REWARD_RISK = 1.0
 LEVERAGE = 30.0
 MARGIN_LOSS_FRACTION = 0.25
 
@@ -203,7 +202,7 @@ def _one_minute_confirm(rows, side):
 
 def execution_levels(side, entry, target, leverage=LEVERAGE,
                      loss_fraction=MARGIN_LOSS_FRACTION):
-    """Return the exact configured stop and target reward/risk at a given entry."""
+    """Return the configured stop and target direction; reward/risk is informational only."""
     entry = float(entry)
     target = float(target)
     if entry <= 0 or leverage <= 0 or not 0 < loss_fraction < 1:
@@ -216,10 +215,6 @@ def execution_levels(side, entry, target, leverage=LEVERAGE,
         return {"valid": False, "reason": "止盈目标不在预期交易方向", "stop": stop,
                 "riskDistance": risk_distance, "rewardDistance": reward_distance,
                 "rewardRisk": rr}
-    if rr < MIN_REWARD_RISK:
-        return {"valid": False, "reason": f"潜在盈亏比不足（{rr:.2f}:1，最低{MIN_REWARD_RISK:.1f}:1）",
-                "stop": stop, "riskDistance": risk_distance,
-                "rewardDistance": reward_distance, "rewardRisk": rr}
     return {"valid": True, "stop": stop, "riskDistance": risk_distance,
             "rewardDistance": reward_distance, "rewardRisk": rr}
 

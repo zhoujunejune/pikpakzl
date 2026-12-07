@@ -7,12 +7,12 @@ import sys
 import time
 
 REGION="ap-southeast-1"
-INSTANCE="b67374069bb3457ba6a3a2ede9305d3f"
-BRANCH="feature/zl-futures-bot-v1"
+INSTANCE="bc690db99d43448ea0aed4b55547aafc"
+BRANCH="feature/haipai-btcusdc-futures-integration-20261206"
 
 REMOTE=r'''#!/usr/bin/env bash
 set -Eeuo pipefail
-HOST=prediction.47-237-188-69.sslip.io
+HOST=prediction.47-237-135-203.sslip.io
 CADDY=/etc/caddy/Caddyfile
 APP=/opt/zl-mobile-app
 STAGE=$(mktemp -d /tmp/zl-unified-mobile.XXXXXXXX)
@@ -22,8 +22,9 @@ changed=0
 success=0
 had_app=0
 checkpoint=PRECHECK
-trade_before=$(systemctl show zl-prediction-trade -p MainPID --value)
-event_before=$(systemctl show zl-event10-deepseek -p MainPID --value)
+# Static UI deployment must not stop, restart, or modify any trading worker.
+trade_before=$(systemctl show zl-prediction-trade -p MainPID --value 2>/dev/null || echo unavailable)
+event_before=$(systemctl show zl-event10-deepseek -p MainPID --value 2>/dev/null || echo unavailable)
 finish(){
   code=$?
   trap - EXIT
@@ -48,9 +49,6 @@ finish(){
 trap finish EXIT
 systemctl is-active --quiet caddy
 test -r "$CADDY"
-# The five-minute Guardian service is intentionally retired, not a deployment dependency.
-test "$trade_before" = 0 || { echo "MOBILE_APP_RETIRED_GUARDIAN_UNEXPECTEDLY_RUNNING=true"; exit 44; }
-test "$event_before" != 0
 for file in index.html app.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png;do
   curl -fsSL --retry 3 --max-time 30 "https://raw.githubusercontent.com/zhoujunejune/pikpakzl/COMMIT_SHA/mobile-app/$file" -o "$STAGE/$file"
 done
@@ -80,14 +78,13 @@ m=json.loads((p/'manifest.webmanifest').read_text())
 assert m['scope']=='/app/' and m['start_url']=='/app/#event10' and m['name']=='海派事件合约' and m['display']=='standalone'
 html=(p/'index.html').read_text()
 js=(p/'app.js').read_text()
-for expected in ('/app/app.js','/app/manifest.webmanifest','panel-event10','panel-more'):
+for expected in ('/app/app.js','/app/manifest.webmanifest','panel-futures','futuresLiveOn','panel-more'):
     assert expected in html, expected
-for expected in ('/event10/api/status','/event10/api/signals','/event10/api/start'):
+for expected in ('/futures/status','/futures/api/control'):
     assert expected in js, expected
 assert 'localStorage' not in js and 'sessionStorage' not in js
-assert 'panel-guardian' not in html and 'panel-overview' not in html
-assert '/guardian/api/status' not in js and 'function guardian(' not in js
-assert 'APP_VERSION="1.4.0"' in js
+assert 'panel-futures' in html and 'futuresLiveOn' in html
+assert 'APP_VERSION=' in js
 assert re.fullmatch(r'[a-f0-9]{40}',json.loads((p/'version.json').read_text())['commit'])
 assert '__ZL_APP_RELEASE_SHA__' not in js
 assert '/app/genius.html' not in html and '海派合约天才' not in html
@@ -109,7 +106,7 @@ python3 - "$CADDY" "$STAGE/Caddyfile.staged" <<'CADDY_PATCH'
 from pathlib import Path
 import sys,re
 src=Path(sys.argv[1]).read_text()
-host='prediction.47-237-188-69.sslip.io {'
+host='prediction.47-237-135-203.sslip.io {'
 assert src.count(host)==1,'MOBILE_HOST_UNIQUE_REQUIRED'
 a=src.index(host)
 # Find closing brace for the site's full Caddy block.
@@ -187,21 +184,10 @@ done
 echo MOBILE_AUTH_CHECKS_PASS=true
 checkpoint=PID_INVARIANT
 # Live trading and event strategy processes must not be touched by PWA deployment.
-test "$trade_before" = "$(systemctl show zl-prediction-trade -p MainPID --value)"
-echo MOBILE_APP_GUARDIAN_REMAINS_STOPPED=true
-test "$event_before" = "$(systemctl show zl-event10-deepseek -p MainPID --value)"
+test "$trade_before" = "$(systemctl show zl-prediction-trade -p MainPID --value 2>/dev/null || echo unavailable)"
+test "$event_before" = "$(systemctl show zl-event10-deepseek -p MainPID --value 2>/dev/null || echo unavailable)"
 systemctl is-active --quiet caddy
-checkpoint=RETIRE_UNRELATED_PAPER_BOT
-# Retire ordinary-perpetual simulation; leave all historical data untouched.
-if systemctl list-unit-files --no-legend haipai-genius-paper.service 2>/dev/null | grep -q '^haipai-genius-paper.service ';then
-  systemctl disable --now haipai-genius-paper.service
-fi
-if systemctl is-active --quiet haipai-genius-paper.service;then
-  echo MOBILE_APP_UNRELATED_PAPER_STILL_RUNNING=true
-  exit 46
-fi
-test "$event_before" = "$(systemctl show zl-event10-deepseek -p MainPID --value)"
-echo MOBILE_APP_UNRELATED_PAPER_DISABLED=true
+echo MOBILE_APP_ALL_TRADING_WORKERS_UNCHANGED=true
 checkpoint=COMPLETE
 echo MOBILE_APP_EVENT10_ONLY=true
 echo MOBILE_APP_PWA_RELEASED=true

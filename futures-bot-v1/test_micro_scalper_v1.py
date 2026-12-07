@@ -55,7 +55,7 @@ class MicroScalperTests(unittest.TestCase):
         self.assertTrue(_setup_5m(breakout,"BUY")[0])
         one=[candle(i*60000,1000+i*.02,1000.15+i*.02,999.95+i*.02,1000.1+i*.02,duration=60000) for i in range(30)]
         one.append(candle(30*60000,1000.68,1001.5,1000.6,1001.4,duration=60000))
-        self.assertTrue(_trigger_1m(one,"BUY","BUY")[0])
+        self.assertTrue(_trigger_1m(one,"BUY")[0])
 
     def test_version(self):
         self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V2")

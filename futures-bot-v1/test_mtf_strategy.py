@@ -35,6 +35,16 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("1m入场确认", result["checks"])
         self.assertEqual(set(result["candleCloseAt"]), {"30m", "15m", "5m", "1m"})
 
+    def test_insufficient_candles_report_per_timeframe_instead_of_blank_checks(self):
+        now = 10**12
+        result = diagnose(flat(10, 1800000), flat(10, 900000),
+                          flat(10, 300000), flat(10, 60000), now_ms=now)
+        self.assertIn("30m数据不足", result["checks"]["30m趋势"])
+        self.assertIn("15m数据不足", result["checks"]["15m趋势确认"])
+        self.assertIn("5m数据不足", result["checks"]["5m入场形态"])
+        self.assertIn("1m数据不足", result["checks"]["1m入场确认"])
+        self.assertIn("数据不足", result["reason"])
+
     def test_strategy_version_is_v2(self):
         self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V2")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, STRATEGY_VERSION)

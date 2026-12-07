@@ -16,12 +16,12 @@ from controls import read_control
 from position_view import view as position_view
 
 SYMBOLS=("BTCUSDC",)
-from mtf_strategy import signal as user_strategy
+from mtf_strategy import signal as user_strategy, diagnose as strategy_diagnose
 STRATEGY_VERSION="BTCUSDC_USER_STRATEGY_V1"
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 
 def blank():
-    return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},
+    return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},"last_scan":{},
             "day":None,"daily_stop_losses":0,"halt_reason":None,"history":[]}
 
 def load():
@@ -216,49 +216,76 @@ def tick(api,state,hedge):
         persist(state)
     # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
     unknown=reconcile(api,state,hedge) if state["live_positions"] or active else [] 
-    if state["halt"] or not active or not controls["entry_enabled"] or controls["emergency_stop"]:
-        return
+    if state["halt"]:
+        state["last_scan"]={"status":"BLOCKED","reason":"实盘风控锁定，禁止新开仓","updatedAt":int(time.time()),"haltReason":state.get("halt_reason")}
+        persist(state);return
+    if not active:
+        state["last_scan"]={"status":"BLOCKED","reason":"实盘下单开关关闭","updatedAt":int(time.time())}
+        persist(state);return
+    if not controls["entry_enabled"] or controls["emergency_stop"]:
+        state["last_scan"]={"status":"BLOCKED","reason":"交易控制暂停新开仓或紧急锁定","updatedAt":int(time.time())}
+        persist(state);return
     if unknown:
         halt(state,"Manual or foreign exchange position found")
-        return
+        state["last_scan"]={"status":"BLOCKED","reason":"发现非机器人持仓，需人工核对","updatedAt":int(time.time())}
+        persist(state);return
     if state.get("pending"):
         halt(state,"Unresolved prior order intent")
-        return
+        state["last_scan"]={"status":"BLOCKED","reason":"存在未确认订单，需人工核对","updatedAt":int(time.time())}
+        persist(state);return
+    if state["live_positions"]:
+        state["last_scan"]={"status":"POSITION_OPEN","reason":"已有 BTCUSDC 实盘持仓，当前不重复开仓","updatedAt":int(time.time())}
+        persist(state);return
     available,equity=wallet_assets(api)
-    # No daily PnL/percentage circuit breaker; the daily stop-loss counter is the user's limit.
     markets=api.info()
     candidates=[]
     for sym in SYMBOLS:
-        if sym in state["live_positions"]:continue
         market=markets.get(sym)
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
-            continue
-        s=user_strategy(api.candles(sym,"30m",300),api.candles(sym,"15m",100),
-                        api.candles(sym,"5m",100),api.candles(sym,"1m",100))
+            state["last_scan"]={"status":"BLOCKED","reason":"BTCUSDC 合约市场状态或保证金币种不符合交易要求","updatedAt":int(time.time())}
+            persist(state);continue
+        c30=api.candles(sym,"30m",300);c15=api.candles(sym,"15m",100)
+        c5=api.candles(sym,"5m",100);c1=api.candles(sym,"1m",100)
+        s=user_strategy(c30,c15,c5,c1)
+        diag=strategy_diagnose(c30,c15,c5,c1)
+        state["last_scan"]={**diag,"updatedAt":int(time.time()),"symbol":sym,
+                            "lastPrice":float(c1[-1][4]) if c1 else None}
+        persist(state)
         if not s:continue
         s["symbol"]=sym
         key=str(sym)+"-"+str(s["candle_close"])
         if state["last_signals"].get(sym)!=key:candidates.append((s,key,market))
     for s,key,market in candidates:
-        # Switch can be turned off while scanning; never submit after OFF.
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
         state["last_signals"][sym]=key
+        state["last_scan"]={"status":"CANDIDATE","reason":"四周期信号已形成，正在核验最新价格与下单条件",
+                            "side":s["side"],"signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
+                            "setup":s.get("setup"),"updatedAt":int(time.time())}
         persist(state)
         price=api.mark(sym)
-        if abs(price-s["price"])/s["price"]>.002:continue
+        state["last_scan"]["lastPrice"]=price
+        if abs(price-s["price"])/s["price"]>.002:
+            state["last_scan"].update({"status":"BLOCKED","reason":"信号形成后价格偏离超过0.2%，为避免追价取消本次入场"})
+            persist(state);continue
         asset=bot.margin_asset(sym)
         wallet=available[asset]
         if controls["leverage"]!=30 or controls["risk_fraction"]!=0.25 or controls["max_margin_fraction"]!=1.0:
             halt(state,"Live controls differ from the confirmed BTCUSDC paper profile")
-            return
+            state["last_scan"].update({"status":"BLOCKED","reason":"实盘风控参数与确认配置不一致，已锁定"})
+            persist(state);return
         q=bot.quantity_for(wallet,price,s["distance"],market,
                risk_fraction=0.25,margin_fraction=1.0,leverage=30,
                cost_rate=2*bot.TAKER_FEE)
-        if q<=0:continue
+        if q<=0:
+            state["last_scan"].update({"status":"BLOCKED","reason":"可用 USDC 保证金或交易所最小下单量不足"})
+            persist(state);continue
+        state["last_scan"].update({"status":"ORDERING","reason":"信号与风控检查通过，正在提交订单"})
+        persist(state)
         enter(api,state,s,q,market,hedge,controls["leverage"])
+        state["last_scan"].update({"status":"POSITION_OPEN","reason":"订单已成交并已设置交易所止损止盈保护单"})
+        persist(state)
         available,_=wallet_assets(api)
-        # Intentionally no global one-position limit or post-close cooldown.
 
 def main():
     api=bot.API()
@@ -307,7 +334,7 @@ def snapshot(worker,quotes):
       "positionDetails":[x for x in positions if x is not None],
       "latestPrices":quotes,"futuresWallet":public_wallet(worker.get("wallet")),
       "preflight":worker.get("preflight"),"halted":state["halt"],
-      "pendingOrderUncertain":bool(state["pending"]),
+      "pendingOrderUncertain":bool(state["pending"]),\n      "liveSignal":state.get("last_scan",{}),
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
       "strategy":STRATEGY_VERSION,
       "strategyVersion":STRATEGY_VERSION,

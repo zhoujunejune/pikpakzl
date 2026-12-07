@@ -101,9 +101,9 @@ class MarketStream:
 
     def latest_mark(self, max_age=None):
         with self.lock:
-            if self.mark_price is None or self.last_message_at is None:
+            if self.mark_price is None or self.mark_event_at is None:
                 return None
-            if time.time() - self.last_message_at > (self.stale_after if max_age is None else max_age):
+            if time.time() - (self.mark_event_at / 1000.0) > (self.stale_after if max_age is None else max_age):
                 return None
             return self.mark_price
 

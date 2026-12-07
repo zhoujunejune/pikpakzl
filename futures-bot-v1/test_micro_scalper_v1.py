@@ -79,7 +79,7 @@ class MicroScalperTests(unittest.TestCase):
         c1.append(candle(40*60000,1007.8,1009.0,1007.7,1008.8,duration=60000))
         result=diagnose(c15,c5,c3,c1)
         self.assertEqual(result["status"],"SIGNAL")
-        self.assertIn("不作为单独开仓门槛",result["checks"]["5m辅助"])
+        self.assertIn("不拦截",result["checks"]["5m辅助"])
 
     def test_version(self):
         self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V3")

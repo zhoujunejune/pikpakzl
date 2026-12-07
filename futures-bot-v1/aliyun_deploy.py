@@ -96,8 +96,10 @@ export STATE_FILE=/var/lib/zl-futures-bot/live-state.json
 cd "$RELEASE"
 PYTHONPATH="$RELEASE/futures-bot-v1" /opt/zl-futures-bot/venv/bin/python - <<'PY'
 import datetime as dt
+import grp
 import json
 import os
+import pwd
 import shutil
 import subprocess
 import time
@@ -182,6 +184,10 @@ try:
         priorStateBackup=backup.name))
     state["risk_recovery_audit"]=audit[-20:]
     live_engine.persist(state)
+    # The bot service runs as zlbot, never as root. Atomic replace adopts the
+    # caller's owner, so explicitly restore the service owner before restart.
+    os.chown(live_engine.STATE_FILE,pwd.getpwnam("zlbot").pw_uid,grp.getgrnam("zlbot").gr_gid)
+    os.chmod(live_engine.STATE_FILE,0o600)
     print("LEGACY_HALT_RECOVERY_STATE_CLEARED=YES")
     print("LEGACY_HALT_RECOVERY_BACKUP="+backup.name)
 finally:

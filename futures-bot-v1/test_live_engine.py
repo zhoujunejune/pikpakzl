@@ -140,3 +140,80 @@ class HedgeRecoveryTests(unittest.TestCase):
              "clientAlgoId":"ZLT_test","algoStatus":"NEW"}]
         with self.assertRaises(ManualReviewRequired):
             reconstruct_owned_position([p],algos,("BTCUSDC",))
+
+
+class UncertainMarketOrderReconciliationTests(unittest.TestCase):
+    class FakeAPI:
+        def __init__(self, order=None, history=None, trades=None, positions=None,
+                     open_orders=None, algos=None, submit_error=None):
+            self.order=order
+            self.history=history or []
+            self.trades=trades or []
+            self.position_rows=positions or []
+            self.open_orders=open_orders or []
+            self.algos=algos or []
+            self.submit_error=submit_error
+            self.submits=0
+        def call(self,method,path,params=None,signed=False):
+            if method=="POST" and path=="/fapi/v1/order":
+                self.submits+=1
+                if self.submit_error:
+                    raise self.submit_error
+                return {"status":"FILLED"}
+            if path=="/fapi/v1/order":
+                if self.order is not None:return self.order
+                raise RuntimeError('Exchange error HTTP 400: {"code":-2013,"msg":"Order does not exist."}')
+            if path=="/fapi/v1/allOrders":return self.history
+            if path=="/fapi/v1/userTrades":return self.trades
+            if path=="/fapi/v1/openOrders":return self.open_orders
+            return {}
+        def positions(self):return self.position_rows
+        def algo_open(self,symbol):return self.algos
+
+    def setUp(self):
+        self.pending={"symbol":"BTCUSDC","clientId":"ZLF_TEST_ORDER_123",
+                      "positionSide":"LONG","at":int(__import__("time").time())}
+
+    def test_order_absent_everywhere_and_account_flat_is_definitively_not_accepted(self):
+        api=self.FakeAPI()
+        with patch.object(live_engine.time,"sleep",return_value=None):
+            result=live_engine.reconcile_uncertain_entry(api,self.pending,attempts=2,retry_delay=0)
+        self.assertEqual(result["decision"],"not_accepted")
+
+    def test_filled_client_order_is_reconciled_as_execution_not_retried(self):
+        api=self.FakeAPI(order={"status":"FILLED","executedQty":"0.01","clientOrderId":self.pending["clientId"]})
+        result=live_engine.reconcile_uncertain_entry(api,self.pending,attempts=1)
+        self.assertEqual(result["decision"],"filled")
+        self.assertEqual(api.submits,0)
+
+    def test_order_history_is_checked_when_direct_query_returns_minus_2013(self):
+        api=self.FakeAPI(history=[{"status":"FILLED","executedQty":"0.01",
+                                   "clientOrderId":self.pending["clientId"]}])
+        result=live_engine.reconcile_uncertain_entry(api,self.pending,attempts=1)
+        self.assertEqual(result["decision"],"filled")
+
+    def test_nonterminal_order_remains_locked(self):
+        api=self.FakeAPI(order={"status":"NEW","executedQty":"0"})
+        result=live_engine.reconcile_uncertain_entry(api,self.pending,attempts=1)
+        self.assertEqual(result["decision"],"uncertain")
+
+    def test_recent_trade_prevents_clearing_pending_intent(self):
+        api=self.FakeAPI(trades=[{"time":self.pending["at"]*1000+10,"qty":"0.01"}])
+        result=live_engine.reconcile_uncertain_entry(api,self.pending,attempts=1)
+        self.assertEqual(result["decision"],"uncertain")
+
+    def test_submit_exception_clears_only_after_full_negative_reconciliation(self):
+        api=self.FakeAPI(submit_error=RuntimeError("HTTP 503 transport timeout"))
+        state=live_engine.blank()
+        strategy={"symbol":"BTCUSDC","side":"BUY","price":100.0,"tp":101.0}
+        with patch.object(live_engine,"persist",return_value=None):
+            entered=live_engine.enter(api,state,strategy,1.0,{},True,30)
+        self.assertFalse(entered)
+        self.assertIsNone(state["pending"])
+        self.assertFalse(state["halt"])
+        self.assertEqual(api.submits,1)
+
+    def test_binance_error_code_parser_recognizes_order_not_found(self):
+        exc=RuntimeError('HTTP 400: {"code":-2013,"msg":"Order does not exist."}')
+        self.assertEqual(live_engine._binance_error_code(exc),-2013)
+

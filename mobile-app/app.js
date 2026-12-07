@@ -1,7 +1,7 @@
 /* ZL EVENT10-only app — browser-only client; no exchange credentials or order calls. */
 "use strict";
 const APP_DEPLOY_SHA="__ZL_APP_RELEASE_SHA__"; // Replaced with immutable commit SHA at Alibaba deployment.
-const APP_VERSION="1.4.0"; // Stable signal + on-device manual real-trade journal.
+const APP_VERSION="1.5.0"; // Stable signal + on-device manual real-trade journal.
 const $=id=>document.getElementById(id);
 const state={busy:false,manualBusy:false,lastEvent:[],eventRecords:[],eventTotal:0,eventPageSize:25,eventHistoryBusy:false,eventHistorySignature:'',homeHistorySignature:'',eventHistoryError:null,eventRefreshBusy:false,eventOnline:false,eventLedgerOnline:false,eventLedgerLastSyncAt:0,eventLedgerSettledCount:null,eventLastStatus:null,eventLastStatusAt:null,eventLastError:null,eventEpoch:0,eventFetchController:null,eventRetryTimer:null,eventRetryDelayMs:1200,eventLastResumeAt:0,eventLifecycle:"foreground"};
 let EVENT10_FREQ_OPTIMIZED_VERSION=null; // Adopt only the version confirmed by both live APIs.
@@ -593,10 +593,10 @@ function renderFuturesStatus(s){
  const feed=s.marketStream||{};
  const feedState=feed.connected&&feed.fresh?"标记价格WebSocket正常":feed.connected?"标记价格WebSocket数据过期":"标记价格WebSocket未连接";
  const klineSources=s.liveSignal?.candleDataSources||{};
- const klineSummary=["30m","15m","5m","1m"].map(tf=>tf+":"+(klineSources[tf]==="websocket"?"WS":klineSources[tf]==="rest_fallback"?"REST补偿":"待接收")).join(" / ");
+ const klineSummary=["15m","5m","3m","1m"].map(tf=>tf+":"+(klineSources[tf]==="websocket"?"WS":klineSources[tf]==="rest_fallback"?"REST补偿":"待接收")).join(" / ");
  const feedAge=feed.messageAgeSeconds==null?"—":Number(feed.messageAgeSeconds).toFixed(2)+"秒";
  const flow=Number(feed.aggressiveBuyQtySinceConnect||0).toFixed(4)+" / "+Number(feed.aggressiveSellQtySinceConnect||0).toFixed(4)+" BTC";
- put("futuresMarketFeed",feedState+" · 四周期K线 "+klineSummary+" · 最近消息 "+feedAge);
+ put("futuresMarketFeed",feedState+" · Micro Scalper行情 "+klineSummary+" · 最近消息 "+feedAge);
  put("futuresAggFlow",flow);
  const scan=s.liveSignal||{};
  const scanLabels={WAIT:"等待策略条件",SIGNAL:"已形成候选信号",CANDIDATE:"候选信号核验中",ORDERING:"正在提交订单",POSITION_OPEN:"已有持仓/已开仓",BLOCKED:"暂不允许开仓"};
@@ -607,10 +607,10 @@ function renderFuturesStatus(s){
  put("futuresSignalStops",priceFmt(scan.stop)+" / "+priceFmt(scan.takeProfit));
  const checks=scan.checks||{};
  const checkRows=[
-  ["futuresCheck30m",checks["30m趋势"]],
-  ["futuresCheck15m",checks["15m趋势确认"]],
-  ["futuresCheck5m",checks["5m入场形态"]],
-  ["futuresCheck1m",checks["1m入场确认"]]
+  ["futuresCheck15m",checks["15m背景"]],
+  ["futuresCheck5m",checks["5m形态"]],
+  ["futuresCheck3m",checks["3m方向"]],
+  ["futuresCheck1m",checks["1m触发"]]
  ];
  for(const [id,value] of checkRows){
   const el=$(id),message=value||"等待数据";

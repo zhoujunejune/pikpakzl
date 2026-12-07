@@ -56,3 +56,9 @@ test("live readiness code is not shown as an unresolved restriction after owner 
   assert.ok(js.includes("等待你在 App 点击“开启实盘”完成最终确认"));
   assert.ok(js.includes('else if(blocker) notice="实盘尚未满足开启条件："+blocker'));
 });
+
+test("risk panel does not display an invented daily percentage loss cap",()=>{
+  assert.ok(html.includes("每日亏损上限"));
+  assert.ok(html.includes("不设置"));
+  assert.ok(!html.includes("每日亏损限制</span><span class=\"value\">1%</span>"));
+});

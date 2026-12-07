@@ -616,7 +616,8 @@ function renderFuturesStatus(s){
   const el=$(id),message=value||"等待数据";
   if(el){el.textContent=message;const card=el.closest(".futures-check");if(card){
    card.classList.remove("pass","wait","fail");
-   card.classList.add(/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":"");
+   const tone=/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":null;
+   if(tone)card.classList.add(tone);
   }}
  }
  const scanTime=scan.updatedAt?new Date(Number(scan.updatedAt)*1000).toLocaleTimeString("zh-CN",{hour12:false}):"尚无扫描时间";

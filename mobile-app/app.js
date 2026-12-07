@@ -562,10 +562,10 @@ let futuresSnapshot=null;
 function syncFuturesButtons(){
  const s=futuresSnapshot,liveOn=$("futuresLiveOn"),liveOff=$("futuresLiveOff");
  if(!s){for(const el of [liveOn,liveOff])if(el)el.disabled=true;return;}
- const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
+ const liveReady=s.mode==="live"?(s.workerRunning===true&&s.workerError==null):(s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null);
  const liveEnabled=s.liveControl?.enabled===true;
  if(liveOn&&liveOff){
-  liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||liveEnabled;
+  liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||s.halted===true||liveEnabled;
   liveOff.disabled=futuresBusy||!liveReady||!liveEnabled;
   liveOn.textContent=liveEnabled?"实盘已开启":"开启实盘";
   liveOff.textContent=liveEnabled?"关闭实盘":"实盘已关闭";
@@ -581,7 +581,7 @@ function renderFuturesStatus(s){
  const live=s.liveControl?.enabled===true;
  const ctl=s.control||{};
  const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
- put("futuresState",!liveReady?"实盘引擎未就绪":s.liveHalted===true?"风控锁定":live?"实盘运行中":"实盘已关闭");
+ put("futuresState",!liveReady?"实盘引擎未就绪":(s.liveHalted===true||s.halted===true)?"风控锁定":live?"实盘运行中":"实盘已关闭");
  put("futuresMode","BTCUSDC 永续实盘");
  put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"暂停新开仓":"策略监控中");
  put("futuresLiveState",!liveReady?"实盘引擎未就绪":live?"实盘下单已开启":"实盘下单关闭");
@@ -600,15 +600,15 @@ function renderFuturesStatus(s){
  put("futuresWalletAsOf",realWallet&&wallet.asOf?"币安 U 本位合约账户 · 更新于 "+stamp(Date.parse(wallet.asOf)):"尚未取得币安账户余额");
  const walletState=$("futuresWalletState");
  if(walletState){walletState.className="pill"+(wallet.status==="ok"?" good":wallet.status==="stale"?" bad":"");walletState.textContent=wallet.status==="ok"?"实时账户余额":wallet.status==="stale"?"余额数据已过期":wallet.status==="exchange_restricted"?"交易所暂时限制访问":"账户余额不可用";}
- const livePositions=Array.isArray(s.livePositions)?s.livePositions:[];
- const liveTrades=Array.isArray(s.liveTrades)?s.liveTrades:[];
+ const livePositions=Array.isArray(s.livePositions)?s.livePositions:(Array.isArray(s.positions)?s.positions:[]);
+ const liveTrades=Array.isArray(s.liveTrades)?s.liveTrades:(Array.isArray(s.history)?s.history:[]);
  put("futuresPositions",String(livePositions.length));
  put("futuresClosed",String(s.liveClosedTrades??liveTrades.length));
  put("futuresPnL",futuresMoney(s.liveRealizedPnL));
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||30)+"x / 上限30x");
  put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
- put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??0));
- put("futuresLossStreak",s.liveConsecutiveLosses==null?"暂无记录":String(s.liveConsecutiveLosses)+" / 2");
+ put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??"—"));
+ put("futuresLossStreak",s.liveConsecutiveLosses==null&&s.dailyStopLosses==null&&s.consecutiveLosses==null?"暂无记录":String(s.liveConsecutiveLosses??s.dailyStopLosses??s.consecutiveLosses)+" / 2");
  futuresSnapshot=s;syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
  for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));pos.append(row);}

@@ -79,12 +79,34 @@ for q in [p,base/'live-state.json']:
    s=json.loads(q.read_text()); pos=s.get('live_positions') or {}
    o[q.name]={k:s.get(k) for k in ('halt','halt_reason','daily_stop_losses','day')}
    o[q.name]['positionCount']=len(pos) if isinstance(pos,(dict,list)) else 'INVALID'
-   o[q.name]['pending']=bool(s.get('pending'))
+   pending=s.get('pending')
+   o[q.name]['pending']=({k:pending.get(k) for k in ('symbol','clientId','positionSide','at')} if isinstance(pending,dict) else bool(pending))
+   if isinstance(pending,dict) and pending.get('symbol') and pending.get('clientId'):
+    try:
+     import sys
+     sys.path.insert(0,str(Path('/opt/zl-futures-bot/releases')/Path(__file__).name))
+    except Exception: pass
   except Exception as e:o[q.name+'Error']=type(e).__name__
  else:o[q.name]={'exists':False}
 cp=base/'live-control.json'
 try:o['liveSwitch']=json.loads(cp.read_text()) if cp.exists() else {'exists':False}
 except Exception as e:o['liveSwitchError']=type(e).__name__
+# Read-only query for the CURRENT pending market-entry client ID.
+try:
+ import sys
+ candidates=list(Path('/opt/zl-futures-bot/releases').glob('*/futures-bot-v1'))
+ if candidates:
+  sys.path.insert(0,str(candidates[-1]))
+  import bot
+  current=json.loads(p.read_text()) if p.exists() else {}
+  pending=current.get('pending')
+  if isinstance(pending,dict) and pending.get('symbol') and pending.get('clientId'):
+   api=bot.API()
+   row=api.call('GET','/fapi/v1/order',{'symbol':pending['symbol'],'origClientOrderId':pending['clientId']},signed=True)
+   o['CURRENT_PENDING_ORDER_QUERY']={k:row.get(k) for k in ('symbol','clientOrderId','status','origQty','executedQty','avgPrice','side','positionSide','updateTime')}
+  else:o['CURRENT_PENDING_ORDER_QUERY']='no_current_pending_client_id'
+ else:o['CURRENT_PENDING_ORDER_QUERY']='bot_module_unavailable'
+except Exception as e:o['CURRENT_PENDING_ORDER_QUERY_ERROR']={'type':type(e).__name__,'message':str(e)[:180]}
 print(json.dumps(o,ensure_ascii=False))
 PY
 echo '===BINANCE_READONLY_RECONCILE==='

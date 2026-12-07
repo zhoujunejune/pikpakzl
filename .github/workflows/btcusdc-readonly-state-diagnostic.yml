@@ -66,7 +66,7 @@ jobs:
           echo '===SERVICE_STATUS==='
           systemctl status zl-futures-bot-paper.service --no-pager -l | tail -n 28
           echo '===RELEVANT_LOGS==='
-          journalctl -u zl-futures-bot-paper.service -n 120 --no-pager -o cat | grep -E 'worker_failed|live_worker_failed|Traceback|futures_live_halted|futures_live_cycle_error|live_recovery|monitor_started|control_http_ready' | tail -n 35
+          journalctl -u zl-futures-bot-paper.service -n 120 --no-pager -o cat | grep -E 'worker_failed|live_worker_failed|Traceback|futures_live_halted|futures_live_cycle_error|futures_live_startup_pending_reconciled_not_accepted|futures_live_startup_reconcile_failed|futures_live_entry_submit_error|futures_live_entry_confirmed_not_accepted|live_recovery|monitor_started|control_http_ready' | tail -n 45
           """
           req=m.RunCommandRequest(region_id=region,instance_id=instance,
               name="zl-futures-v1-post-recovery-runtime-check",type="RunShellScript",

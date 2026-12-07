@@ -1,5 +1,5 @@
 import unittest
-from mtf_strategy import (_atr, _five_minute_setup, _one_minute_confirm, _price_location,
+from mtf_strategy import (_atr, _five_minute_setup, _one_minute_confirm, _price_location, _bollinger, _fifteen_minute_rejection,
                           execution_levels, signal, diagnose, STRATEGY_VERSION)
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
@@ -69,13 +69,30 @@ class MtfStrategyTests(unittest.TestCase):
                 for i in range(39)]
         rows.append(candle(39 * 300000, 1000, 1004, 999, 1003, 300000))
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
-        self.assertEqual(setup, "5M_LOW_REJECTION_RECLAIM")
+        self.assertEqual(setup, "5M_LOCAL_HIGH_BREAK")
 
     def test_price_location_classifies_low_and_high_zones(self):
         rows = [candle(i * 900000, 100, 110, 90, 100, 900000)
                 for i in range(32)]
         self.assertLessEqual(_price_location(rows, 95)["position"], 0.30)
         self.assertGreaterEqual(_price_location(rows, 105)["position"], 0.70)
+
+    def test_bollinger_uses_prior_completed_candles_and_classifies_position(self):
+        rows = [candle(i * 900000, 99 + (i % 2) * 2, 101 + (i % 2) * 2,
+                       98 + (i % 2) * 2, 99 + (i % 2) * 2, 900000) for i in range(21)]
+        bands = _bollinger(rows, price=103)
+        self.assertIsNotNone(bands)
+        self.assertGreater(bands["upper"], bands["middle"])
+        self.assertLess(bands["lower"], bands["middle"])
+        self.assertGreater(bands["position"], 0.85)
+
+    def test_15m_upper_and_lower_band_rejections_are_confirmed(self):
+        rows = [candle(i * 900000, 99 + (i % 2) * 2, 101 + (i % 2) * 2,
+                       98 + (i % 2) * 2, 99 + (i % 2) * 2, 900000) for i in range(20)]
+        upper_reject = rows + [candle(20 * 900000, 101.5, 103, 100, 101, 900000)]
+        lower_reject = rows + [candle(20 * 900000, 98.5, 100, 97, 99, 900000)]
+        self.assertTrue(_fifteen_minute_rejection(upper_reject, "SELL"))
+        self.assertTrue(_fifteen_minute_rejection(lower_reject, "BUY"))
 
     def test_fixed_stop_matches_confirmed_25_percent_margin_loss_rule(self):
         long_levels = execution_levels("BUY", 48000, 49000)

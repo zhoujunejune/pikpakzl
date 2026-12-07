@@ -9,11 +9,11 @@ INTERVALS = ("1m", "5m", "15m", "30m")
 KLINE_STALE_AFTER = {"1m": 5.0, "5m": 10.0, "15m": 20.0, "30m": 30.0}
 KLINE_LIMIT = 500
 STREAM_NAMES = [
-    "btcusdc@markPrice@1s",
     "btcusdc@aggTrade",
     *(f"btcusdc@kline_{interval}" for interval in INTERVALS),
 ]
 BASE = "wss://fstream.binance.com/market/stream?streams=" + "/".join(STREAM_NAMES)
+MARK_PRICE_URL = "wss://fstream.binance.com/market/ws/btcusdc@markPrice@1s"
 
 
 class MarketStream:
@@ -22,6 +22,7 @@ class MarketStream:
         self.stale_after = stale_after
         self.lock = threading.Lock()
         self.connected = False
+        self.mark_connected = False
         self.started_at = None
         self.last_message_at = None
         self.mark_price = None
@@ -38,6 +39,8 @@ class MarketStream:
         self.last_error = None
         self.app = None
         self.thread = None
+        self.mark_app = None
+        self.mark_thread = None
         self.stop_event = threading.Event()
 
     def start(self):
@@ -46,15 +49,67 @@ class MarketStream:
         self.started_at = int(time.time())
         self.stop_event.clear()
         self.thread = threading.Thread(target=self._run, name="binance-market-ws", daemon=True)
+        self.mark_thread = threading.Thread(target=self._run_mark, name="binance-markprice-ws", daemon=True)
         self.thread.start()
+        self.mark_thread.start()
 
     def stop(self):
         self.stop_event.set()
-        if self.app:
+        for app in (self.app, self.mark_app):
+            if app:
+                try:
+                    app.close()
+                except Exception:
+                    pass
+
+    def _on_mark_open(self, ws):
+        with self.lock:
+            self.mark_connected = True
+
+    def _on_mark_close(self, ws, code, reason):
+        with self.lock:
+            self.mark_connected = False
+
+    def _on_mark_error(self, ws, error):
+        with self.lock:
+            self.mark_connected = False
+            self.last_error = "markprice_" + type(error).__name__
+
+    def _on_mark_message(self, ws, raw):
+        try:
+            packet = json.loads(raw)
+            data = packet.get("data", packet) if isinstance(packet, dict) else packet
+            if not isinstance(data, dict) or data.get("e") != "markPriceUpdate":
+                return
+            if str(data.get("s", "")).upper() != "BTCUSDC":
+                return
+            price = float(data["p"])
+            event_at = int(data["E"])
+            if price <= 0 or event_at <= 0:
+                raise ValueError("invalid mark price")
+            with self.lock:
+                self.mark_price = price
+                self.mark_event_at = event_at
+                self.last_message_at = time.time()
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+            with self.lock:
+                self.last_error = "invalid_markprice_payload"
+
+    def _run_mark(self):
+        delay = 1
+        while not self.stop_event.is_set():
+            self.mark_app = websocket.WebSocketApp(
+                MARK_PRICE_URL, on_open=self._on_mark_open, on_close=self._on_mark_close,
+                on_error=self._on_mark_error, on_message=self._on_mark_message)
             try:
-                self.app.close()
-            except Exception:
-                pass
+                self.mark_app.run_forever(ping_interval=20, ping_timeout=10, reconnect=0)
+            except Exception as exc:
+                with self.lock:
+                    self.mark_connected = False
+                    self.last_error = "markprice_" + type(exc).__name__
+            if self.stop_event.wait(delay):
+                break
+            delay = min(delay * 2, 30)
 
     def _on_open(self, ws):
         with self.lock:
@@ -200,7 +255,9 @@ class MarketStream:
                 }
             return {
                 "provider": "Binance USD-M WebSocket",
-                "connected": self.connected,
+                "connected": self.connected and self.mark_connected,
+                "marketStreamsConnected": self.connected,
+                "markPriceStreamConnected": self.mark_connected,
                 "fresh": bool(mark_age is not None and mark_age <= self.stale_after * 1000 and self.mark_price is not None),
                 "messageAgeSeconds": age,
                 "markPrice": self.mark_price,

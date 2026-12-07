@@ -41,7 +41,7 @@ jobs:
           assert 'dynamic_execution_levels' in live
           assert 'live_control.read()["enabled"]' in live
           strategy=Path('futures-bot-v1/micro_scalper_v1.py').read_text()
-          assert 'BTCUSDC_MICRO_SCALPER_V1' in strategy
+          assert 'BTCUSDC_MICRO_SCALPER_V2' in strategy
           assert 'def _levels(' in strategy and 'def signal(' in strategy
           assert 'SYMBOLS=("BTCUSDC",)' in live
           installer=Path('futures-bot-v1/install_aliyun.sh').read_text()

@@ -34,6 +34,11 @@ if ! id zlbot >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/zl-futures-bot --shell /usr/sbin/nologin --no-create-home zlbot
 fi
 install -d -m 0750 -o zlbot -g zlbot /var/lib/zl-futures-bot
+# Existing durable state files may predate the dedicated service user.
+# Transfer only bot-owned runtime state files; leave archived backups untouched.
+for state_file in /var/lib/zl-futures-bot/live-control.json /var/lib/zl-futures-bot/live-state.json /var/lib/zl-futures-bot/btcusdc-live-state.json; do
+  if [ -f "$state_file" ]; then chown zlbot:zlbot "$state_file"; chmod 0600 "$state_file"; fi
+done
 install -d -m 0755 /opt/zl-futures-bot
 # One-time retained copy before migrating old single paper position to multi-symbol.
 if [ -s /var/lib/zl-futures-bot/state.json ] && [ ! -e /var/lib/zl-futures-bot/state.before-multipair-v1.json ]; then

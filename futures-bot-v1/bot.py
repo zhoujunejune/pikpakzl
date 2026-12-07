@@ -197,10 +197,17 @@ def price_tick(price, info):
     q=(Decimal(str(price))/tick).to_integral_value(rounding=ROUND_HALF_UP)*tick
     return format(q,"f")
 
-def levels(side, price, distance):
-    if side=="BUY":
-        return price-distance,price+1.8*distance
-    return price+distance,price-1.8*distance
+def stop_price(side, price, leverage=30, loss_fraction=0.25):
+    """Stop when gross loss reaches 25% of the margin allocated to this position."""
+    if price<=0 or leverage<=0 or not 0<loss_fraction<1:
+        raise ValueError("Invalid full-margin stop parameters")
+    move=price*loss_fraction/leverage
+    return price-move if side=="BUY" else price+move
+
+def full_margin_risk_distance(price, leverage=30, loss_fraction=0.25):
+    if price<=0 or leverage<=0 or not 0<loss_fraction<1:
+        raise ValueError("Invalid full-margin sizing parameters")
+    return price*loss_fraction/leverage
 
 def paper_price(api, symbol):
     return api.mark(symbol)
@@ -288,11 +295,9 @@ def paper_enter(api,state,s,quantity,leverage=None):
     if sym in positions_for_display(state):
         raise RuntimeError("Paper position already open for "+sym)
     price=paper_price(api,sym)
-    if s["side"]=="BUY":
-        sl=float(s["stop"]); tp=float(s["tp"])
-    else:
-        sl=float(s["stop"]); tp=float(s["tp"])
     lev=LEVERAGE if leverage is None else leverage
+    sl=stop_price(s["side"],price,lev,0.25)
+    tp=float(s["tp"])
     state["paper_positions"][sym]={"symbol":sym,"side":s["side"],"qty":quantity,"entry":price,
                     "stop":sl,"tp":tp,"at":int(time.time()),"paper":True,
                     "leverage":lev,"margin_reserved":round(quantity*price/lev,8),
@@ -334,7 +339,8 @@ def live_enter(api,state,s,quantity,info):
         raise RuntimeError("No confirmed position after entry, HALTED")
     p=found[0]
     entry=float(p["entryPrice"]); qty=abs(float(p["positionAmt"]))
-    sl,tp=levels(s["side"],entry,s["distance"])
+    sl=stop_price(s["side"],entry,LEVERAGE,0.25)
+    tp=float(s["tp"])
     close_side="SELL" if s["side"]=="BUY" else "BUY"
     try:
         stop=api.call("POST","/fapi/v1/algoOrder",{
@@ -420,9 +426,10 @@ def tick(api,state):
     wallet=float(state["balance"])
     free_margin=max(0.0,wallet-reserved_margin(positions_for_display(state),LEVERAGE))
     margin_fraction=min(1.0,free_margin/wallet) if wallet>0 else 0.0
-    quantity=quantity_for(wallet,current,s["distance"],contract,
+    risk_distance=full_margin_risk_distance(current,30,0.25)
+    quantity=quantity_for(wallet,current,risk_distance,contract,
                           risk_fraction=0.25,margin_fraction=margin_fraction,
-                          leverage=30,cost_rate=2*(TAKER_FEE+PAPER_SLIPPAGE))
+                          leverage=30,cost_rate=0.0)
     if quantity<=0:
         log("skip_below_minimum_order",symbol=symbol)
         return

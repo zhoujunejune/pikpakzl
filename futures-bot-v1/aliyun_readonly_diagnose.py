@@ -30,7 +30,15 @@ for p in paths:
   print('READONLY_STATE:',p.name,'exists=true','live_positions_count='+str(len(positions) if isinstance(positions,(dict,list)) else 'INVALID'),'live_positions_nonempty='+str(bool(positions)),'pending_nonempty='+str(bool(pending)),'state_parse=OK')
  except Exception as e: print('READONLY_STATE:',p.name,'exists=true','state_parse=ERROR:'+type(e).__name__)
 PY
+echo 'READONLY_SERVICE_ACTIVE:'
 systemctl is-active zl-futures-bot-paper.service || true
+echo 'READONLY_SERVICE_STATUS:'
+systemctl status zl-futures-bot-paper.service --no-pager -l | tail -n 35 || true
+echo 'READONLY_JOURNAL:'
+journalctl -u zl-futures-bot-paper.service -n 60 --no-pager -o short-iso 2>&1 | tail -n 60 || true
+echo 'READONLY_LISTEN:'
+ss -ltnp 2>/dev/null | grep ':10000' || true
+
 """
     try:
         r=client.run_command(m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,name="zl-futures-v1-readonly-state-diagnostic",type="RunShellScript",command_content=cmd,working_user="root",timeout=120))

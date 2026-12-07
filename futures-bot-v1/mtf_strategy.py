@@ -1,13 +1,13 @@
 """BTCUSDC SCALP V5.1: price-location-first entries with 15m structural targets.
 
 Uses live Binance kline snapshots. Existing 30x / 25%-of-margin stop rule
-is preserved; targets use 15m support/resistance when the offset target is invalid.
+is preserved; targets use support/resistance from the latest five 15m candles.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_1"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_2"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
-TP_TARGET_LOOKBACK_15M = 8
+TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
 HIGH_ZONE_MIN = 0.70
 LEVERAGE = 30.0
@@ -289,17 +289,12 @@ def _evaluate(c30, c15, c5, c1):
     target = None
     levels = None
     if side is not None and setup and confirmed and range15:
-        # First retain the requested offset target; if it points the wrong way,
-        # fall back to the nearest 15m structural resistance/support without offset.
-        target = range15["high"] - 120.0 if side == "BUY" else range15["low"] + 120.0
-        target_source = "15m区间偏移目标"
-        levels = execution_levels(side, price, target)
-        if not levels["valid"] and "止盈目标不在预期交易方向" in levels["reason"]:
-            structural = _structural_target_15m(c15, side, price)
-            if structural is not None:
-                target = structural
-                target_source = "15m阻力位" if side == "BUY" else "15m支撑位"
-                levels = execution_levels(side, price, target)
+        # Set TP directly at the nearest structural level in the latest five 15m candles.
+        target = _structural_target_15m(c15, side, price)
+        target_source = "最近5根15m阻力位" if side == "BUY" else "最近5根15m支撑位"
+        levels = (execution_levels(side, price, target)
+                  if target is not None else
+                  {"valid": False, "reason": "最近5根15分钟K线未找到入场价正确方向的结构位"})
         if levels["valid"]:
             candle_time = int(c1[-1][0])
             signal_data = {

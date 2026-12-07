@@ -4,7 +4,7 @@ import os
 import sys
 
 REGION="ap-southeast-1"
-TARGET="b67374069bb3457ba6a3a2ede9305d3f"
+TARGET="bc690db99d43448ea0aed4b55547aafc"
 ENDPOINT="swas.ap-southeast-1.aliyuncs.com"
 
 def main():

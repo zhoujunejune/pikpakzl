@@ -220,7 +220,7 @@ def diagnose(c15,c5,c3,c1,now_ms=None):
         for side in ("BUY","SELL"):
             _,meta=_candidate(side,c15,c5,c3,c1)
             details.append(side+":"+("/".join(meta.values()) if meta else "条件未通过"))
-        checks["5m形态"]="多空均未满足时显示具体形态原因"
+        checks["5m形态"]="无明确方向：多空均未满足形态，继续等待有效触发"
         checks["1m触发"]="；".join(details)
         status="WAIT"; reason="；".join(checks.values())
         s=None

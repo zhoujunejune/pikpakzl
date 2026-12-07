@@ -204,6 +204,18 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <div class="kvline"><span class="label">实盘下单开关</span><span class="value" id="futuresLiveState">读取中</span></div>
   <div class="kvline"><span class="label">交易所连接</span><span class="value" id="futuresExchange">读取中</span></div>
   <div class="message" id="futuresNotice" role="status" aria-live="polite">正在连接永续机器人服务…</div>
+  <div class="card" style="margin-top:12px;background:#f7fbff">
+   <div class="card-title">实时信号与不开仓原因</div>
+   <div class="kvline"><span class="label">策略扫描</span><span class="value" id="futuresSignalStatus">等待扫描数据</span></div>
+   <div class="kvline"><span class="label">信号方向</span><span class="value" id="futuresSignalSide">—</span></div>
+   <div class="kvline"><span class="label">信号价 / 最新价</span><span class="value" id="futuresSignalPrices">—</span></div>
+   <div class="kvline"><span class="label">止损 / 止盈</span><span class="value" id="futuresSignalStops">—</span></div>
+   <div class="kvline"><span class="label">30分钟趋势</span><span class="value" id="futuresCheck30m">—</span></div>
+   <div class="kvline"><span class="label">15分钟结构</span><span class="value" id="futuresCheck15m">—</span></div>
+   <div class="kvline"><span class="label">5分钟形态</span><span class="value" id="futuresCheck5m">—</span></div>
+   <div class="kvline"><span class="label">1分钟确认</span><span class="value" id="futuresCheck1m">—</span></div>
+   <p class="site-footnote" id="futuresSignalReason">等待实盘引擎首次扫描。这里展示当前策略条件，不代表一定会产生交易信号。</p>
+  </div>
   <button class="btn full" id="futuresRefresh" type="button" style="margin-top:12px">刷新机器人状态</button>
   <div class="futures-control-actions"><button class="btn primary" id="futuresLiveOn" type="button" disabled>开启实盘</button><button class="btn danger" id="futuresLiveOff" type="button" disabled>关闭实盘</button></div>
   <p class="site-footnote">实盘开关只控制新开仓；关闭不会强制平掉已有持仓，交易所保护单继续有效。</p>

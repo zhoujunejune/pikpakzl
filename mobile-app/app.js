@@ -606,16 +606,22 @@ function renderFuturesStatus(s){
  put("futuresSignalPrices",priceFmt(scan.signalPrice??scan.triggerPrice)+" / "+priceFmt(scan.lastPrice));
  put("futuresSignalStops",priceFmt(scan.stop)+" / "+priceFmt(scan.takeProfit));
  const checks=scan.checks||{};
- put("futuresCheck30m",checks["30m趋势"]||"—");
- put("futuresCheck15m",checks["15m趋势确认"]||"—");
- put("futuresCheck5m",checks["5m入场形态"]||"—");
- put("futuresCheck1m",checks["1m入场确认"]||"—");
- const scanTime=scan.updatedAt?new Date(Number(scan.updatedAt)*1000).toLocaleString("zh-CN",{hour12:false}):"尚无扫描时间";
- const candleCounts=scan.klineCount||scan.closedCandles||{};
- const required=scan.requiredKlines||scan.requiredClosedCandles||{};
- const candleSummary=["30m","15m","5m","1m"].map(tf=>tf+" "+(candleCounts[tf]??"—")+"/"+(required[tf]??"—")).join(" · ");
- put("futuresCandleData",candleSummary);
- put("futuresSignalReason",(scan.reason||"服务端尚未提供扫描诊断")+" · 更新："+scanTime);
+ const checkRows=[
+  ["futuresCheck30m",checks["30m趋势"]],
+  ["futuresCheck15m",checks["15m趋势确认"]],
+  ["futuresCheck5m",checks["5m入场形态"]],
+  ["futuresCheck1m",checks["1m入场确认"]]
+ ];
+ for(const [id,value] of checkRows){
+  const el=$(id),message=value||"等待数据";
+  if(el){el.textContent=message;const card=el.closest(".futures-check");if(card){
+   card.classList.remove("pass","wait","fail");
+   card.classList.add(/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":"");
+  }}
+ }
+ const scanTime=scan.updatedAt?new Date(Number(scan.updatedAt)*1000).toLocaleTimeString("zh-CN",{hour12:false}):"尚无扫描时间";
+ put("futuresCandleData","");
+ put("futuresSignalReason",(scan.reason||"等待策略条件")+(scanTime==="尚无扫描时间"?"":" · 更新于 "+scanTime));
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
  const realWallet=wallet.status==="ok"||wallet.status==="stale";
  const fmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:4});

@@ -92,6 +92,13 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 .trade-history-row:last-child{border-bottom:0}
 @media(max-width:355px){.trade-main{flex-wrap:wrap}.trade-add{max-width:none;width:100%}}
 .site-footnote{font-size:11px;color:#7891a6;line-height:1.65;margin-top:12px}
+ .futures-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 5px}
+ .futures-check{min-width:0;padding:11px 12px;background:#f5f9fd;border:1px solid #e3edf6;border-radius:12px;display:flex;flex-direction:column;gap:7px}
+ .futures-check span{font-size:11px;color:#708aa1}
+ .futures-check strong{font-size:13px;line-height:1.5;font-weight:700;color:#36536b;overflow-wrap:anywhere}
+ .futures-check.pass strong{color:#16845a}.futures-check.wait strong{color:#a36b1e}.futures-check.fail strong{color:#b44950}
+ .futures-diagnostics{margin-top:10px}
+ @media(max-width:355px){.futures-checks{grid-template-columns:1fr}.futures-check{padding:9px 11px}}
 [hidden]{display:none!important}
 @media(min-width:600px){.hi{font-size:28px}.shell{padding-left:29px;padding-right:29px}.stat-row{gap:13px}.hero{min-height:275px}}
 @media(max-width:355px){.brand b{font-size:17px}.logo{width:50px;height:50px}.v{font-size:18px}.light{font-size:10px;padding:6px}}
@@ -212,12 +219,14 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
    <div class="kvline"><span class="label">信号方向</span><span class="value" id="futuresSignalSide">—</span></div>
    <div class="kvline"><span class="label">信号价 / 最新价</span><span class="value" id="futuresSignalPrices">—</span></div>
    <div class="kvline"><span class="label">止损 / 止盈</span><span class="value" id="futuresSignalStops">—</span></div>
-   <div class="kvline"><span class="label">30分钟趋势</span><span class="value" id="futuresCheck30m">—</span></div>
-   <div class="kvline"><span class="label">15分钟趋势确认</span><span class="value" id="futuresCheck15m">—</span></div>
-   <div class="kvline"><span class="label">5分钟形态</span><span class="value" id="futuresCheck5m">—</span></div>
-   <div class="kvline"><span class="label">1分钟确认</span><span class="value" id="futuresCheck1m">—</span></div>
-   <p class="site-footnote" id="futuresCandleData">四周期已收盘K线数量：等待数据</p>
-   <p class="site-footnote" id="futuresSignalReason">等待实盘引擎首次扫描。这里展示当前策略条件，不代表一定会产生交易信号。</p>
+   <div class="futures-checks" aria-label="四周期策略判断">
+    <div class="futures-check"><span>30分钟趋势</span><strong id="futuresCheck30m">—</strong></div>
+    <div class="futures-check"><span>15分钟确认</span><strong id="futuresCheck15m">—</strong></div>
+    <div class="futures-check"><span>5分钟入场形态</span><strong id="futuresCheck5m">—</strong></div>
+    <div class="futures-check"><span>1分钟入场确认</span><strong id="futuresCheck1m">—</strong></div>
+   </div>
+   <p class="site-footnote futures-diagnostics" id="futuresSignalReason">等待策略扫描…</p>
+   <p class="site-footnote" id="futuresCandleData" hidden></p>
   </div>
   <button class="btn full" id="futuresRefresh" type="button" style="margin-top:12px">刷新机器人状态</button>
   <div class="futures-control-actions"><button class="btn primary" id="futuresLiveOn" type="button" disabled>开启实盘</button><button class="btn danger" id="futuresLiveOff" type="button" disabled>关闭实盘</button></div>

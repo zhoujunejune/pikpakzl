@@ -143,6 +143,12 @@ class API:
             raise ValueError("Unsupported margin asset")
         return self.balances()[asset]
     def mark(self,symbol):
+        # Prefer a fresh read-only WebSocket mark; fall back to the existing REST endpoint.
+        stream=getattr(self,"market_stream",None)
+        if stream and symbol=="BTCUSDC":
+            quote=stream.latest_mark(max_age=3.0)
+            if quote is not None:
+                return float(quote)
         return float(self.call("GET","/fapi/v1/premiumIndex",{"symbol":symbol})["markPrice"])
     def candles(self,symbol,interval,limit=160):
         return self.call("GET","/fapi/v1/klines",{"symbol":symbol,"interval":interval,"limit":limit})

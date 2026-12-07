@@ -7,12 +7,24 @@ from market_stream import MarketStream
 class MarketStreamTests(unittest.TestCase):
     def test_default_url_uses_binance_market_route_for_market_streams(self):
         stream = MarketStream()
-        self.assertEqual(stream.url, "wss://fstream.binance.com/market/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade/btcusdc@kline_1m/btcusdc@kline_5m/btcusdc@kline_15m/btcusdc@kline_30m")
+        self.assertEqual(stream.url, "wss://fstream.binance.com/market/stream?streams=btcusdc@aggTrade/btcusdc@kline_1m/btcusdc@kline_5m/btcusdc@kline_15m/btcusdc@kline_30m")
+        self.assertEqual(stream.mark_app, None)
+        from market_stream import MARK_PRICE_URL
+        self.assertEqual(MARK_PRICE_URL, "wss://fstream.binance.com/market/ws/btcusdc@markPrice@1s")
+
+    def test_dedicated_mark_price_stream_updates_fresh_mark(self):
+        import time
+        stream = MarketStream()
+        stream._on_mark_message(None, json.dumps({
+            "e":"markPriceUpdate","E":int(time.time()*1000),
+            "s":"BTCUSDC","p":"65000.5"}))
+        self.assertEqual(stream.latest_mark(), 65000.5)
+        self.assertTrue(stream.snapshot()["fresh"])
 
     def test_mark_price_and_aggressive_trade_side(self):
         stream = MarketStream()
         stream._on_message(None, json.dumps({"stream":"btcusdc@markPrice@1s","data":{
-            "e":"markPriceUpdate","E":int(__import__("time").time()*1000),"p":"65000.5"}}))
+            "e":"markPriceUpdate","E":int(__import__("time").time()*1000),"s":"BTCUSDC","p":"65000.5"}}))
         stream._on_message(None, json.dumps({"stream":"btcusdc@aggTrade","data":{
             "e":"aggTrade","T":int(__import__("time").time()*1000),"p":"65001","q":"0.2","m":False}}))
         stream._on_message(None, json.dumps({"stream":"btcusdc@aggTrade","data":{

@@ -609,8 +609,8 @@ function renderFuturesStatus(s){
  put("futuresCheck5m",checks["5m入场形态"]||"—");
  put("futuresCheck1m",checks["1m入场确认"]||"—");
  const scanTime=scan.updatedAt?new Date(Number(scan.updatedAt)*1000).toLocaleString("zh-CN",{hour12:false}):"尚无扫描时间";
- const candleCounts=scan.closedCandles||{};
- const required=scan.requiredClosedCandles||{};
+ const candleCounts=scan.klineCount||scan.closedCandles||{};
+ const required=scan.requiredKlines||scan.requiredClosedCandles||{};
  const candleSummary=["30m","15m","5m","1m"].map(tf=>tf+" "+(candleCounts[tf]??"—")+"/"+(required[tf]??"—")).join(" · ");
  put("futuresCandleData",candleSummary);
  put("futuresSignalReason",(scan.reason||"服务端尚未提供扫描诊断")+" · 更新："+scanTime);

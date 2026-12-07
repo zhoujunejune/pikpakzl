@@ -254,7 +254,7 @@ def tick(api,state,hedge):
                             "updatedAt":int(time.time()),"symbol":sym,
                             "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,
                             "marketDataSource":"websocket" if latest_mark is not None else "rest_fallback",
-                            "marketStream":stream_quote}
+                            "marketStream":stream_quote,"candleDataSources":dict(api.candle_sources)}
         if not s:
             persist(state);continue
         s["symbol"]=sym

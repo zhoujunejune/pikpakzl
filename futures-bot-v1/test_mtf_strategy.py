@@ -1,5 +1,5 @@
 import unittest
-from mtf_strategy import _closed, _atr, _five_minute_setup, _one_minute_confirm, signal, diagnose, STRATEGY_VERSION
+from mtf_strategy import _atr, _five_minute_setup, _one_minute_confirm, signal, diagnose, STRATEGY_VERSION
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
 
@@ -13,11 +13,11 @@ def flat(rows, duration, price=90000):
 
 
 class MtfStrategyTests(unittest.TestCase):
-    def test_unclosed_candles_are_excluded(self):
-        rows = [candle(1000, 100, 101, 99, 100.5, 60000),
-                candle(61000, 101, 102, 100, 101.5, 60000)]
-        self.assertEqual(len(_closed(rows, now_ms=60000)), 0)
-        self.assertEqual(len(_closed(rows, now_ms=122000)), 2)
+    def test_current_forming_klines_are_included_in_strategy_diagnostics(self):
+        rows = [candle(61000, 101, 103, 100, 102.5, 60000)]
+        result = diagnose(rows, rows, rows, rows, now_ms=60000)
+        self.assertEqual(result["klineCount"], {"30m": 1, "15m": 1, "5m": 1, "1m": 1})
+        self.assertEqual(result["closedCandles"], {"30m": 1, "15m": 1, "5m": 1, "1m": 1})
 
     def test_requires_all_four_timeframes(self):
         self.assertIsNone(signal([], [], [], []))

@@ -8,14 +8,6 @@ STRATEGY_VERSION = "BTCUSDC_SCALP_V4"
 TP_OFFSET_USD = 120.0
 
 
-def _closed(rows, now_ms=None):
-    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    if not isinstance(rows, (list, tuple)):
-        return []
-    return [r for r in rows if isinstance(r, (list, tuple)) and len(r) >= 7
-            and int(r[6]) <= now_ms]
-
-
 def _ema(values, period):
     if len(values) < period:
         return None
@@ -178,7 +170,7 @@ def _one_minute_confirm(rows, side):
 def _evaluate(c30, c15, c5, c1):
     counts = {"30m": len(c30), "15m": len(c15), "5m": len(c5), "1m": len(c1)}
     minimums = {"30m": 55, "15m": 23, "5m": 30, "1m": 25}
-    insufficient = [f"{tf}数据不足（{counts[tf]}/{minimums[tf]}根已收盘K线）"
+    insufficient = [f"{tf}数据不足（{counts[tf]}/{minimums[tf]}根K线）"
                     for tf in minimums if counts[tf] < minimums[tf]]
     if insufficient:
         checks = {
@@ -267,15 +259,14 @@ def _evaluate(c30, c15, c5, c1):
 
 
 def signal(c30, c15, c5, c1, now_ms=None):
-    closed = [_closed(rows, now_ms) for rows in (c30, c15, c5, c1)]
-    return _evaluate(*closed)["signal"]
+    # Use the newest row, including the currently-forming Binance kline.
+    return _evaluate(c30, c15, c5, c1)["signal"]
 
 
 def diagnose(c30, c15, c5, c1, now_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    closed = [_closed(rows, now_ms) for rows in (c30, c15, c5, c1)]
-    a, b, c, d = closed
-    evaluation = _evaluate(*closed)
+    a, b, c, d = [list(rows or []) for rows in (c30, c15, c5, c1)]
+    evaluation = _evaluate(a, b, c, d)
     checks = evaluation["checks"]
     counts = {"30m": len(a), "15m": len(b), "5m": len(c), "1m": len(d)}
     closes = {"30m": int(a[-1][6]) if a else None,
@@ -296,7 +287,8 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
         reason = "等待四周期条件确认"
     return {"status": "WAIT", "reason": reason, "checks": checks,
             "closedCandles": counts, "candleCloseAt": closes,
-            "candleAgeSeconds": ages, "requiredClosedCandles": {"30m": 55, "15m": 23, "5m": 30, "1m": 25}, "side": evaluation.get("side"),
+            "candleAgeSeconds": ages, "requiredKlines": {"30m": 55, "15m": 23, "5m": 30, "1m": 25},
+            "klineCount": counts, "side": evaluation.get("side"),
             "setup": evaluation.get("setup"),
             "ema20_30m": evaluation.get("ema20_30m"),
             "ema50_30m": evaluation.get("ema50_30m"),

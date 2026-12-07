@@ -26,3 +26,71 @@ jobs:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
         run: python futures-bot-v1/aliyun_readonly_diagnose.py
+      - name: Inspect production service after risk recovery
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+        run: |
+          python - <<'PY'
+          import base64, os, time
+          from alibabacloud_swas_open20200601.client import Client
+          from alibabacloud_swas_open20200601 import models as m
+          from alibabacloud_tea_openapi import models as om
+          region="ap-southeast-1"
+          instance="bc690db99d43448ea0aed4b55547aafc"
+          client=Client(om.Config(access_key_id=os.environ["ALIBABA_CLOUD_ACCESS_KEY_ID"],
+              access_key_secret=os.environ["ALIBABA_CLOUD_ACCESS_KEY_SECRET"],
+              endpoint="swas.ap-southeast-1.aliyuncs.com",region_id=region))
+          cmd=r"""set +e
+          echo '===ACTIVE==='
+          systemctl is-active zl-futures-bot-paper.service
+          echo '===UNIT==='
+          systemctl show zl-futures-bot-paper.service -p ActiveState -p SubState -p ExecMainStatus -p ExecMainPID -p WorkingDirectory --no-pager
+          echo '===LISTEN==='
+          ss -ltnp 2>/dev/null | grep ':10000' || true
+          echo '===HTTP_STATUS==='
+          python3 - <<'PY2'
+          import json,urllib.request
+          try:
+              d=json.load(urllib.request.urlopen('http://127.0.0.1:10000/status',timeout=5))
+              keys=('mode','error','workerRunning','workerError','liveTradingEnabled','halted','haltReason','pendingOrderUncertain','dailyStopLosses','exchangeAccess')
+              p=d.get('preflight') or {}; ms=d.get('marketStream') or {}
+              out={k:d.get(k) for k in keys}
+              out['preflight']={k:p.get(k) for k in ('authenticated','blocker')}
+              out['marketStream']={k:ms.get(k) for k in ('connected','fresh','markPriceStreamConnected')}
+              out['positionCount']=len(d.get('positions') or [])
+              print(json.dumps(out,ensure_ascii=False))
+          except Exception as e:
+              print('STATUS_ENDPOINT_ERROR',type(e).__name__,str(e)[:200])
+          PY2
+          echo '===SERVICE_STATUS==='
+          systemctl status zl-futures-bot-paper.service --no-pager -l | tail -n 28
+          echo '===RELEVANT_LOGS==='
+          journalctl -u zl-futures-bot-paper.service -n 120 --no-pager -o cat | grep -E 'worker_failed|live_worker_failed|Traceback|futures_live_halted|futures_live_cycle_error|live_recovery|monitor_started|control_http_ready' | tail -n 35
+          """
+          req=m.RunCommandRequest(region_id=region,instance_id=instance,
+              name="zl-futures-v1-post-recovery-runtime-check",type="RunShellScript",
+              command_content=cmd,working_user="root",timeout=120)
+          result=client.run_command(req)
+          invoke_id=result.body.invoke_id
+          if not invoke_id: raise SystemExit("No Cloud Assistant invocation ID")
+          for _ in range(30):
+              time.sleep(4)
+              res=client.describe_invocation_result(m.DescribeInvocationResultRequest(
+                  region_id=region,instance_id=instance,invoke_id=invoke_id))
+              inv=res.body.invocation_result
+              if not inv: continue
+              status=str(inv.invocation_status)
+              if status in ("Success","Failed","Aborted","Invalid","ExecutionTimeout",
+                            "ClientNotRunning","InstanceNotRunning","CommandNotApplicable","ExitCodeNonzero"):
+                  raw=inv.output or ""
+                  try:
+                      if len(raw.strip())%4==0: raw=base64.b64decode(raw,validate=True).decode("utf-8","replace")
+                  except Exception: pass
+                  print("POST_RECOVERY_DIAGNOSTIC_STATUS",status)
+                  print(raw[-9000:])
+                  if status!="Success" or int(inv.exit_code)!=0: raise SystemExit(1)
+                  break
+          else:
+              raise SystemExit("Post-recovery diagnostic timed out")
+          PY

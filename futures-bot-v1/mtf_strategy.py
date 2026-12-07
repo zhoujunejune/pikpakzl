@@ -1,10 +1,10 @@
-"""BTCUSDC scalp V2: 30m/15m trend alignment, 5m pullback or
-confirmed breakout-retest, then 1m momentum trigger. Closed candles only.
+"""BTCUSDC scalp V3: 30m primary trend, 15m weighted confirmation, 5m pullback/
+breakout-retest/continuation, then relaxed 1m momentum trigger. Closed candles only.
 TP/SL execution is deliberately outside this module and remains unchanged.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V2"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V3"
 TP_OFFSET_USD = 120.0
 
 
@@ -110,6 +110,23 @@ def _five_minute_setup(rows, side):
                      and rt_close < ema9)
         if valid:
             return "5M_BREAKOUT_RETEST", ema9, ema21, volatility
+    # Trend-continuation entry: avoid waiting for a full EMA21 retest
+    # when 5m momentum resumes cleanly in the established direction.
+    previous = rows[-2]
+    prev_high, prev_low = float(previous[2]), float(previous[3])
+    body = abs(close - open_)
+    candle_range = max(high - low, 1e-12)
+    body_ratio = body / candle_range
+    if side == "BUY":
+        continuation = (close > open_ and close > ema9 and close > prev_high
+                        and body_ratio >= 0.30
+                        and (close - low) / candle_range >= 0.60)
+    else:
+        continuation = (close < open_ and close < ema9 and close < prev_low
+                        and body_ratio >= 0.30
+                        and (high - close) / candle_range >= 0.60)
+    if continuation:
+        return "5M_TREND_CONTINUATION", ema9, ema21, volatility
     return None, ema9, ema21, volatility
 
 
@@ -133,13 +150,13 @@ def _one_minute_confirm(rows, side):
 
     if side == "BUY":
         confirmed = (ema9 > ema21 and close > max(float(x[2]) for x in previous)
-                     and close > open_ and body_ratio >= 0.35
-                     and (close - low) / candle_range >= 0.65
+                     and close > open_ and body_ratio >= 0.25
+                     and (close - low) / candle_range >= 0.58
                      and extension <= 2.0 * volatility)
     else:
         confirmed = (ema9 < ema21 and close < min(float(x[3]) for x in previous)
-                     and close < open_ and body_ratio >= 0.35
-                     and (high - close) / candle_range >= 0.65
+                     and close < open_ and body_ratio >= 0.25
+                     and (high - close) / candle_range >= 0.58
                      and extension <= 2.0 * volatility)
     return confirmed, ema9, ema21, volatility
 
@@ -166,10 +183,21 @@ def _evaluate(c30, c15, c5, c1):
     }
 
     side15, ema20_15, _ = _trend_direction(c15, 20, 50)
-    # 15m is a confirming filter, not a second independent trade direction.
-    confirm15 = side is not None and side15 == side and ema20_15 is not None
-    checks["15m趋势确认"] = ("通过：" + ("多头" if side == "BUY" else "空头")
-                           if confirm15 else "未满足：15分钟趋势未与30分钟同向")
+    # 30m remains the directional anchor. 15m is a weighted context signal,
+    # not a hard veto: aligned supports; neutral/opposed is disclosed for review.
+    confirm15 = side is not None and ema20_15 is not None
+    if side is None or ema20_15 is None:
+        checks["15m趋势确认"] = "未满足：缺少有效15分钟趋势数据"
+        trend15_state = "UNAVAILABLE"
+    elif side15 == side:
+        checks["15m趋势确认"] = "通过：与30分钟同向（增强确认）"
+        trend15_state = "ALIGNED"
+    elif side15 is None:
+        checks["15m趋势确认"] = "辅助：15分钟方向不明确，不单独拦截"
+        trend15_state = "NEUTRAL"
+    else:
+        checks["15m趋势确认"] = "辅助：15分钟与30分钟暂时背离，降低信号置信度"
+        trend15_state = "OPPOSED"
 
     setup = None
     ema9_5 = ema21_5 = atr5 = None
@@ -207,7 +235,7 @@ def _evaluate(c30, c15, c5, c1):
                 "strategy_version": STRATEGY_VERSION,
                 "snapshot": {
                     "ema20_30m": ema20_30, "ema50_30m": ema50_30,
-                    "ema20_15m": ema20_15, "ema9_5m": ema9_5,
+                    "ema20_15m": ema20_15, "trend15_state": trend15_state, "ema9_5m": ema9_5,
                     "ema21_5m": ema21_5, "ema9_1m": ema9_1,
                     "ema21_1m": ema21_1, "support15m": support,
                     "resistance15m": resistance, "target15m": target,
@@ -219,7 +247,7 @@ def _evaluate(c30, c15, c5, c1):
 
     return {"checks": checks, "side": side, "setup": setup,
             "signal": signal_data, "ema20_30m": ema20_30,
-            "ema50_30m": ema50_30, "ema20_15m": ema20_15,
+            "ema50_30m": ema50_30, "ema20_15m": ema20_15, "trend15_state": trend15_state,
             "ema9_5m": ema9_5, "ema21_5m": ema21_5,
             "ema9_1m": ema9_1, "ema21_1m": ema21_1}
 

@@ -16,8 +16,7 @@ from controls import read_control
 from position_view import view as position_view
 
 SYMBOLS=("BTCUSDC",)
-from mtf_strategy import signal as user_strategy, diagnose as strategy_diagnose
-STRATEGY_VERSION="BTCUSDC_USER_STRATEGY_V1"
+from mtf_strategy import signal as user_strategy, diagnose as strategy_diagnose, STRATEGY_VERSION
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 
 def blank():

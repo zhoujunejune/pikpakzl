@@ -1,0 +1,40 @@
+name: Haipai BTCUSDC paper status read-only diagnostic
+on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - '.github/workflows/haipai-paper-status-readonly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read paper status only; do not change trading state
+        env:
+          ZL_PANEL_PASSWORD: ${{ secrets.ZL_PANEL_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import base64,json,os,urllib.request
+          base='https://prediction.47-237-135-203.sslip.io'
+          pw=os.environ.get('ZL_PANEL_PASSWORD','')
+          assert len(pw)>=10,'PANEL_AUTH_SECRET_MISSING'
+          auth='Basic '+base64.b64encode(('zl:'+pw).encode()).decode()
+          req=urllib.request.Request(base+'/futures/status',headers={'Authorization':auth,'Cache-Control':'no-store'})
+          with urllib.request.urlopen(req,timeout=20) as r:
+              assert r.status==200
+              s=json.load(r)
+          print('TOP_LEVEL_KEYS='+','.join(sorted(s.keys())))
+          for k,v in s.items():
+              kl=k.lower()
+              if any(w in kl for w in ('paper','simul','worker','entry','halt','signal','order','trade','position','mode','health','market')):
+                  if isinstance(v,(str,int,float,bool)) or v is None:
+                      print(k.upper()+'='+str(v)[:180])
+                  elif isinstance(v,list):
+                      print(k.upper()+'_COUNT='+str(len(v)))
+                  elif isinstance(v,dict):
+                      print(k.upper()+'_KEYS='+','.join(sorted(v.keys())))
+          print('PAPER_STATUS_CHECK_READ_ONLY=true')
+          PY

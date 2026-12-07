@@ -38,7 +38,7 @@ jobs:
           paper=Path('futures-bot-v1/bot.py').read_text()
           assert 's=user_strategy(c30,c15,c5,c1)' in live
           assert 's=user_strategy(api.candles(symbol,"30m",300)' in paper
-          assert 'float(s["stop"]),float(s["tp"])' in live
+          assert 'bot.stop_price(s["side"],entry,leverage,0.25)' in live and 'stop_price(s["side"],price,lev,0.25)' in paper
           assert 'SYMBOLS=("BTCUSDC",)' in live
           installer=Path('futures-bot-v1/install_aliyun.sh').read_text()
           assert 'Environment=SYMBOLS=BTCUSDC' in installer

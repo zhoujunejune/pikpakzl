@@ -1,5 +1,5 @@
 import unittest
-from micro_scalper_v1 import _atr, _ema, _levels, _setup_5m, _entry_1m_3m, signal, VERSION
+from micro_scalper_v1 import _atr, _ema, _levels, _setup_5m, _entry_1m_3m, signal, diagnose, VERSION
 
 def candle(ts, o, h, l, c, v=100, duration=60000):
     return [ts, str(o), str(h), str(l), str(c), str(v), ts+duration-1]
@@ -37,6 +37,17 @@ class MicroScalperTests(unittest.TestCase):
 
     def test_insufficient_data_never_signals(self):
         self.assertIsNone(signal([],[],[],[]))
+
+    def test_diagnostics_explain_waiting_conditions(self):
+        flat=[candle(i*60000,100,100.1,99.9,100,duration=60000) for i in range(40)]
+        flat5=[candle(i*300000,100,100.1,99.9,100,duration=300000) for i in range(40)]
+        flat3=[candle(i*180000,100,100.1,99.9,100,duration=180000) for i in range(40)]
+        result=diagnose(flat5,flat5,flat3,flat)
+        self.assertEqual(result["status"],"WAIT")
+        self.assertIn("震荡/均线粘合",result["checks"]["15m背景"])
+        self.assertIn("无明确方向",result["checks"]["5m形态"])
+        short=diagnose(flat5[:10],flat5[:10],flat3[:10],flat[:10])
+        self.assertIn("数据不足",short["checks"]["15m背景"])
 
     def test_version(self):
         self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V1")

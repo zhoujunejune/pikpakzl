@@ -6,7 +6,7 @@ import time
 import base64
 
 REGION="ap-southeast-1"
-INSTANCE_ID="b67374069bb3457ba6a3a2ede9305d3f"
+INSTANCE_ID="bc690db99d43448ea0aed4b55547aafc"
 COMMAND="""#!/bin/bash
 set -eu
 echo "PROBE_BEGIN"

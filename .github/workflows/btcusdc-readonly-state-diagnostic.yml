@@ -1,0 +1,28 @@
+name: BTCUSDC read-only production state diagnostic
+on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - 'futures-bot-v1/aliyun_readonly_diagnose.py'
+      - '.github/workflows/btcusdc-readonly-state-diagnostic.yml'
+permissions:
+  contents: read
+concurrency:
+  group: btcusdc-readonly-state-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Alibaba SWAS SDK
+        run: python -m pip install -q alibabacloud_swas_open20200601==4.0.0
+      - name: Read production state without restart or mutation
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+        run: python futures-bot-v1/aliyun_readonly_diagnose.py

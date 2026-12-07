@@ -81,7 +81,8 @@ if p.exists():
             if os.path.exists(tmp): os.unlink(tmp)
         print('STALE_PENDING_ARCHIVED_AND_CLEARED')
 print('DEPLOY_SAFE_RESTART_CHECK=PASS')
-PYbash futures-bot-v1/install_aliyun.sh
+PY
+bash futures-bot-v1/install_aliyun.sh
 # Read-only production market-stream diagnostic via the local status endpoint.
 python3 - <<'PY'
 import json, time, urllib.request

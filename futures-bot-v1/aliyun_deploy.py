@@ -10,9 +10,9 @@ import sys
 import time
 
 REGION="ap-southeast-1"
-INSTANCE="b67374069bb3457ba6a3a2ede9305d3f"
+INSTANCE="bc690db99d43448ea0aed4b55547aafc"
 REPO="https://github.com/zhoujunejune/pikpakzl.git"
-BRANCH="feature/zl-futures-bot-v1"
+BRANCH="feature/haipai-btcusdc-futures-integration-20261206"
 
 def main():
     sha=os.getenv("GITHUB_SHA","").lower()
@@ -32,7 +32,7 @@ def main():
     from alibabacloud_tea_openapi import models as om
     client=Client(om.Config(access_key_id=key,access_key_secret=secret,
         endpoint="swas.ap-southeast-1.aliyuncs.com",region_id=REGION))
-    # Never take an instance ID or executable shell command from untrusted input.
+    # Inspect live state before any restart; never force the owner switch off or flatten positions.
     cmd=f"""#!/bin/bash
 set -Eeuo pipefail
 ROOT=/opt/zl-futures-bot
@@ -45,12 +45,27 @@ fi
 git -C "$ROOT/src" checkout --force --detach {sha}
 test "$(git -C "$ROOT/src" rev-parse HEAD)" = "{sha}"
 cd "$ROOT/src"
+python3 - <<'PY'
+import json
+from pathlib import Path
+ctl=Path('/var/lib/zl-futures-bot/live-control.json')
+state=Path('/var/lib/zl-futures-bot/live-state.json')
+if ctl.exists() and json.loads(ctl.read_text()).get('enabled') is True:
+    print('DEPLOY_DEFERRED: live owner switch is ON; active service was not restarted')
+    raise SystemExit(42)
+if state.exists():
+    s=json.loads(state.read_text())
+    if s.get('live_positions') or s.get('pending'):
+        print('DEPLOY_DEFERRED: live position/order exists; active service was not restarted')
+        raise SystemExit(42)
+print('DEPLOY_SAFE_RESTART_CHECK=PASS')
+PY
 bash futures-bot-v1/install_aliyun.sh
 """
     try:
         print("DEPLOY_TARGET_ID:",INSTANCE)
         print("DEPLOY_COMMIT:",sha)
-        print("DEPLOY_MODE: owner-controlled live, default OFF, credential values never logged")
+        print("DEPLOY_MODE: current Alibaba instance; preserve live switch, positions and pending orders")
         r=client.run_command(m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,
             name="zl-futures-v1-owner-live-install",type="RunShellScript",
             command_content=cmd,working_user="root",timeout=1000))
@@ -81,6 +96,9 @@ bash futures-bot-v1/install_aliyun.sh
                 print("DEPLOY_EXIT_CODE:",inv.exit_code)
                 # Only static installer messages; no credentials are used on VM.
                 print("DEPLOY_LOG_TAIL:",raw[-4500:])
+                if status=="Success" and int(inv.exit_code)==42:
+                    print("DEPLOY_RESULT: DEFERRED_SAFE; no live process or order was changed")
+                    return 0
                 return 0 if status=="Success" and int(inv.exit_code)==0 else 14
         print("DEPLOY_NOT_CONFIRMED: exceeded poll window; check Cloud Assistant results")
         return 15

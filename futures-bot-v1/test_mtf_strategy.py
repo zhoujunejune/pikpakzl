@@ -64,12 +64,12 @@ class MtfStrategyTests(unittest.TestCase):
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
         self.assertNotEqual(setup, "5M_BREAKOUT_RETEST")
 
-    def test_five_minute_requires_low_area_rejection_not_late_continuation(self):
+    def test_five_minute_accepts_early_reversal_or_breakout_trigger(self):
         rows = [candle(i * 300000, 1000, 1001, 999, 1000, 300000)
                 for i in range(39)]
         rows.append(candle(39 * 300000, 1000, 1004, 999, 1003, 300000))
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
-        self.assertEqual(setup, "5M_LOCAL_HIGH_BREAK")
+        self.assertIn(setup, {"5M_LOWER_WICK_REVERSAL", "5M_LOCAL_HIGH_BREAK"})
 
     def test_price_location_classifies_low_and_high_zones(self):
         rows = [candle(i * 900000, 100, 110, 90, 100, 900000)

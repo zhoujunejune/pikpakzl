@@ -64,26 +64,16 @@ p=Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')
 if p.exists():
     state=json.loads(p.read_text())
     if state.get('pending'):
+        pending=state['pending']
         backup=p.with_name(p.name+'.pre-v5-stale-pending-backup')
         if backup.exists():
             archived=json.loads(backup.read_text())
-            if (archived.get('pending') or {}).get('clientId') != state['pending'].get('clientId'):
+            if (archived.get('pending') or {}).get('clientId') != pending.get('clientId'):
                 raise SystemExit('DEPLOY_ABORT: existing backup belongs to a different pending order')
             print('PENDING_ORDER_BACKUP_MATCHES_CURRENT_INTENT')
         else:
             shutil.copy2(p,backup)
-        state['pending']=None
-        fd,tmp=tempfile.mkstemp(prefix=p.name+'.',dir=str(p.parent))
-        try:
-            with os.fdopen(fd,'w') as out:
-                json.dump(state,out,separators=(',',':'))
-                out.flush()
-                os.fsync(out.fileno())
-            os.chmod(tmp,p.stat().st_mode)
-            os.replace(tmp,p)
-        finally:
-            if os.path.exists(tmp): os.unlink(tmp)
-        print('STALE_PENDING_ARCHIVED_AND_CLEARED')
+        print('PENDING_ORDER_PRESERVED_FOR_STARTUP_BINANCE_RECONCILIATION:',pending.get('clientId'))
 print('DEPLOY_SAFE_RESTART_CHECK=PASS')
 PY
 bash futures-bot-v1/install_aliyun.sh

@@ -25,7 +25,7 @@ jobs:
       - name: Validate app JS, service worker, install metadata and deploy shell
         run: |
           node --check mobile-app/app.js
-                    node --test mobile-app/*.test.mjs
+                    node --test mobile-app/futures-paper-ui.test.mjs mobile-app/genius-position.test.mjs mobile-app/manual-real-trade-counter.test.mjs
           node --check mobile-app/sw.js
           python -m py_compile mobile-app/aliyun_deploy.py
           python - <<'PY'

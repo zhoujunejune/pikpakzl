@@ -226,7 +226,7 @@ def diagnose(c15, c5, c3, c1, now_ms=None):
                 "stopPrice": None, "strategyVersion": VERSION}
     trend15, trend5, trend3 = _trend(c15)[0], _trend(c5)[0], _trend(c3)[0]
     checks["15m背景"] = ("多头背景" if trend15 == "BUY" else "空头背景" if trend15 == "SELL"
-                       else "震荡背景（只作参考）")
+                       else "震荡背景（仅参考）")
     checks["3m方向"] = ("多头加分" if trend3 == "BUY" else "空头加分" if trend3 == "SELL"
                        else "震荡（不拦截）")
     candidates = []

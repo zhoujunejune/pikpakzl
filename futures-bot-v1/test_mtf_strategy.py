@@ -134,8 +134,8 @@ class MtfStrategyTests(unittest.TestCase):
     def test_five_minute_accepts_pullback_continuation(self):
         rows = []
         for i in range(40):
-            close = 90000 + i * 2
-            rows.append(candle(i * 300000, close - 0.2, close + 1,
+            close = 90000 + i * 0.2
+            rows.append(candle(i * 300000, close - 0.05, close + 1,
                                close - 0.1, close, 300000))
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
         self.assertEqual(setup, "5M_PULLBACK_CONTINUATION")

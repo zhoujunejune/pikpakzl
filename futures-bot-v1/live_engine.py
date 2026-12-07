@@ -16,7 +16,8 @@ from controls import read_control
 from position_view import view as position_view
 
 SYMBOLS=("BTCUSDC",)
-from mtf_strategy import signal as user_strategy, diagnose as strategy_diagnose, STRATEGY_VERSION
+from mtf_strategy import (signal as user_strategy, diagnose as strategy_diagnose,
+                          execution_levels as validate_execution_levels, STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 MARKET_STREAM=None
 
@@ -169,8 +170,19 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Exchange did not confirm filled position")
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
-    stop=bot.stop_price(s["side"],entry,leverage,0.25)
     tp=float(s["tp"])
+    filled_levels=validate_execution_levels(s["side"],entry,tp,leverage,0.25)
+    if not filled_levels["valid"]:
+        halt(state,"Fill price invalidated the prechecked target/reward-risk; emergency close required")
+        try:flatten(api,p,hedge)
+        except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
+        raise RuntimeError("Filled entry no longer satisfies target/reward-risk validation")
+    stop=bot.stop_price(s["side"],entry,leverage,0.25)
+    if abs(stop-filled_levels["stop"]) > max(1e-8,entry*1e-10):
+        halt(state,"Strategy/execution stop calculation mismatch")
+        try:flatten(api,p,hedge)
+        except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
+        raise RuntimeError("Strategy/execution stop calculation mismatch")
     close_side="SELL" if s["side"]=="BUY" else "BUY"
     base={"algoType":"CONDITIONAL","symbol":sym,"side":close_side,
           "closePosition":"true","workingType":"MARK_PRICE"}
@@ -281,6 +293,13 @@ def tick(api,state,hedge):
         persist(state)
         price=api.mark(sym)
         state["last_scan"]["lastPrice"]=price
+        live_levels=validate_execution_levels(s["side"],price,s["tp"],30,0.25)
+        state["last_scan"]["executionLevels"]=live_levels
+        if not live_levels["valid"]:
+            state["last_scan"].update({"status":"BLOCKED","reason":"最新标记价格复核失败："+live_levels["reason"]})
+            persist(state);continue
+        state["last_scan"]["stop"]=live_levels["stop"]
+        state["last_scan"]["rewardRisk"]=live_levels["rewardRisk"]
         if abs(price-s["price"])/s["price"]>.002:
             state["last_scan"].update({"status":"BLOCKED","reason":"信号形成后价格偏离超过0.2%，为避免追价取消本次入场"})
             persist(state);continue

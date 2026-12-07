@@ -74,7 +74,7 @@ for attempt in range(12):
     try:
         with urllib.request.urlopen(url, timeout=3) as response:
             payload=json.loads(response.read().decode('utf-8'))
-        stream=payload.get('marketStream') or {}
+        stream=payload.get('marketStream') or {{}}
         print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC:', json.dumps(dict(
             mode=payload.get('mode'),
             liveTradingEnabled=payload.get('liveTradingEnabled'),

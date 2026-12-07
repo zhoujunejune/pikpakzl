@@ -1,0 +1,69 @@
+name: BTCUSDC strategy gate read-only diagnostic
+on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - '.github/workflows/haipai-strategy-gate-readonly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/haipai-btcusdc-futures-integration-20261206
+      - name: Evaluate current closed-candle strategy gates without orders
+        run: |
+          python - <<'PY'
+          import sys,time,urllib.request,json
+          sys.path.insert(0,'futures-bot-v1')
+          from mtf_strategy import signal,_closed,_ema
+          base='https://fapi.binance.com/fapi/v1/klines'
+          def candles(interval,limit):
+              u=base+'?symbol=BTCUSDC&interval='+interval+'&limit='+str(limit)
+              req=urllib.request.Request(u,headers={'User-Agent':'HaipaiReadOnlyDiagnostics/1.0'})
+              with urllib.request.urlopen(req,timeout=15) as r:return json.load(r)
+          now=int(time.time()*1000)
+          a,b,c,d=[_closed(candles(tf,n),now) for tf,n in [('30m',300),('15m',30),('5m',40),('1m',30)]]
+          print('CLOSED_CANDLE_COUNTS='+','.join(map(str,[len(a),len(b),len(c),len(d)])))
+          if len(a)<200 or len(b)<5 or len(c)<13 or len(d)<6:
+              print('BLOCK=insufficient_closed_candles')
+              raise SystemExit(0)
+          cl=[float(x[4]) for x in a]
+          e50,e200=_ema(cl,50),_ema(cl,200)
+          last30=cl[-1]
+          side='BUY' if e50>e200 and last30>e50 else ('SELL' if e50<e200 and last30<e50 else None)
+          print('TREND_GATE='+str(side or 'BLOCKED'))
+          print('EMA50_30M='+str(round(e50,4))+' EMA200_30M='+str(round(e200,4))+' CLOSE30='+str(last30))
+          sr=b[-5:]; resistance=max(float(x[2]) for x in sr); support=min(float(x[3]) for x in sr)
+          cc=[float(x[4]) for x in c]; ema21=_ema(cc,21); last5=c[-1]; prev=c[-13:-1]
+          pullback=retest=False
+          if side=='BUY':
+              pullback=float(last5[3])<=ema21 and float(last5[4])>ema21
+              level=max(float(x[2]) for x in prev)
+              retest=float(last5[2])>level and float(last5[3])<=level and float(last5[4])>level
+              stop=min(float(x[3]) for x in c[-6:])
+              trigger_level=max(float(x[2]) for x in d[-6:-1])
+          elif side=='SELL':
+              pullback=float(last5[2])>=ema21 and float(last5[4])<ema21
+              level=min(float(x[3]) for x in prev)
+              retest=float(last5[3])<level and float(last5[2])>=level and float(last5[4])<level
+              stop=max(float(x[2]) for x in c[-6:])
+              trigger_level=min(float(x[3]) for x in d[-6:-1])
+          else:
+              print('PULLBACK_GATE=not_evaluated_no_trend')
+              print('RETEST_GATE=not_evaluated_no_trend')
+              print('ONE_MIN_CONFIRM=not_evaluated_no_trend')
+              raise SystemExit(0)
+          print('5M_PULLBACK='+str(pullback)+' 5M_RETEST='+str(retest))
+          trigger=d[-1]; price=float(trigger[4])
+          confirmed=(price>trigger_level and price>float(trigger[1])) if side=='BUY' else (price<trigger_level and price<float(trigger[1]))
+          target=(resistance-120) if side=='BUY' else (support+120)
+          valid_levels=(target>price and stop<price) if side=='BUY' else (target<price and stop>price)
+          print('ONE_MIN_CONFIRM='+str(confirmed)+' PRICE='+str(price)+' LEVEL='+str(trigger_level))
+          print('TP_SL_VALID='+str(valid_levels)+' TARGET='+str(target)+' STOP='+str(stop))
+          print('FINAL_SIGNAL='+str(bool((pullback or retest) and confirmed and valid_levels)))
+          print('READ_ONLY_NO_ORDERS=true')
+          PY

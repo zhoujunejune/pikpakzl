@@ -94,3 +94,5 @@ jobs:
           else:
               raise SystemExit("Post-recovery diagnostic timed out")
           PY
+
+# Read-only post-deploy verification; no production mutation.

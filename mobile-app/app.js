@@ -580,7 +580,7 @@ function renderFuturesStatus(s){
  if(!s||typeof s!=="object")throw Error("永续机器人返回数据格式错误");
  const live=s.liveControl?.enabled===true;
  const ctl=s.control||{};
- const liveReady=s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null;
+ const liveReady=s.mode==="live"?(s.workerRunning===true&&s.workerError==null):(s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null);
  put("futuresState",!liveReady?"实盘引擎未就绪":(s.liveHalted===true||s.halted===true)?"风控锁定":live?"实盘运行中":"实盘已关闭");
  put("futuresMode","BTCUSDC 永续实盘");
  put("futuresEntryState",ctl.emergency_stop?"紧急锁定":ctl.entry_enabled===false?"暂停新开仓":"策略监控中");

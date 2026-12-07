@@ -478,7 +478,12 @@ def main():
             recovered=reconstruct_owned_position(exchange_positions,exchange_algos,SYMBOLS)
             if recovered:
                 state["live_positions"][recovered["symbol"]]=recovered
+                pending=state.get("pending")
+                if (isinstance(pending,dict) and pending.get("symbol")==recovered.get("symbol")
+                        and pending.get("positionSide")==recovered.get("positionSide")):
+                    state["pending"]=None
                 state["halt"]=True
+                state["halt_reason"]="Recovered executed entry and protection; manual review required"
                 persist(state)
                 live_control.save_enabled(False)
                 bot.log("live_position_recovered_disarmed",symbol=recovered["symbol"],

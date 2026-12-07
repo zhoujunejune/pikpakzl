@@ -64,7 +64,7 @@ for size in (192,512):
 (root/"version.json").write_text(json.dumps(
     {"commit":sha,"updateType":"web","apkReinstallRequired":False},
     separators=(",",":")))
-assert "__ZL_APP_RELEASE_SHA__" not in js.read_text()
+assert "__ZL_APP_RELEASE_SHA__" not in js
 print("MOBILE_APP_STATIC_BUNDLE_VALID=true")
 PY
 cp -a "$APP_DIR/." "$BACKUP/"

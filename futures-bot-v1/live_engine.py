@@ -254,7 +254,7 @@ def tick(api,state,hedge):
                             "updatedAt":int(time.time()),"symbol":sym,
                             "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,
                             "marketDataSource":"websocket" if latest_mark is not None else "rest_fallback",
-                            "marketStream":stream_quote}
+                            "marketStream":stream_quote,"candleDataSources":dict(api.candle_sources)}
         if not s:
             persist(state);continue
         s["symbol"]=sym
@@ -337,7 +337,7 @@ def main():
     api.market_stream=MARKET_STREAM
     MARKET_STREAM.start()
     bot.log("futures_live_monitor_started",symbols=SYMBOLS,hedgeMode=hedge,armed=False,
-            marketFeed="Binance USD-M WebSocket markPrice@1s + aggTrade")
+            marketFeed="Binance USD-M WebSocket markPrice@1s + aggTrade + kline_1m/5m/15m/30m")
     while True:
         try:tick(api,state,hedge)
         except Exception as exc:

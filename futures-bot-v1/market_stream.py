@@ -1,11 +1,19 @@
-"""Low-latency Binance USD-M market stream; read-only and fail-safe."""
+"""Low-latency, read-only Binance USD-M market and multi-timeframe kline stream."""
 import json
 import threading
 import time
 
 import websocket
 
-BASE = "wss://fstream.binance.com/market/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade"
+INTERVALS = ("1m", "5m", "15m", "30m")
+KLINE_STALE_AFTER = {"1m": 5.0, "5m": 10.0, "15m": 20.0, "30m": 30.0}
+KLINE_LIMIT = 500
+STREAM_NAMES = [
+    "btcusdc@markPrice@1s",
+    "btcusdc@aggTrade",
+    *(f"btcusdc@kline_{interval}" for interval in INTERVALS),
+]
+BASE = "wss://fstream.binance.com/market/stream?streams=" + "/".join(STREAM_NAMES)
 
 
 class MarketStream:
@@ -23,6 +31,10 @@ class MarketStream:
         self.buy_qty = 0.0
         self.sell_qty = 0.0
         self.trade_count = 0
+        self.klines = {interval: [] for interval in INTERVALS}
+        self.kline_ws_at = {interval: None for interval in INTERVALS}
+        self.kline_final = {interval: None for interval in INTERVALS}
+        self.kline_open_time = {interval: None for interval in INTERVALS}
         self.last_error = None
         self.app = None
         self.thread = None
@@ -32,6 +44,7 @@ class MarketStream:
         if self.thread and self.thread.is_alive():
             return
         self.started_at = int(time.time())
+        self.stop_event.clear()
         self.thread = threading.Thread(target=self._run, name="binance-market-ws", daemon=True)
         self.thread.start()
 
@@ -57,6 +70,56 @@ class MarketStream:
             self.connected = False
             self.last_error = type(error).__name__
 
+    @staticmethod
+    def _kline_row(kline):
+        # Binance REST-compatible OHLCV row. The final slot is our WS finality flag;
+        # strategy calculations use the first 7 fields and never require candle closure.
+        return [
+            int(kline["t"]), str(kline["o"]), str(kline["h"]), str(kline["l"]),
+            str(kline["c"]), str(kline["v"]), int(kline["T"]),
+            str(kline.get("q", "0")), int(kline.get("n", 0)),
+            str(kline.get("V", "0")), str(kline.get("Q", "0")), bool(kline.get("x", False)),
+        ]
+
+    def seed_klines(self, interval, rows, before_monotonic=None):
+        """Seed/repair historical candles from REST without overwriting a newer WS update."""
+        if interval not in self.klines or not isinstance(rows, (list, tuple)):
+            return
+        normalized = [list(row) for row in rows if isinstance(row, (list, tuple)) and len(row) >= 7]
+        if not normalized:
+            return
+        with self.lock:
+            current = {int(row[0]): row for row in self.klines[interval]}
+            if (before_monotonic is not None and self.kline_ws_at[interval] is not None
+                    and self.kline_ws_at[interval] > before_monotonic):
+                latest_open = self.kline_open_time[interval]
+                if latest_open is not None and latest_open in current:
+                    current[latest_open] = next(
+                        row for row in self.klines[interval] if int(row[0]) == latest_open)
+            for row in normalized:
+                open_time = int(row[0])
+                if open_time not in current:
+                    current[open_time] = row
+                elif not (before_monotonic is not None and self.kline_ws_at[interval] is not None
+                          and self.kline_ws_at[interval] > before_monotonic
+                          and open_time == self.kline_open_time[interval]):
+                    current[open_time] = row
+            self.klines[interval] = [current[key] for key in sorted(current)][-KLINE_LIMIT:]
+
+    def get_klines(self, interval, limit=160):
+        """Return current WS-maintained candles only while that interval is fresh."""
+        if interval not in self.klines:
+            return None
+        with self.lock:
+            received_at = self.kline_ws_at[interval]
+            rows = self.klines[interval]
+            max_age = KLINE_STALE_AFTER[interval]
+            if (received_at is None or not rows or time.monotonic() - received_at > max_age):
+                return None
+            if len(rows) < min(limit, 55 if interval == "30m" else 30 if interval == "5m" else 25):
+                return None
+            return [list(row) for row in rows[-limit:]]
+
     def _on_message(self, ws, raw):
         now = time.time()
         try:
@@ -79,6 +142,18 @@ class MarketStream:
                     else:
                         self.buy_qty += qty
                     self.trade_count += 1
+                elif event == "kline":
+                    kline = data["k"]
+                    interval = kline["i"]
+                    if interval in self.klines and kline.get("s", "BTCUSDC") == "BTCUSDC":
+                        row = self._kline_row(kline)
+                        open_time = int(row[0])
+                        rows = {int(item[0]): item for item in self.klines[interval]}
+                        rows[open_time] = row
+                        self.klines[interval] = [rows[key] for key in sorted(rows)][-KLINE_LIMIT:]
+                        self.kline_ws_at[interval] = time.monotonic()
+                        self.kline_open_time[interval] = open_time
+                        self.kline_final[interval] = bool(kline.get("x", False))
         except (ValueError, TypeError, KeyError, json.JSONDecodeError):
             with self.lock:
                 self.last_error = "invalid_stream_payload"
@@ -111,8 +186,18 @@ class MarketStream:
         now = time.time()
         with self.lock:
             age = None if self.last_message_at is None else round(now - self.last_message_at, 3)
-            mark_age = None if self.mark_event_at is None else max(0, int(time.time() * 1000) - self.mark_event_at)
-            trade_age = None if self.last_trade_at is None else max(0, int(time.time() * 1000) - self.last_trade_at)
+            mark_age = None if self.mark_event_at is None else max(0, int(now * 1000) - self.mark_event_at)
+            trade_age = None if self.last_trade_at is None else max(0, int(now * 1000) - self.last_trade_at)
+            kline_status = {}
+            for interval in INTERVALS:
+                received = self.kline_ws_at[interval]
+                kline_status[interval] = {
+                    "count": len(self.klines[interval]),
+                    "ageMs": None if received is None else max(0, int((time.monotonic() - received) * 1000)),
+                    "openTime": self.kline_open_time[interval],
+                    "isFinal": self.kline_final[interval],
+                    "fresh": bool(received is not None and time.monotonic() - received <= KLINE_STALE_AFTER[interval]),
+                }
             return {
                 "provider": "Binance USD-M WebSocket",
                 "connected": self.connected,
@@ -125,5 +210,6 @@ class MarketStream:
                 "aggressiveBuyQtySinceConnect": round(self.buy_qty, 8),
                 "aggressiveSellQtySinceConnect": round(self.sell_qty, 8),
                 "aggTradeCountSinceConnect": self.trade_count,
+                "klines": kline_status,
                 "lastError": self.last_error,
             }

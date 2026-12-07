@@ -89,6 +89,7 @@ class API:
         self.key=os.getenv("BINANCE_API_KEY", "")
         self.secret=os.getenv("BINANCE_API_SECRET", "")
         self.offset=0
+        self.candle_sources={}
     def call(self, method, path, params=None, signed=False):
         remaining=seconds_until_binance_retry()
         if remaining>0:
@@ -151,7 +152,18 @@ class API:
                 return float(quote)
         return float(self.call("GET","/fapi/v1/premiumIndex",{"symbol":symbol})["markPrice"])
     def candles(self,symbol,interval,limit=160):
-        return self.call("GET","/fapi/v1/klines",{"symbol":symbol,"interval":interval,"limit":limit})
+        stream=getattr(self,"market_stream",None)
+        if stream and symbol=="BTCUSDC":
+            cached=stream.get_klines(interval,limit)
+            if cached is not None:
+                self.candle_sources[interval]="websocket"
+                return cached
+        request_started=time.monotonic()
+        rows=self.call("GET","/fapi/v1/klines",{"symbol":symbol,"interval":interval,"limit":limit})
+        self.candle_sources[interval]="rest_fallback"
+        if stream and symbol=="BTCUSDC":
+            stream.seed_klines(interval,rows,before_monotonic=request_started)
+        return rows
     def info(self):
         data=self.call("GET","/fapi/v1/exchangeInfo")
         return {x["symbol"]:x for x in data["symbols"] if x["symbol"] in SYMBOLS}
@@ -443,6 +455,12 @@ def tick(api,state):
 
 def main():
     api=API()
+    from market_stream import MarketStream
+    market_stream=MarketStream()
+    api.market_stream=market_stream
+    market_stream.start()
+    log("market_stream_started",provider="Binance USD-M WebSocket",
+        subscriptions=["markPrice@1s","aggTrade","kline_1m","kline_5m","kline_15m","kline_30m"])
     state=load()
     remaining=seconds_until_binance_retry()
     if remaining>0:

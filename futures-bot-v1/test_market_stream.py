@@ -7,7 +7,7 @@ from market_stream import MarketStream
 class MarketStreamTests(unittest.TestCase):
     def test_default_url_uses_binance_market_route_for_market_streams(self):
         stream = MarketStream()
-        self.assertEqual(stream.url, "wss://fstream.binance.com/market/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade")
+        self.assertEqual(stream.url, "wss://fstream.binance.com/market/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade/btcusdc@kline_1m/btcusdc@kline_5m/btcusdc@kline_15m/btcusdc@kline_30m")
 
     def test_mark_price_and_aggressive_trade_side(self):
         stream = MarketStream()
@@ -23,6 +23,22 @@ class MarketStreamTests(unittest.TestCase):
         self.assertAlmostEqual(snap["aggressiveBuyQtySinceConnect"],0.2)
         self.assertAlmostEqual(snap["aggressiveSellQtySinceConnect"],0.1)
         self.assertTrue(snap["fresh"])
+
+    def test_live_kline_updates_current_candle_and_snapshot(self):
+        import time
+        now = int(time.time() * 1000)
+        stream = MarketStream()
+        payload = {"stream":"btcusdc@kline_1m","data":{
+            "e":"kline","E":now,"s":"BTCUSDC","k":{
+                "t":now-now%60000,"T":now-now%60000+59999,"s":"BTCUSDC","i":"1m",
+                "o":"65000","c":"65020","h":"65030","l":"64990","v":"12.5",
+                "n":30,"x":False,"q":"812500","V":"7","Q":"455000"}}}
+        stream._on_message(None, json.dumps(payload))
+        rows = stream.get_klines("1m", 1)
+        self.assertIsNotNone(rows)
+        self.assertEqual(rows[-1][4], "65020")
+        self.assertFalse(rows[-1][11])
+        self.assertTrue(stream.snapshot()["klines"]["1m"]["fresh"])
 
     def test_stale_mark_is_not_used_even_when_trade_stream_is_active(self):
         stream=MarketStream()

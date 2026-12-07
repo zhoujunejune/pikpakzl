@@ -73,6 +73,7 @@ Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json
 EnvironmentFile=-/etc/zl-futures-bot-panel.env
 Environment=PORT=10000
 Environment=BIND_HOST=127.0.0.1
+Environment=PUBLIC_ORIGIN=https://prediction.47-237-135-203.sslip.io
 ExecStart=/opt/zl-futures-bot/venv/bin/python -u futures-bot-v1/serve.py
 Restart=on-failure
 RestartSec=30

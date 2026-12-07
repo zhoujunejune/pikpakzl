@@ -65,6 +65,28 @@ for state in states:
 print('DEPLOY_SAFE_RESTART_CHECK=PASS')
 PY
 bash futures-bot-v1/install_aliyun.sh
+# Read-only production market-stream diagnostic via the local status endpoint.
+python3 - <<'PY'
+import json, time, urllib.request
+url='http://127.0.0.1:10000/status'
+last=None
+for attempt in range(12):
+    try:
+        with urllib.request.urlopen(url, timeout=3) as response:
+            payload=json.loads(response.read().decode('utf-8'))
+        stream=payload.get('marketStream') or {{}}
+        print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC:', json.dumps(dict(
+            mode=payload.get('mode'),
+            liveTradingEnabled=payload.get('liveTradingEnabled'),
+            marketStream=stream
+        ), ensure_ascii=False, sort_keys=True))
+        break
+    except Exception as exc:
+        last=type(exc).__name__
+        time.sleep(2)
+else:
+    print('PRODUCTION_MARKET_STREAM_DIAGNOSTIC_UNAVAILABLE:', last)
+PY
 """
     try:
         print("DEPLOY_TARGET_ID:",INSTANCE)

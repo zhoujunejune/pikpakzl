@@ -600,7 +600,7 @@ function renderFuturesStatus(s){
  put("futuresAggFlow",flow);
  const scan=s.liveSignal||{};
  const scanLabels={WAIT:"等待策略条件",SIGNAL:"已形成候选信号",CANDIDATE:"候选信号核验中",ORDERING:"正在提交订单",POSITION_OPEN:"已有持仓/已开仓",BLOCKED:"暂不允许开仓"};
- put("futuresSignalStatus",scanLabels[scan.status]||"等待实盘扫描");
+ put("futuresSignalStatus",(scan.strategyVersion?"["+scan.strategyVersion+"] ":"")+(scanLabels[scan.status]||"等待实盘扫描"));
  put("futuresSignalSide",scan.side==="BUY"?"做多":scan.side==="SELL"?"做空":"—");
  const priceFmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
  put("futuresSignalPrices",priceFmt(scan.signalPrice??scan.triggerPrice)+" / "+priceFmt(scan.lastPrice));
@@ -608,9 +608,9 @@ function renderFuturesStatus(s){
  const checks=scan.checks||{};
  const checkRows=[
   ["futuresCheck15m",checks["15m背景"]],
-  ["futuresCheck5m",checks["5m形态"]],
+  ["futuresCheck5m",checks["5m辅助"]||checks["5m形态"]],
   ["futuresCheck3m",checks["3m方向"]],
-  ["futuresCheck1m",checks["1m触发"]]
+  ["futuresCheck1m",checks["1m入场"]||checks["1m触发"]]
  ];
  for(const [id,value] of checkRows){
   const el=$(id),message=value||"等待数据";

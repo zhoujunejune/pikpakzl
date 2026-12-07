@@ -1,0 +1,40 @@
+name: BTCUSDC controlled production risk operations
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Read production status or perform a narrowly scoped daily-lock override"
+        required: true
+        type: choice
+        options:
+          - status
+          - unlock_daily_lock
+      confirmation:
+        description: "For unlock only, enter exactly UNLOCK_DAILY_TWO_STOP_LOSSES"
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: btcusdc-controlled-risk-ops
+  cancel-in-progress: false
+jobs:
+  controlled-ops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Alibaba SWAS SDK
+        run: python -m pip install -q alibabacloud_swas_open20200601==4.0.0
+      - name: Validate operations driver
+        run: python -m py_compile futures-bot-v1/aliyun_controlled_ops.py
+      - name: Execute allow-listed production operation
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          OPS_OPERATION: ${{ inputs.operation }}
+          OPS_CONFIRMATION: ${{ inputs.confirmation }}
+        run: python futures-bot-v1/aliyun_controlled_ops.py

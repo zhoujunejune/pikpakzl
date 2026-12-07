@@ -65,15 +65,18 @@ if p.exists():
     state=json.loads(p.read_text())
     if state.get('pending'):
         pending=state['pending']
-        backup=p.with_name(p.name+'.pre-v5-stale-pending-backup')
+        client_id=str(pending.get('clientId') or '')
+        if not client_id or any(ch not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-' for ch in client_id):
+            raise SystemExit('DEPLOY_ABORT: pending order client ID is invalid')
+        backup=p.with_name(p.name+'.pre-startup-reconcile-'+client_id)
         if backup.exists():
             archived=json.loads(backup.read_text())
-            if (archived.get('pending') or {}).get('clientId') != pending.get('clientId'):
-                raise SystemExit('DEPLOY_ABORT: existing backup belongs to a different pending order')
-            print('PENDING_ORDER_BACKUP_MATCHES_CURRENT_INTENT')
+            if (archived.get('pending') or {}).get('clientId') != client_id:
+                raise SystemExit('DEPLOY_ABORT: client-specific state backup mismatch')
         else:
             shutil.copy2(p,backup)
-        print('PENDING_ORDER_PRESERVED_FOR_STARTUP_BINANCE_RECONCILIATION:',pending.get('clientId'))
+        print('PENDING_ORDER_SNAPSHOT_PRESERVED:',backup.name)
+        print('PENDING_ORDER_PRESERVED_FOR_STARTUP_BINANCE_RECONCILIATION:',client_id)
 print('DEPLOY_SAFE_RESTART_CHECK=PASS')
 PY
 bash futures-bot-v1/install_aliyun.sh

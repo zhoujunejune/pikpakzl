@@ -288,7 +288,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
     return {"status": "WAIT", "reason": reason, "checks": checks,
             "klineCount": counts, "candleCloseAt": closes,
             "candleAgeSeconds": ages, "requiredKlines": {"30m": 55, "15m": 23, "5m": 30, "1m": 25},
-            "klineCount": counts, "side": evaluation.get("side"),
+            "side": evaluation.get("side"),
             "setup": evaluation.get("setup"),
             "ema20_30m": evaluation.get("ema20_30m"),
             "ema50_30m": evaluation.get("ema50_30m"),

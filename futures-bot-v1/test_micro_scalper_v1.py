@@ -49,7 +49,15 @@ class MicroScalperTests(unittest.TestCase):
         short=diagnose(flat5[:10],flat5[:10],flat3[:10],flat[:10])
         self.assertIn("数据不足",short["checks"]["15m背景"])
 
+    def test_v2_multiple_trigger_families(self):
+        base=[candle(i*300000,1000.5,1001,999,1000.5,duration=300000) for i in range(30)]
+        breakout=base+[candle(30*300000,1000.5,1003,1000,1002.5,duration=300000)]
+        self.assertTrue(_setup_5m(breakout,"BUY")[0])
+        one=[candle(i*60000,1000+i*.02,1000.15+i*.02,999.95+i*.02,1000.1+i*.02,duration=60000) for i in range(30)]
+        one.append(candle(30*60000,1000.68,1001.5,1000.6,1001.4,duration=60000))
+        self.assertTrue(_entry_1m_3m(one,trend(30,180000,step=-.1),"BUY")[0])
+
     def test_version(self):
-        self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V1")
+        self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V2")
 
 if __name__=="__main__": unittest.main()

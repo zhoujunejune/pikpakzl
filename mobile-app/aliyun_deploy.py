@@ -49,9 +49,11 @@ source=js.read_text()
 assert source.count("__ZL_APP_RELEASE_SHA__")==1
 js.write_text(source.replace("__ZL_APP_RELEASE_SHA__",sha))
 html=(root/"index.html").read_text()
+js=js.read_text()
 for marker in ('/app/app.js','/app/manifest.webmanifest','id="panel-futures"',
-               'id="futuresLiveOn"','id="futuresLiveOff"','/futures/api/control'):
+               'id="futuresLiveOn"','id="futuresLiveOff"'):
     assert marker in html,marker
+assert "/futures/api/control" in js
 manifest=json.loads((root/"manifest.webmanifest").read_text())
 assert manifest.get("scope")=="/app/"
 assert manifest.get("start_url")=="/app/#event10"

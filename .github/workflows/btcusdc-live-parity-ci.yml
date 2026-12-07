@@ -36,8 +36,8 @@ jobs:
           from pathlib import Path
           live=Path('futures-bot-v1/live_engine.py').read_text()
           paper=Path('futures-bot-v1/bot.py').read_text()
-          assert 'user_strategy(api.candles(sym,"30m",300)' in live
-          assert 'user_strategy(api.candles(symbol,"30m",300)' in paper
+          assert 's=user_strategy(c30,c15,c5,c1)' in live
+          assert 's=user_strategy(api.candles(symbol,"30m",300)' in paper
           assert 'float(s["stop"]),float(s["tp"])' in live
           assert 'SYMBOLS=("BTCUSDC",)' in live
           installer=Path('futures-bot-v1/install_aliyun.sh').read_text()

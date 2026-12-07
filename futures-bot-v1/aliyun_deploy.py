@@ -199,7 +199,7 @@ for attempt in range(40):
             d=json.loads(response.read().decode("utf-8"))
         stream=d.get("marketStream") or dict()
         klines=stream.get("klines") or dict()
-        feeds_fresh=bool(stream.get("fresh") and all((klines.get(tf) or dict()).get("fresh") for tf in ("1m","5m","15m","30m")))
+        feeds_fresh=bool(stream.get("fresh") and all((klines.get(tf) or dict()).get("fresh") for tf in ("1m","3m","5m","15m","30m")))
         ready=(d.get("mode")=="live" and d.get("halted") is False and
                d.get("liveTradingEnabled") is False and d.get("workerRunning") is True and
                d.get("workerError") is None and stream.get("markPriceStreamConnected") is True and feeds_fresh)
@@ -232,7 +232,7 @@ for attempt in range(20):
         klines=stream.get('klines') or {{}}
         ready=bool(stream.get('fresh') and all(
             (klines.get(tf) or {{}}).get('fresh')
-            for tf in ('1m','5m','15m','30m')
+            for tf in ('1m','3m','5m','15m','30m')
         ))
         if ready:
             break

@@ -26,15 +26,13 @@ jobs:
           with urllib.request.urlopen(req,timeout=20) as r:
               assert r.status==200
               s=json.load(r)
-          print('TOP_LEVEL_KEYS='+','.join(sorted(s.keys())))
-          for k,v in s.items():
-              kl=k.lower()
-              if any(w in kl for w in ('paper','simul','worker','entry','halt','signal','order','trade','position','mode','health','market')):
-                  if isinstance(v,(str,int,float,bool)) or v is None:
-                      print(k.upper()+'='+str(v)[:180])
-                  elif isinstance(v,list):
-                      print(k.upper()+'_COUNT='+str(len(v)))
-                  elif isinstance(v,dict):
-                      print(k.upper()+'_KEYS='+','.join(sorted(v.keys())))
+          for k in ('serverNow','mode','strategy','strategyVersion','control','marketHealth','exchangeAccess','workerRunning','workerError','halted','consecutiveLosses','consecutiveLossLimit','cooldownRemainingSeconds','configuredSymbols','latestPrices','wins','losses','closedTrades','simulatedBalance','simulatedPnL','positions','lastTrades'):
+              v=s.get(k)
+              if isinstance(v,dict):
+                  print(k.upper()+'_JSON='+json.dumps(v,ensure_ascii=False)[:1800])
+              elif isinstance(v,list):
+                  print(k.upper()+'_JSON='+json.dumps(v,ensure_ascii=False)[:1800])
+              else:
+                  print(k.upper()+'='+str(v)[:300])
           print('PAPER_STATUS_CHECK_READ_ONLY=true')
           PY

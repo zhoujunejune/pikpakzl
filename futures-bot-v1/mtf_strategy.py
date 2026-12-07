@@ -145,8 +145,19 @@ def _one_minute_confirm(rows, side):
 
 
 def _evaluate(c30, c15, c5, c1):
-    if len(c30) < 55 or len(c15) < 23 or len(c5) < 30 or len(c1) < 25:
-        return {"checks": {}, "side": None, "setup": None, "signal": None}
+    counts = {"30m": len(c30), "15m": len(c15), "5m": len(c5), "1m": len(c1)}
+    minimums = {"30m": 55, "15m": 23, "5m": 30, "1m": 25}
+    insufficient = [f"{tf}数据不足（{counts[tf]}/{minimums[tf]}根已收盘K线）"
+                    for tf in minimums if counts[tf] < minimums[tf]]
+    if insufficient:
+        checks = {
+            "30m趋势": (f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待计算"),
+            "15m趋势确认": (f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "等待30分钟方向"),
+            "5m入场形态": (f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "等待前置趋势确认"),
+            "1m入场确认": (f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待5分钟形态确认"),
+        }
+        return {"checks": checks, "side": None, "setup": None, "signal": None,
+                "data_error": "；".join(insufficient)}
 
     side, ema20_30, ema50_30 = _trend_direction(c30, 20, 50)
     checks = {
@@ -234,7 +245,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
     unmet = [f"{key}：{value}" for key, value in checks.items()
              if not value.startswith("通过")]
     if not evaluation.get("checks"):
-        reason = "数据不足：四个周期需要更多已收盘K线"
+        reason = evaluation.get("data_error") or "数据不足：四个周期需要更多已收盘K线"
     elif evaluation.get("signal"):
         reason = "四周期条件通过，形成候选信号"
     elif unmet:
@@ -243,7 +254,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
         reason = "等待四周期条件确认"
     return {"status": "WAIT", "reason": reason, "checks": checks,
             "closedCandles": counts, "candleCloseAt": closes,
-            "candleAgeSeconds": ages, "side": evaluation.get("side"),
+            "candleAgeSeconds": ages, "requiredClosedCandles": {"30m": 55, "15m": 23, "5m": 30, "1m": 25}, "side": evaluation.get("side"),
             "setup": evaluation.get("setup"),
             "ema20_30m": evaluation.get("ema20_30m"),
             "ema50_30m": evaluation.get("ema50_30m"),

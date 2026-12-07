@@ -125,14 +125,29 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertFalse(execution_levels("SELL", 100, 101)["valid"])
         self.assertFalse(execution_levels("BUY", 100, 100.5)["valid"])
 
-    def test_one_minute_rejects_non_directional_candle(self):
-        rows = []
-        for i in range(40):
-            close = 90000 + i
-            rows.append(candle(i * 60000, close, close + 1, close - 1,
-                               close, 60000))
+    def test_one_minute_rejects_flat_non_directional_market(self):
+        rows = [candle(i * 60000, 90000, 90001, 89999, 90000, 60000)
+                for i in range(40)]
         accepted, _, _, _ = _one_minute_confirm(rows, "BUY")
         self.assertFalse(accepted)
+
+    def test_five_minute_accepts_pullback_continuation(self):
+        rows = []
+        for i in range(40):
+            close = 90000 + i * 2
+            rows.append(candle(i * 300000, close - 0.5, close + 1,
+                               close - 1, close, 300000))
+        setup, _, _, _ = _five_minute_setup(rows, "BUY")
+        self.assertEqual(setup, "5M_PULLBACK_CONTINUATION")
+
+    def test_one_minute_accepts_less_restrictive_directional_confirmation(self):
+        rows = []
+        for i in range(40):
+            close = 90000 + i * 2
+            rows.append(candle(i * 60000, close - 0.2, close + 0.5,
+                               close - 0.5, close, 60000))
+        accepted, _, _, _ = _one_minute_confirm(rows, "BUY")
+        self.assertTrue(accepted)
 
 
 if __name__ == "__main__":

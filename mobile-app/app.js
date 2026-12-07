@@ -617,7 +617,14 @@ function renderFuturesStatus(s){
  for(const t of liveTrades.slice(-8).reverse()){const row=node("div","record-row");row.append(node("strong","",String(t.symbol||"BTCUSDC")+" · "+String(t.side||"实盘交易")));row.append(node("span","",futuresMoney(t.net)+" · "+String(t.reason||"已平仓")));hist.append(row);}
  if(!hist.childNodes.length)hist.append(node("div","mini","暂无实盘成交记录"));
  const pre=s.preflight||{};
- futuresNotice(s.liveWorkerError?"实盘引擎异常："+s.liveWorkerError:pre.blocker?"当前限制："+pre.blocker:live?"实盘开关已开启，请持续监控真实账户。":"实盘开关当前关闭；策略与行情状态继续读取，不会发送真实订单。");
+ const blocker=String(pre.blocker||"");
+ let notice;
+ if(s.liveWorkerError) notice="实盘引擎异常："+s.liveWorkerError;
+ else if(blocker==="ready_for_explicit_owner_confirmation"&&live) notice="预检查已通过，负责人确认已生效；实盘下单开关已开启。";
+ else if(blocker==="ready_for_explicit_owner_confirmation"&&!live) notice="预检查已通过，等待你在 App 点击“开启实盘”完成最终确认。";
+ else if(blocker) notice="实盘尚未满足开启条件："+blocker;
+ else notice=live?"实盘下单开关已开启，请持续监控真实账户。":"实盘下单开关当前关闭；策略与行情状态继续读取。";
+ futuresNotice(notice);
 }
 async function futuresLiveControl(enabled){
  if(futuresBusy)return;

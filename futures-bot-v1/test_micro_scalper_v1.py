@@ -1,5 +1,5 @@
 import unittest
-from micro_scalper_v1 import _atr, _ema, _levels, _setup_5m, _entry_1m_3m, signal, diagnose, VERSION
+from micro_scalper_v1 import _atr, _ema, _levels, _setup_5m, _trigger_1m, signal, diagnose, VERSION
 
 def candle(ts, o, h, l, c, v=100, duration=60000):
     return [ts, str(o), str(h), str(l), str(c), str(v), ts+duration-1]

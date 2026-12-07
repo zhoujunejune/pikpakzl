@@ -467,7 +467,7 @@ def main():
     api.market_stream=market_stream
     market_stream.start()
     log("market_stream_started",provider="Binance USD-M WebSocket",
-        subscriptions=["markPrice@1s","aggTrade","kline_1m","kline_5m","kline_15m","kline_30m"])
+        subscriptions=["dedicated:markPrice@1s","aggTrade","kline_1m","kline_5m","kline_15m","kline_30m"])
     state=load()
     remaining=seconds_until_binance_retry()
     if remaining>0:

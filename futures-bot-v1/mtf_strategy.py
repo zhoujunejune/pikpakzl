@@ -116,7 +116,7 @@ def _strong_band_walk(rows, side):
     return hits >= 3
 
 def _five_minute_setup(rows, side):
-    """Accept one of several local reversal/structure triggers near the extreme."""
+    """Scalp entry: accept reversal, pullback continuation, or local breakout."""
     closes = _series(rows)
     ema9 = _ema(closes, 9)
     ema21 = _ema(closes, 21)
@@ -134,21 +134,25 @@ def _five_minute_setup(rows, side):
     lower_wick = (min(open_, close) - low) / candle_range
     upper_wick = (high - max(open_, close)) / candle_range
     if side == "BUY":
-        if low < local_low and close > local_low and close > open_:
+        if low < local_low and close > local_low and close >= previous_close:
             setup = "5M_FALSE_BREAKDOWN_RECLAIM"
-        elif close > open_ and close > previous_close and lower_wick >= 0.25 and close_position >= 0.55:
+        elif lower_wick >= 0.18 and close_position >= 0.50 and close >= previous_close:
             setup = "5M_LOWER_WICK_REVERSAL"
-        elif close > local_high and close > open_ and close_position >= 0.60:
+        elif close > local_high and close_position >= 0.50:
             setup = "5M_LOCAL_HIGH_BREAK"
+        elif close > ema9 and close >= previous_close and ema9 >= ema21:
+            setup = "5M_PULLBACK_CONTINUATION"
         else:
             setup = None
     else:
-        if high > local_high and close < local_high and close < open_:
+        if high > local_high and close < local_high and close <= previous_close:
             setup = "5M_FALSE_BREAKOUT_REJECTION"
-        elif close < open_ and close < previous_close and upper_wick >= 0.25 and close_position <= 0.45:
+        elif upper_wick >= 0.18 and close_position <= 0.50 and close <= previous_close:
             setup = "5M_UPPER_WICK_REVERSAL"
-        elif close < local_low and close < open_ and close_position <= 0.40:
+        elif close < local_low and close_position <= 0.50:
             setup = "5M_LOCAL_LOW_BREAK"
+        elif close < ema9 and close <= previous_close and ema9 <= ema21:
+            setup = "5M_PULLBACK_CONTINUATION"
         else:
             setup = None
     return setup, ema9, ema21, volatility
@@ -170,13 +174,15 @@ def _one_minute_confirm(rows, side):
     close_position = (close - low) / candle_range
     extension = abs(close - ema9)
     if side == "BUY":
-        confirmed = (close > open_ and close > previous_close and close > ema9
-                     and ema9 > previous_ema9 and close_position >= 0.55
-                     and extension <= 1.5 * volatility)
+        confirmed = (close > ema9 and close >= previous_close
+                     and (ema9 >= previous_ema9 or close > open_)
+                     and close_position >= 0.45
+                     and extension <= 2.2 * volatility)
     else:
-        confirmed = (close < open_ and close < previous_close and close < ema9
-                     and ema9 < previous_ema9 and close_position <= 0.45
-                     and extension <= 1.5 * volatility)
+        confirmed = (close < ema9 and close <= previous_close
+                     and (ema9 <= previous_ema9 or close < open_)
+                     and close_position <= 0.55
+                     and extension <= 2.2 * volatility)
     return confirmed, ema9, ema21, volatility
 
 
@@ -225,38 +231,50 @@ def _evaluate(c30, c15, c5, c1):
 
     if bands30 is None:
         side, checks30 = None, "未满足：30分钟布林带数据无效"
-    elif bands30["position"] <= 0.15:
-        side, checks30 = "BUY", f"通过：30分钟布林低位（带内位置{bands30['position']:.0%}），寻找做多"
-    elif bands30["position"] >= 0.85:
-        side, checks30 = "SELL", f"通过：30分钟布林高位（带内位置{bands30['position']:.0%}），寻找做空"
     else:
-        side, checks30 = None, f"未满足：30分钟布林中部（{bands30['position']:.0%}），不追单"
+        pos30 = bands30["position"]
+        if pos30 <= 0.45:
+            side = "BUY"
+        elif pos30 >= 0.55:
+            side = "SELL"
+        elif side15 in ("BUY", "SELL"):
+            side = side15
+        elif trend30 in ("BUY", "SELL"):
+            side = trend30
+        else:
+            side = "BUY" if price <= bands30["middle"] else "SELL"
+        checks30 = f"通过：30分钟布林带方向参考（位置{pos30:.0%}），{'做多' if side == 'BUY' else '做空'}候选"
 
-    checks15 = "未满足：等待30分钟高低位"
+    checks15 = "未满足：等待30分钟方向"
     if side is not None:
         if bands15 is None:
             checks15, side = "未满足：15分钟布林带数据无效", None
         elif _strong_band_walk(c30, side):
-            checks15, side = "未满足：30分钟持续沿布林带运行，暂不逆势摸顶/抄底", None
-        elif _fifteen_minute_rejection(c15, side, bands15):
-            checks15 = "通过：15分钟触及下轨后收回，出现探底回升" if side == "BUY" else "通过：15分钟触及上轨后回落，出现冲高回落"
+            checks15, side = "未满足：30分钟持续沿极端布林带运行，暂不逆势交易", None
         else:
-            checks15 = "未满足：等待15分钟下轨探底回升确认" if side == "BUY" else "未满足：等待15分钟上轨冲高回落确认"
-            side = None
+            pos15 = bands15["position"]
+            # 15m is soft context, not a mandatory rejection-candle gate.
+            aligned = (side15 == side or
+                       (side == "BUY" and pos15 <= 0.75) or
+                       (side == "SELL" and pos15 >= 0.25))
+            if aligned:
+                checks15 = f"通过：15分钟方向/位置支持（布林带位置{pos15:.0%}）"
+            else:
+                checks15 = "未满足：15分钟方向明显相反"
+                side = None
 
     setup = None
     ema9_5 = ema21_5 = atr5 = None
     if side is not None:
         setup, ema9_5, ema21_5, atr5 = _five_minute_setup(c5, side)
-    checks5 = "通过：" + setup if setup else "未满足：等待5分钟假突破/假跌破、影线反转或局部结构突破"
+    checks5 = "通过：" + setup if setup else "未满足：等待5分钟反转、回踩延续或局部突破"
 
     confirmed = False
     ema9_1 = ema21_1 = atr1 = None
     if side is not None and setup:
         confirmed, ema9_1, ema21_1, atr1 = _one_minute_confirm(c1, side)
-    checks1 = ("通过：低位反弹动能确认" if confirmed and side == "BUY" else
-               "通过：高位回落动能确认" if confirmed and side == "SELL" else
-               "未满足：等待1分钟反转动能确认")
+    checks1 = ("通过：1分钟短线方向确认" if confirmed else
+               "未满足：等待1分钟价格/EMA方向确认")
     checks = {"30m趋势": checks30, "15m趋势确认": checks15, "5m入场形态": checks5, "1m入场确认": checks1}
 
     signal_data = None
@@ -339,7 +357,8 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
             "targetPrice": evaluation.get("target"),
             "executionLevels": evaluation.get("execution_levels"),
             "ema20_30m": evaluation.get("ema20_30m"),
-            "bollingerModel": "BB(20,2) on 30m + 15m",
+            "bollingerModel": "BB(20,2) soft context on 30m + 15m",
+            "entryModel": "V5.1_INTRADAY_SCALP_RELAXED",
             "ema50_30m": evaluation.get("ema50_30m"),
             "ema20_15m": evaluation.get("ema20_15m"),
             "ema9_5m": evaluation.get("ema9_5m"),

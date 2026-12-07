@@ -46,7 +46,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v2(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V2")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V3")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, STRATEGY_VERSION)
 
     def test_flat_market_does_not_force_trade(self):
@@ -63,6 +63,16 @@ class MtfStrategyTests(unittest.TestCase):
         # Latest candle has no touch/retest at the prior breakout level.
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
         self.assertNotEqual(setup, "5M_BREAKOUT_RETEST")
+
+    def test_five_minute_trend_continuation_setup_is_accepted(self):
+        rows = []
+        for i in range(40):
+            close = 90000 + i * 2
+            open_ = close - 1.0
+            rows.append(candle(i * 300000, open_, close + 0.2,
+                               open_ - 0.2, close, 300000))
+        setup, _, _, _ = _five_minute_setup(rows, "BUY")
+        self.assertEqual(setup, "5M_TREND_CONTINUATION")
 
     def test_one_minute_rejects_non_directional_candle(self):
         rows = []

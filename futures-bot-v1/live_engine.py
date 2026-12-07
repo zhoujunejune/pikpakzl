@@ -17,8 +17,8 @@ from controls import read_control
 from position_view import view as position_view
 
 SYMBOLS=("BTCUSDC",)
-from mtf_strategy import (signal as user_strategy, diagnose as strategy_diagnose,
-                          execution_levels as validate_execution_levels, STRATEGY_VERSION)
+from micro_scalper_v1 import (signal as user_strategy, diagnose as strategy_diagnose,
+                              VERSION as STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 MARKET_STREAM=None
 
@@ -217,6 +217,31 @@ def reconcile_uncertain_entry(api,pending,attempts=2,retry_delay=0.6):
             "reason":"Client order absent from direct query and order history; no fills, positions or open orders"}
 
 
+def dynamic_execution_levels(side, entry, reference_entry, reference_stop, target,
+                            leverage=30.0, loss_fraction=0.25):
+    """Rebase structural stop to confirmed fill, enforcing the existing risk ceiling."""
+    entry=float(entry); reference_entry=float(reference_entry)
+    reference_stop=float(reference_stop); target=float(target)
+    if min(entry,reference_entry,reference_stop,target)<=0 or leverage<=0 or not 0<loss_fraction<1:
+        return {"valid":False,"reason":"无效的动态止损止盈参数"}
+    if side=="BUY":
+        risk=reference_entry-reference_stop
+        stop=entry-risk
+        reward=target-entry
+    elif side=="SELL":
+        risk=reference_stop-reference_entry
+        stop=entry+risk
+        reward=entry-target
+    else:
+        return {"valid":False,"reason":"无效交易方向"}
+    max_risk=entry*loss_fraction/leverage
+    if risk<=0 or risk>max_risk:
+        return {"valid":False,"reason":"结构止损超出既定保证金风险上限","stop":stop,"riskDistance":risk}
+    if reward<=0:
+        return {"valid":False,"reason":"止盈目标不在预期交易方向","stop":stop,"riskDistance":risk}
+    return {"valid":True,"stop":stop,"riskDistance":risk,"rewardDistance":reward,
+            "rewardRisk":reward/risk}
+
 def enter(api,state,s,qty,info,hedge,leverage):
     sym=s["symbol"]
     pos_side=position_side(s["side"],hedge)
@@ -276,18 +301,13 @@ def enter(api,state,s,qty,info,hedge,leverage):
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
     tp=float(s["tp"])
-    filled_levels=validate_execution_levels(s["side"],entry,tp,leverage,0.25)
+    filled_levels=dynamic_execution_levels(s["side"],entry,s["price"],s["stop"],tp,leverage,0.25)
     if not filled_levels["valid"]:
         halt(state,"Fill price invalidated the prechecked target/reward-risk; emergency close required")
         try:flatten(api,p,hedge)
         except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
         raise RuntimeError("Filled entry no longer satisfies target/reward-risk validation")
-    stop=bot.stop_price(s["side"],entry,leverage,0.25)
-    if abs(stop-filled_levels["stop"]) > max(1e-8,entry*1e-10):
-        halt(state,"Strategy/execution stop calculation mismatch")
-        try:flatten(api,p,hedge)
-        except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
-        raise RuntimeError("Strategy/execution stop calculation mismatch")
+    stop=filled_levels["stop"]
     close_side="SELL" if s["side"]=="BUY" else "BUY"
     base={"algoType":"CONDITIONAL","symbol":sym,"side":close_side,
           "closePosition":"true","workingType":"MARK_PRICE"}
@@ -362,10 +382,10 @@ def tick(api,state,hedge):
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
             state["last_scan"]={"status":"BLOCKED","reason":"BTCUSDC 合约市场状态或保证金币种不符合交易要求","updatedAt":int(time.time())}
             persist(state);continue
-        c30=api.candles(sym,"30m",300);c15=api.candles(sym,"15m",100)
-        c5=api.candles(sym,"5m",100);c1=api.candles(sym,"1m",100)
-        s=user_strategy(c30,c15,c5,c1)
-        diag=strategy_diagnose(c30,c15,c5,c1)
+        c15=api.candles(sym,"15m",100);c5=api.candles(sym,"5m",100)
+        c3=api.candles(sym,"3m",100);c1=api.candles(sym,"1m",100)
+        s=user_strategy(c15,c5,c3,c1)
+        diag=strategy_diagnose(c15,c5,c3,c1)
         stream_quote=MARKET_STREAM.snapshot() if MARKET_STREAM else {}
         latest_mark=MARKET_STREAM.latest_mark(max_age=3.0) if MARKET_STREAM else None
         state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待四周期策略条件",
@@ -398,7 +418,7 @@ def tick(api,state,hedge):
         persist(state)
         price=api.mark(sym)
         state["last_scan"]["lastPrice"]=price
-        live_levels=validate_execution_levels(s["side"],price,s["tp"],30,0.25)
+        live_levels=dynamic_execution_levels(s["side"],price,s["price"],s["stop"],s["tp"],30,0.25)
         state["last_scan"]["executionLevels"]=live_levels
         if not live_levels["valid"]:
             state["last_scan"].update({"status":"BLOCKED","reason":"最新标记价格复核失败："+live_levels["reason"]})

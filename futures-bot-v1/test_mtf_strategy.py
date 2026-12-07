@@ -46,7 +46,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_1")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_2")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, STRATEGY_VERSION)
 
     def test_flat_market_does_not_force_trade(self):
@@ -77,7 +77,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertLessEqual(_price_location(rows, 95)["position"], 0.30)
         self.assertGreaterEqual(_price_location(rows, 105)["position"], 0.70)
 
-    def test_structural_target_uses_nearest_15m_resistance_or_support(self):
+    def test_structural_target_uses_nearest_level_from_latest_five_15m_candles(self):
         rows = [
             candle(i * 900000, 100, high, low, 100, 900000)
             for i, (high, low) in enumerate([

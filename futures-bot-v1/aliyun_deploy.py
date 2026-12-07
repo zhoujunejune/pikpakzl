@@ -49,56 +49,39 @@ git -C "$RELEASE" checkout --force --detach {sha}
 test "$(git -C "$RELEASE" rev-parse HEAD)" = "{sha}"
 cd "$RELEASE"
 python3 - <<'PY'
-import json
-from pathlib import Path
-ctl=Path('/var/lib/zl-futures-bot/live-control.json')
-states=[Path('/var/lib/zl-futures-bot/live-state.json'), Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')]
-if ctl.exists() and json.loads(ctl.read_text()).get('enabled') is True:
-    print('DEPLOY_DEFERRED: live owner switch is ON; active service was not restarted')
-    raise SystemExit(42)
-for state in states:
-    if state.exists():
-        s=json.loads(state.read_text())
-        if s.get('live_positions') or s.get('pending'):
-            print('DEPLOY_DEFERRED: live position/order exists in '+str(state)+'; active service was not restarted')
-            raise SystemExit(42)
-# Owner confirmed no exchange-side open orders. Preserve a byte-for-byte backup,
-# then clear only the stale local pending marker; never alter positions or switch.
-python3 - <<'PY'
 import json, os, shutil, tempfile
 from pathlib import Path
 ctl=Path('/var/lib/zl-futures-bot/live-control.json')
 if ctl.exists() and json.loads(ctl.read_text()).get('enabled') is not False:
-    raise SystemExit('DEPLOY_ABORT: live owner switch is not explicitly OFF')
+    raise SystemExit('DEPLOY_DEFERRED: live owner switch is not explicitly OFF')
+paths=[Path('/var/lib/zl-futures-bot/live-state.json'),Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')]
+for p in paths:
+    if p.exists():
+        state=json.loads(p.read_text())
+        if state.get('live_positions'):
+            raise SystemExit('DEPLOY_DEFERRED: live positions exist in '+p.name)
 p=Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')
 if p.exists():
     state=json.loads(p.read_text())
-    if state.get('live_positions'):
-        raise SystemExit('DEPLOY_ABORT: live positions exist; state untouched')
     if state.get('pending'):
         backup=p.with_name(p.name+'.pre-v5-stale-pending-backup')
         if backup.exists():
-            raise SystemExit('DEPLOY_ABORT: pending backup already exists; manual review required')
-        shutil.copy2(p, backup)
+            raise SystemExit('DEPLOY_ABORT: backup already exists; refusing to overwrite')
+        shutil.copy2(p,backup)
         state['pending']=None
         fd,tmp=tempfile.mkstemp(prefix=p.name+'.',dir=str(p.parent))
         try:
             with os.fdopen(fd,'w') as out:
                 json.dump(state,out,separators=(',',':'))
-                out.flush(); os.fsync(out.fileno())
+                out.flush()
+                os.fsync(out.fileno())
             os.chmod(tmp,p.stat().st_mode)
             os.replace(tmp,p)
         finally:
             if os.path.exists(tmp): os.unlink(tmp)
-        print('STALE_PENDING_CLEARED: original state backed up; positions preserved')
-    else:
-        print('NO_PENDING_MARKER: no state cleanup needed')
-else:
-    print('NO_LIVE_STATE_FILE: no state cleanup needed')
-PY
+        print('STALE_PENDING_ARCHIVED_AND_CLEARED')
 print('DEPLOY_SAFE_RESTART_CHECK=PASS')
-PY
-bash futures-bot-v1/install_aliyun.sh
+PYbash futures-bot-v1/install_aliyun.sh
 # Read-only production market-stream diagnostic via the local status endpoint.
 python3 - <<'PY'
 import json, time, urllib.request

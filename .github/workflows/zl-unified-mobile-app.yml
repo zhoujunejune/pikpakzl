@@ -71,7 +71,7 @@ jobs:
           check=subprocess.run(['bash','-n'],input=remote,text=True,capture_output=True)
           assert check.returncode==0,check.stderr
           for key in ('MOBILE_AUTH_CHECK_FAILED_PATH','MOBILE_APP_PWA_RELEASED=true',
-                      'MOBILE_APP_TRADING_ENGINES_UNCHANGED=true','MOBILE_APP_ROLLED_BACK=true'):
+                      'MOBILE_APP_ALL_TRADING_WORKERS_UNCHANGED=true','MOBILE_APP_ROLLED_BACK=true'):
             assert key in remote
           assert 'systemctl restart zl-prediction-trade' not in remote
           assert 'systemctl restart zl-event10-deepseek' not in remote

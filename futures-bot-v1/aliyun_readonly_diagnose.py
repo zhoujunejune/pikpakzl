@@ -27,7 +27,7 @@ for p in paths:
   print('READONLY_STATE:',p.name,'exists=false'); continue
  try:
   s=json.loads(p.read_text()); positions=s.get('live_positions') or {}; pending=s.get('pending')
-  print('READONLY_STATE:',p.name,'exists=true','live_positions_count='+str(len(positions) if isinstance(positions,(dict,list)) else 'INVALID'),'live_positions_nonempty='+str(bool(positions)),'pending_nonempty='+str(bool(pending)),'state_parse=OK')
+  print('READONLY_STATE:',p.name,'exists=true','halt='+str(s.get('halt')),'halt_reason='+str(s.get('halt_reason')),'daily_stop_losses='+str(s.get('daily_stop_losses')),'day='+str(s.get('day')),'live_positions_count='+str(len(positions) if isinstance(positions,(dict,list)) else 'INVALID'),'live_positions_nonempty='+str(bool(positions)),'pending_nonempty='+str(bool(pending)),'state_parse=OK')
  except Exception as e: print('READONLY_STATE:',p.name,'exists=true','state_parse=ERROR:'+type(e).__name__)
 PY
 echo 'READONLY_SERVICE_ACTIVE:'

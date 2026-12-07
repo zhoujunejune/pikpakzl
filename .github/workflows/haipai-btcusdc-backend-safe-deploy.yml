@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install backend test dependencies
+        run: python -m pip install -r futures-bot-v1/requirements.txt
       - name: Verify backend and deployment driver
         run: |
           python -m compileall -q futures-bot-v1

@@ -62,6 +62,40 @@ for state in states:
         if s.get('live_positions') or s.get('pending'):
             print('DEPLOY_DEFERRED: live position/order exists in '+str(state)+'; active service was not restarted')
             raise SystemExit(42)
+# Owner confirmed no exchange-side open orders. Preserve a byte-for-byte backup,
+# then clear only the stale local pending marker; never alter positions or switch.
+python3 - <<'PY'
+import json, os, shutil, tempfile
+from pathlib import Path
+ctl=Path('/var/lib/zl-futures-bot/live-control.json')
+if ctl.exists() and json.loads(ctl.read_text()).get('enabled') is not False:
+    raise SystemExit('DEPLOY_ABORT: live owner switch is not explicitly OFF')
+p=Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')
+if p.exists():
+    state=json.loads(p.read_text())
+    if state.get('live_positions'):
+        raise SystemExit('DEPLOY_ABORT: live positions exist; state untouched')
+    if state.get('pending'):
+        backup=p.with_name(p.name+'.pre-v5-stale-pending-backup')
+        if backup.exists():
+            raise SystemExit('DEPLOY_ABORT: pending backup already exists; manual review required')
+        shutil.copy2(p, backup)
+        state['pending']=None
+        fd,tmp=tempfile.mkstemp(prefix=p.name+'.',dir=str(p.parent))
+        try:
+            with os.fdopen(fd,'w') as out:
+                json.dump(state,out,separators=(',',':'))
+                out.flush(); os.fsync(out.fileno())
+            os.chmod(tmp,p.stat().st_mode)
+            os.replace(tmp,p)
+        finally:
+            if os.path.exists(tmp): os.unlink(tmp)
+        print('STALE_PENDING_CLEARED: original state backed up; positions preserved')
+    else:
+        print('NO_PENDING_MARKER: no state cleanup needed')
+else:
+    print('NO_LIVE_STATE_FILE: no state cleanup needed')
+PY
 print('DEPLOY_SAFE_RESTART_CHECK=PASS')
 PY
 bash futures-bot-v1/install_aliyun.sh

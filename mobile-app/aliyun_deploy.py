@@ -68,7 +68,8 @@ directory.joinpath("version.json").write_text(
     json.dumps({"commit":revision,"updateType":"web","apkReinstallRequired":False},separators=(",",":")))
 print("MOBILE_WEB_HOT_UPDATE_MARKER_READY=true")
 HOT_UPDATE
-NODE=/opt/zl-prediction-node/bin/node
+NODE=$(command -v node)
+test -x "$NODE"
 "$NODE" --check "$STAGE/app.js"
 "$NODE" --check "$STAGE/sw.js"
 python3 - "$STAGE" <<'PNG'
@@ -121,7 +122,7 @@ for i in range(a+len(host)-1,len(src)):
             break
 assert end is not None,'MOBILE_CADDY_HOST_UNCLOSED'
 block=src[a:end]
-assert 'basic_auth' in block and 'reverse_proxy 127.0.0.1:13001' in block, 'MOBILE_AUTH_OR_PRODUCTION_ROUTER_DRIFT'
+assert 'basic_auth' in block and 'reverse_proxy 127.0.0.1:10000' in block, 'MOBILE_AUTH_OR_PRODUCTION_ROUTER_DRIFT'
 assert '/event10' in block,'MOBILE_EVENT10_ROUTE_MISSING'
 marker='# ZL_UNIFIED_PWA_ROUTE_V1'
 if marker not in block:

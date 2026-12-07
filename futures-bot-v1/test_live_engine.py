@@ -8,6 +8,12 @@ import live_control
 import live_engine
 
 class LiveSwitchTests(unittest.TestCase):
+    def test_daily_two_loss_lock_only_latches_on_a_new_loss(self):
+        self.assertFalse(live_engine.should_latch_daily_loss_lock(False,2))
+        self.assertFalse(live_engine.should_latch_daily_loss_lock(False,3))
+        self.assertTrue(live_engine.should_latch_daily_loss_lock(True,2))
+        self.assertTrue(live_engine.should_latch_daily_loss_lock(True,3))
+
     def setUp(self):
         self.dir=tempfile.TemporaryDirectory()
         self.path=pathlib.Path(self.dir.name)/"live-control.json"

@@ -12,33 +12,50 @@ def main():
     from alibabacloud_swas_open20200601 import models as m
     from alibabacloud_tea_openapi import models as om
     client=Client(om.Config(access_key_id=key,access_key_secret=secret,endpoint="swas.ap-southeast-1.aliyuncs.com",region_id=REGION))
-    cmd=r"""python3 - <<'PY'
-import json
+    cmd=r"""set -e
+echo '===LIVE_API_STATUS==='
+python3 - <<'PY'
+import json,urllib.request
+try:
+ d=json.load(urllib.request.urlopen('http://127.0.0.1:10000/status',timeout=5))
+ c=d.get('control') or {}; p=d.get('preflight') or {}; ms=d.get('marketStream') or {}
+ out={k:d.get(k) for k in ('mode','workerRunning','workerError','liveWorkerRunning','liveWorkerError','liveTradingEnabled','halted','pendingOrderUncertain','dailyStopLosses','dailyStopLossLimit','exchangeAccess')}
+ out['control']={k:c.get(k) for k in ('entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction')}
+ out['preflight']={k:p.get(k) for k in ('authenticated','testOrderPermission','canEnableRealTrading','blocker')}
+ out['marketStream']={k:ms.get(k) for k in ('connected','fresh','markPriceStreamConnected')}
+ out['positionCount']=len(d.get('livePositions') or [])
+ out['liveSignal']={k:(d.get('liveSignal') or {}).get(k) for k in ('status','reason','updatedAt')}
+ print(json.dumps(out,ensure_ascii=False))
+except Exception as e: print('LIVE_API_STATUS_ERROR:',type(e).__name__,str(e)[:160])
+PY
+echo '===PERSISTED_RISK_STATE==='
+python3 - <<'PY'
+import json,os
 from pathlib import Path
-ctl=Path('/var/lib/zl-futures-bot/live-control.json')
-paths=[Path('/var/lib/zl-futures-bot/live-state.json'),Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')]
-enabled=None
-if ctl.exists():
- try: enabled=json.loads(ctl.read_text()).get('enabled')
- except Exception: enabled='UNREADABLE'
-print('READONLY_LIVE_SWITCH:',json.dumps(enabled))
+base=Path('/var/lib/zl-futures-bot')
+paths=[Path(os.environ.get('LIVE_STATE_FILE',base/'btcusdc-live-state.json')),base/'live-state.json']
 for p in paths:
  if not p.exists():
-  print('READONLY_STATE:',p.name,'exists=false'); continue
+  print(p.name, 'exists=false'); continue
  try:
-  s=json.loads(p.read_text()); positions=s.get('live_positions') or {}; pending=s.get('pending')
-  print('READONLY_STATE:',p.name,'exists=true','halt='+str(s.get('halt')),'halt_reason='+str(s.get('halt_reason')),'daily_stop_losses='+str(s.get('daily_stop_losses')),'day='+str(s.get('day')),'live_positions_count='+str(len(positions) if isinstance(positions,(dict,list)) else 'INVALID'),'live_positions_nonempty='+str(bool(positions)),'pending_nonempty='+str(bool(pending)),'state_parse=OK')
- except Exception as e: print('READONLY_STATE:',p.name,'exists=true','state_parse=ERROR:'+type(e).__name__)
+  s=json.loads(p.read_text())
+  positions=s.get('live_positions') or {}
+  print(p.name,json.dumps({'exists':True,'halt':s.get('halt'),'halt_reason':s.get('halt_reason'),'daily_stop_losses':s.get('daily_stop_losses'),'day':s.get('day'),'positions_count':len(positions) if isinstance(positions,(dict,list)) else 'INVALID','pending':bool(s.get('pending')),'history_tail':[{'reason':x.get('reason'),'net':x.get('net'),'at':x.get('at')} for x in (s.get('history') or [])[-5:] if isinstance(x,dict)]},ensure_ascii=False))
+ except Exception as e: print(p.name,'PARSE_ERROR',type(e).__name__)
+ctl=Path('/var/lib/zl-futures-bot/live-control.json')
+try: print('LIVE_SWITCH',json.dumps(json.loads(ctl.read_text()) if ctl.exists() else {'exists':False}))
+except Exception as e: print('LIVE_SWITCH_ERROR',type(e).__name__)
+from pathlib import Path
+for p in (Path('/var/lib/zl-futures-bot/control.json'),):
+ try:
+  v=json.loads(p.read_text()) if p.exists() else {}
+  print('STRATEGY_CONTROL',json.dumps({k:v.get(k) for k in ('entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction')},ensure_ascii=False))
+ except Exception as e: print('STRATEGY_CONTROL_ERROR',type(e).__name__)
 PY
-echo 'READONLY_SERVICE_ACTIVE:'
-systemctl is-active zl-futures-bot-paper.service || true
-echo 'READONLY_SERVICE_STATUS:'
-systemctl status zl-futures-bot-paper.service --no-pager -l | tail -n 35 || true
-echo 'READONLY_JOURNAL:'
-journalctl -u zl-futures-bot-paper.service -n 60 --no-pager -o short-iso 2>&1 | tail -n 60 || true
-echo 'READONLY_LISTEN:'
-ss -ltnp 2>/dev/null | grep ':10000' || true
-
+echo '===PROCESS_CONFIG==='
+systemctl show zl-futures-bot-paper.service -p ActiveState -p SubState -p ExecMainPID -p WorkingDirectory --no-pager || true
+echo '===RELEVANT_RECENT_LOGS==='
+journalctl -u zl-futures-bot-paper.service -n 200 --no-pager -o cat | grep -E 'futures_live_halted|daily_two|live_recovery|live_worker_failed|futures_live_cycle_error|futures_live_monitor_started|live_position' | tail -n 35 || true
 """
     try:
         r=client.run_command(m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,name="zl-futures-v1-readonly-state-diagnostic",type="RunShellScript",command_content=cmd,working_user="root",timeout=120))

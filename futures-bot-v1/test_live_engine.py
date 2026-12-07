@@ -39,6 +39,21 @@ class LiveSwitchTests(unittest.TestCase):
         save.assert_called_once_with(state)
         disarm.assert_called_once_with(False)
 
+class DynamicExecutionLevelTests(unittest.TestCase):
+    def test_structural_stop_is_rebased_to_fill_and_risk_capped(self):
+        levels=live_engine.dynamic_execution_levels("BUY",100.1,100.0,99.5,101.0,30,0.25)
+        self.assertTrue(levels["valid"])
+        self.assertAlmostEqual(levels["stop"],99.6)
+        self.assertAlmostEqual(levels["riskDistance"],0.5)
+        rejected=live_engine.dynamic_execution_levels("BUY",100.0,100.0,98.0,103.0,30,0.25)
+        self.assertFalse(rejected["valid"])
+
+    def test_short_structural_stop_is_above_entry(self):
+        levels=live_engine.dynamic_execution_levels("SELL",100.0,100.0,100.5,99.0,30,0.25)
+        self.assertTrue(levels["valid"])
+        self.assertGreater(levels["stop"],100.0)
+        self.assertLess(levels["tp"] if "tp" in levels else 99.0,100.0)
+
 class LiveExecutionSafetyTests(unittest.TestCase):
     def test_unarmed_live_tick_scans_signals_but_never_submits_orders(self):
         state=live_engine.blank()

@@ -1,4 +1,4 @@
-name: BTCUSDC Live-Paper Parity Checks
+name: BTCUSDC Micro Scalper Integration Checks
 on:
   push:
     branches: [fix/btcusdc-live-paper-parity-app-switch]
@@ -30,15 +30,19 @@ jobs:
         run: |
           node --check mobile-app/app.js
           node --test mobile-app/futures-paper-ui.test.mjs
-      - name: Assert live and paper strategy parity
+      - name: Assert Micro Scalper production integration and safety
         run: |
           python - <<'PY'
           from pathlib import Path
           live=Path('futures-bot-v1/live_engine.py').read_text()
           paper=Path('futures-bot-v1/bot.py').read_text()
-          assert 's=user_strategy(c30,c15,c5,c1)' in live
-          assert 's=user_strategy(api.candles(symbol,"30m",300)' in paper
-          assert 'bot.stop_price(s["side"],entry,leverage,0.25)' in live and 'stop_price(s["side"],price,lev,0.25)' in paper
+          assert 'from micro_scalper_v1 import' in live
+          assert 's=user_strategy(c15,c5,c3,c1)' in live
+          assert 'dynamic_execution_levels' in live
+          assert 'live_control.read()["enabled"]' in live
+          strategy=Path('futures-bot-v1/micro_scalper_v1.py').read_text()
+          assert 'BTCUSDC_MICRO_SCALPER_V1' in strategy
+          assert 'def _levels(' in strategy and 'def signal(' in strategy
           assert 'SYMBOLS=("BTCUSDC",)' in live
           installer=Path('futures-bot-v1/install_aliyun.sh').read_text()
           assert 'Environment=SYMBOLS=BTCUSDC' in installer
@@ -47,5 +51,5 @@ jobs:
           app=Path('mobile-app/app.js').read_text()
           assert 'futuresLiveControl(true)' in app and 'futuresLiveControl(false)' in app
           assert 'BTCUSDC' in Path('futures-bot-v1/serve.py').read_text()
-          print('BTCUSDC_LIVE_PAPER_PARITY=PASS')
+          print('BTCUSDC_MICRO_SCALPER_INTEGRATION=PASS')
           PY

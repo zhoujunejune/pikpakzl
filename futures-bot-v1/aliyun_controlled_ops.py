@@ -35,7 +35,7 @@ status)
  "$PY" - <<'PY2'
 import json,urllib.request
 p=json.load(urllib.request.urlopen("http://127.0.0.1:10000/status",timeout=5)); s=p.get("marketStream") or {}
-print("OPS_STATUS="+json.dumps({"halted":p.get("halted"),"haltReason":p.get("haltReason"),"dailyStopLosses":p.get("dailyStopLosses"),"dailyStopLossLimit":p.get("dailyStopLossLimit"),"liveTradingEnabled":p.get("liveTradingEnabled"),"workerRunning":p.get("workerRunning"),"marketFresh":s.get("fresh"),"markPriceStreamConnected":s.get("markPriceStreamConnected")},ensure_ascii=False))
+print("OPS_STATUS="+json.dumps({"halted":p.get("halted"),"haltReason":p.get("haltReason"),"dailyStopLosses":p.get("dailyStopLosses"),"dailyStopLossLimit":p.get("dailyStopLossLimit"),"liveTradingEnabled":p.get("liveTradingEnabled"),"workerRunning":p.get("workerRunning"),"marketFresh":s.get("fresh"),"markPriceStreamConnected":s.get("markPriceStreamConnected"),"strategyVersion":(p.get("liveSignal") or {}).get("strategyVersion"),"signalStatus":(p.get("liveSignal") or {}).get("status"),"signalReason":(p.get("liveSignal") or {}).get("reason")},ensure_ascii=False))
 PY2
  ;;
 unlock_daily_lock)

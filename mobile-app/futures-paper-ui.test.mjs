@@ -38,7 +38,7 @@ test("real trading requires explicit confirmation and retains two-loss protectio
   assert.ok(js.includes('futuresLiveControl(true)')&&js.includes('futuresLiveControl(false)'));
   assert.ok(js.includes('action:enabled?"live_on":"live_off"'));
   assert.ok(js.includes('" / 2"'));
-  assert.ok(js.includes('liveOn.disabled=futuresBusy||!liveReady||(s.liveHalted===true||s.halted===true)||liveEnabled'));
+  assert.ok(js.includes('liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||s.halted===true||liveEnabled'));
   assert.ok(js.includes('liveOff.disabled=futuresBusy||!liveReady||!liveEnabled'));
 });
 

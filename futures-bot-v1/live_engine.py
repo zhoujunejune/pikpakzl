@@ -166,7 +166,8 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Exchange did not confirm filled position")
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
-    stop,tp=float(s["stop"]),float(s["tp"])
+    stop=bot.stop_price(s["side"],entry,leverage,0.25)
+    tp=float(s["tp"])
     close_side="SELL" if s["side"]=="BUY" else "BUY"
     base={"algoType":"CONDITIONAL","symbol":sym,"side":close_side,
           "closePosition":"true","workingType":"MARK_PRICE"}
@@ -282,9 +283,10 @@ def tick(api,state,hedge):
             halt(state,"Live controls differ from the confirmed BTCUSDC paper profile")
             state["last_scan"].update({"status":"BLOCKED","reason":"实盘风控参数与确认配置不一致，已锁定"})
             persist(state);return
-        q=bot.quantity_for(wallet,price,s["distance"],market,
+        risk_distance=bot.full_margin_risk_distance(price,30,0.25)
+        q=bot.quantity_for(wallet,price,risk_distance,market,
                risk_fraction=0.25,margin_fraction=1.0,leverage=30,
-               cost_rate=2*bot.TAKER_FEE)
+               cost_rate=0.0)
         if q<=0:
             state["last_scan"].update({"status":"BLOCKED","reason":"可用 USDC 保证金或交易所最小下单量不足"})
             persist(state);continue

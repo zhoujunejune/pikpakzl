@@ -12,6 +12,26 @@ class RiskTests(unittest.TestCase):
         # 200 USDC, 30x, 25% equity risk; full-wallet margin is available.
         q=quantity_for(200, 100, 1, info)
         self.assertAlmostEqual(q,50)
+    def test_full_margin_25_percent_stop_and_sizing(self):
+        from bot import stop_price, full_margin_risk_distance
+        balance=200.0
+        entry=100.0
+        leverage=30
+        distance=full_margin_risk_distance(entry,leverage,0.25)
+        self.assertAlmostEqual(distance,entry*0.25/30)
+        long_stop=stop_price("BUY",entry,leverage,0.25)
+        short_stop=stop_price("SELL",entry,leverage,0.25)
+        self.assertAlmostEqual((entry-long_stop)/entry*leverage,0.25)
+        self.assertAlmostEqual((short_stop-entry)/entry*leverage,0.25)
+        info={"filters":[
+            {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001","maxQty":"1000"},
+            {"filterType":"MIN_NOTIONAL","notional":"5"}]}
+        qty=quantity_for(balance,entry,distance,info,
+                         risk_fraction=0.25,margin_fraction=1.0,
+                         leverage=leverage,cost_rate=0.0)
+        self.assertAlmostEqual(qty*entry/leverage,balance,places=3)
+        self.assertAlmostEqual((entry-long_stop)*qty,balance*0.25,places=3)
+
     def test_quantity_min_notional(self):
         info={"filters":[{"filterType":"MARKET_LOT_SIZE","stepSize":"1","minQty":"1","maxQty":"100"},
                          {"filterType":"MIN_NOTIONAL","notional":"100"}]}

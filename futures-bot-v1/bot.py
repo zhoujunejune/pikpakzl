@@ -429,7 +429,7 @@ def tick(api,state):
         log("symbol_unavailable_or_margin_mismatch",symbol=symbol)
         return
 
-    from mtf_strategy import signal as user_strategy
+    from mtf_strategy import signal as user_strategy, execution_levels as validate_execution_levels
     s=user_strategy(api.candles(symbol,"30m",300),api.candles(symbol,"15m"),
                     api.candles(symbol,"5m"),api.candles(symbol,"1m"))
     if not s:
@@ -437,10 +437,15 @@ def tick(api,state):
     signal_key=f'{symbol}-{s["candle_close"]}'
     if state["last_signals"].get(symbol)==signal_key:
         return
-    state["last_signals"][symbol]=signal_key
-    save(state)
-
     current=api.mark(symbol)
+    paper_levels=validate_execution_levels(s["side"],current,s["tp"],30,0.25)
+    if not paper_levels["valid"]:
+        log("paper_entry_blocked_by_execution_level_recheck",symbol=symbol,reason=paper_levels["reason"],
+            target=s["tp"],price=current,rewardRisk=paper_levels.get("rewardRisk"))
+        return
+    s["stop"]=paper_levels["stop"]
+    s["distance"]=paper_levels["riskDistance"]
+    s["reward_risk"]=paper_levels["rewardRisk"]
     wallet=float(state["balance"])
     free_margin=max(0.0,wallet-reserved_margin(positions_for_display(state),LEVERAGE))
     margin_fraction=min(1.0,free_margin/wallet) if wallet>0 else 0.0
@@ -452,6 +457,8 @@ def tick(api,state):
         log("skip_below_minimum_order",symbol=symbol)
         return
     paper_enter(api,state,s,quantity,leverage=30)
+    state["last_signals"][symbol]=signal_key
+    save(state)
 
 def main():
     api=API()

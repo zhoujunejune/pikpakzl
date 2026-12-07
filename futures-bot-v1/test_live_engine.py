@@ -52,7 +52,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
     def test_hedge_order_includes_long_and_exchange_stop_tp(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","price":100.0,
-            "distance":1.5,"stop":98.5,"tp":102.0,"candle_close":10,"strength":1}
+            "distance":1.5,"stop":97.5,"tp":103.0,"candle_close":10,"strength":1}
         p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1",
            "entryPrice":"100"}
         class Fake:
@@ -77,6 +77,8 @@ class LiveExecutionSafetyTests(unittest.TestCase):
             live_engine.enter(fake,state,s,1.0,
                 {"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},True,10)
         self.assertIsNone(state["pending"])
+        self.assertAlmostEqual(state["live_positions"]["BTCUSDC"]["stop"],97.5)
+        self.assertEqual(state["live_positions"]["BTCUSDC"]["tp"],103.0)
         self.assertEqual(len(state["live_positions"]["BTCUSDC"]["algo_ids"]),2)
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
         self.assertEqual([x[1]["type"] for x in fake.orders[1:]],

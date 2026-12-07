@@ -1,11 +1,18 @@
-"""BTCUSDC scalp V3: 30m primary trend, 15m weighted confirmation, 5m pullback/
-breakout-retest/continuation, then relaxed 1m momentum trigger. Closed candles only.
-TP/SL execution is deliberately outside this module and remains unchanged.
+"""BTCUSDC SCALP V5: price-location-first entries with shared paper/live rules.
+
+Uses the live forming Binance kline snapshots. Existing 30x / 25%-of-margin
+stop rule and the $120 structural target offset are preserved.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V4"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5"
 TP_OFFSET_USD = 120.0
+RANGE_LOOKBACK_15M = 32
+LOW_ZONE_MAX = 0.30
+HIGH_ZONE_MIN = 0.70
+MIN_REWARD_RISK = 1.0
+LEVERAGE = 30.0
+MARGIN_LOSS_FRACTION = 0.25
 
 
 def _ema(values, period):
@@ -50,216 +57,199 @@ def _trend_direction(rows, fast_period, slow_period, slope_lookback=3):
     return None, fast, slow
 
 
+def _price_location(rows, price, lookback=RANGE_LOOKBACK_15M):
+    sample = rows[-lookback:]
+    if len(sample) < lookback:
+        return None
+    low = min(float(row[3]) for row in sample)
+    high = max(float(row[2]) for row in sample)
+    width = high - low
+    if width <= 0:
+        return None
+    return {"low": low, "high": high, "position": (price - low) / width,
+            "width": width}
+
+
 def _five_minute_setup(rows, side):
-    """V4: keep the 30m/15m direction, but allow early 5m starts and shallow retests."""
+    """Require a rejection/reclaim near EMA9, not a late continuation breakout."""
+    closes = _series(rows)
+    ema9 = _ema(closes, 9)
+    ema21 = _ema(closes, 21)
+    volatility = _atr(rows, 14)
+    if None in (ema9, ema21, volatility) or volatility <= 0:
+        return None, ema9, ema21, volatility
+    last = rows[-1]
+    open_, high, low, close = map(float, (last[1], last[2], last[3], last[4]))
+    previous = rows[-2]
+    previous_close = float(previous[4])
+    candle_range = max(high - low, 1e-12)
+    close_position = (close - low) / candle_range
+    if side == "BUY":
+        touched_reclaim_zone = low <= ema9 + 0.25 * volatility
+        confirmed_rejection = (close > open_ and close > previous_close
+                               and close_position >= 0.60 and close > ema9)
+        setup = "5M_LOW_REJECTION_RECLAIM" if touched_reclaim_zone and confirmed_rejection else None
+    else:
+        touched_reclaim_zone = high >= ema9 - 0.25 * volatility
+        confirmed_rejection = (close < open_ and close < previous_close
+                               and close_position <= 0.40 and close < ema9)
+        setup = "5M_HIGH_REJECTION_RECLAIM" if touched_reclaim_zone and confirmed_rejection else None
+    return setup, ema9, ema21, volatility
+
+
+def _one_minute_confirm(rows, side):
+    """Confirm that the reversal is active without requiring a completed candle."""
     closes = _series(rows)
     ema9 = _ema(closes, 9)
     ema21 = _ema(closes, 21)
     previous_ema9 = _ema(closes[:-1], 9)
     volatility = _atr(rows, 14)
     if None in (ema9, ema21, previous_ema9, volatility) or volatility <= 0:
-        return None, ema9, ema21, volatility
-
+        return False, ema9, ema21, volatility
     last = rows[-1]
     open_, high, low, close = map(float, (last[1], last[2], last[3], last[4]))
-    # EMA9/21 crossover is no longer a mandatory gate. The higher-timeframe
-    # direction is already established; 5m needs directional price/slope context.
-    context_ok = (close > ema21 and (ema9 > previous_ema9 or close > ema9)) if side == "BUY" else (
-        close < ema21 and (ema9 < previous_ema9 or close < ema9))
-    if not context_ok:
-        return None, ema9, ema21, volatility
-
-    body = abs(close - open_)
-    candle_range = max(high - low, 1e-12)
-    body_ratio = body / candle_range
-    close_position = (close - low) / candle_range
-
-    # Shallow EMA9/EMA21 pullback: do not require price to reach EMA21 exactly.
-    if side == "BUY":
-        near_fast = ema9 - 0.35 * volatility <= low <= ema21 + 0.30 * volatility
-        if near_fast and close > ema9 and close > open_ and close_position >= 0.52:
-            return "5M_SHALLOW_PULLBACK", ema9, ema21, volatility
-    else:
-        near_fast = ema9 - 0.30 * volatility <= high <= ema21 + 0.35 * volatility
-        if near_fast and close < ema9 and close < open_ and close_position <= 0.48:
-            return "5M_SHALLOW_PULLBACK", ema9, ema21, volatility
-
-    # Keep the completed-candle breakout/retest structure, with a shorter
-    # 12-candle range and a valid retest within 1-3 closed candles.
-    first_break = max(12, len(rows) - 4)
-    for break_idx in range(first_break, len(rows) - 1):
-        retest_idx = len(rows) - 1
-        if not 1 <= retest_idx - break_idx <= 3:
-            continue
-        prior = rows[break_idx - 12:break_idx]
-        if len(prior) < 12:
-            continue
-        breakout = rows[break_idx]
-        retest = rows[retest_idx]
-        level = (max(float(x[2]) for x in prior) if side == "BUY"
-                 else min(float(x[3]) for x in prior))
-        bo_close = float(breakout[4])
-        rt_open, rt_high, rt_low, rt_close = map(
-            float, (retest[1], retest[2], retest[3], retest[4]))
-        if side == "BUY":
-            valid = (bo_close > level and rt_low <= level + 0.30 * volatility
-                     and rt_close > level and rt_close > rt_open
-                     and rt_close > ema9)
-        else:
-            valid = (bo_close < level and rt_high >= level - 0.30 * volatility
-                     and rt_close < level and rt_close < rt_open
-                     and rt_close < ema9)
-        if valid:
-            return "5M_BREAKOUT_RETEST", ema9, ema21, volatility
-
-    # Earlier trend-continuation trigger: modest body and close-location threshold.
     previous = rows[-2]
-    prev_high, prev_low = float(previous[2]), float(previous[3])
-    if side == "BUY":
-        continuation = (close > open_ and close > ema9 and close > prev_high
-                        and body_ratio >= 0.22 and close_position >= 0.55)
-    else:
-        continuation = (close < open_ and close < ema9 and close < prev_low
-                        and body_ratio >= 0.22 and close_position <= 0.45)
-    if continuation:
-        return "5M_TREND_CONTINUATION", ema9, ema21, volatility
-    return None, ema9, ema21, volatility
-
-
-def _one_minute_confirm(rows, side):
-    """V4: accept either a local breakout or a confirmed shallow EMA9 reclaim."""
-    closes = _series(rows)
-    ema9 = _ema(closes, 9)
-    ema21 = _ema(closes, 21)
-    volatility = _atr(rows, 14)
-    if None in (ema9, ema21, volatility) or volatility <= 0:
-        return False, ema9, ema21, volatility
-
-    last = rows[-1]
-    open_, high, low, close = map(float, (last[1], last[2], last[3], last[4]))
-    previous = rows[-4:-1]
-    prior_candle = rows[-2]
-    if len(previous) != 3:
-        return False, ema9, ema21, volatility
-    body = abs(close - open_)
+    previous_close = float(previous[4])
     candle_range = max(high - low, 1e-12)
-    body_ratio = body / candle_range
-    extension = abs(close - ema9)
     close_position = (close - low) / candle_range
-
+    extension = abs(close - ema9)
     if side == "BUY":
-        directional = close > ema9 and ema9 >= ema21 * 0.9995
-        breakout = (directional and close > max(float(x[2]) for x in previous)
-                    and close > open_ and body_ratio >= 0.20
-                    and close_position >= 0.55)
-        reclaim = (close > ema9 and close > open_
-                   and float(prior_candle[3]) <= ema9 + 0.25 * volatility
-                   and body_ratio >= 0.18 and close_position >= 0.55)
-        confirmed = (breakout or reclaim) and extension <= 2.5 * volatility
+        confirmed = (close > open_ and close > previous_close and close > ema9
+                     and ema9 > previous_ema9 and close_position >= 0.55
+                     and extension <= 1.5 * volatility)
     else:
-        directional = close < ema9 and ema9 <= ema21 * 1.0005
-        breakout = (directional and close < min(float(x[3]) for x in previous)
-                    and close < open_ and body_ratio >= 0.20
-                    and close_position <= 0.45)
-        reclaim = (close < ema9 and close < open_
-                   and float(prior_candle[2]) >= ema9 - 0.25 * volatility
-                   and body_ratio >= 0.18 and close_position <= 0.45)
-        confirmed = (breakout or reclaim) and extension <= 2.5 * volatility
+        confirmed = (close < open_ and close < previous_close and close < ema9
+                     and ema9 < previous_ema9 and close_position <= 0.45
+                     and extension <= 1.5 * volatility)
     return confirmed, ema9, ema21, volatility
+
+
+def execution_levels(side, entry, target, leverage=LEVERAGE,
+                     loss_fraction=MARGIN_LOSS_FRACTION):
+    """Return the exact configured stop and target reward/risk at a given entry."""
+    entry = float(entry)
+    target = float(target)
+    if entry <= 0 or leverage <= 0 or not 0 < loss_fraction < 1:
+        return {"valid": False, "reason": "无效的入场或风控参数"}
+    risk_distance = entry * loss_fraction / leverage
+    stop = entry - risk_distance if side == "BUY" else entry + risk_distance
+    reward_distance = target - entry if side == "BUY" else entry - target
+    rr = reward_distance / risk_distance if risk_distance > 0 else 0.0
+    if reward_distance <= 0:
+        return {"valid": False, "reason": "止盈目标不在预期交易方向", "stop": stop,
+                "riskDistance": risk_distance, "rewardDistance": reward_distance,
+                "rewardRisk": rr}
+    if rr < MIN_REWARD_RISK:
+        return {"valid": False, "reason": f"潜在盈亏比不足（{rr:.2f}:1，最低{MIN_REWARD_RISK:.1f}:1）",
+                "stop": stop, "riskDistance": risk_distance,
+                "rewardDistance": reward_distance, "rewardRisk": rr}
+    return {"valid": True, "stop": stop, "riskDistance": risk_distance,
+            "rewardDistance": reward_distance, "rewardRisk": rr}
+
 
 def _evaluate(c30, c15, c5, c1):
     counts = {"30m": len(c30), "15m": len(c15), "5m": len(c5), "1m": len(c1)}
-    minimums = {"30m": 55, "15m": 23, "5m": 30, "1m": 25}
+    minimums = {"30m": 55, "15m": max(23, RANGE_LOOKBACK_15M),
+                "5m": 30, "1m": 25}
     insufficient = [f"{tf}数据不足（{counts[tf]}/{minimums[tf]}根K线）"
                     for tf in minimums if counts[tf] < minimums[tf]]
     if insufficient:
         checks = {
             "30m趋势": (f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待计算"),
-            "15m趋势确认": (f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "等待30分钟方向"),
-            "5m入场形态": (f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "等待前置趋势确认"),
-            "1m入场确认": (f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待5分钟形态确认"),
+            "15m趋势确认": (f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "等待价格位置"),
+            "5m入场形态": (f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "等待前置确认"),
+            "1m入场确认": (f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待5分钟反转"),
         }
         return {"checks": checks, "side": None, "setup": None, "signal": None,
                 "data_error": "；".join(insufficient)}
 
-    side, ema20_30, ema50_30 = _trend_direction(c30, 20, 50)
-    checks = {
-        "30m趋势": ("通过：多头" if side == "BUY" else
-                    "通过：空头" if side == "SELL" else "未满足：EMA20/EMA50方向或EMA50斜率不一致")
-    }
+    price = float(c1[-1][4])
+    trend30, ema20_30, ema50_30 = _trend_direction(c30, 20, 50)
+    checks = {"30m趋势": ("通过：多头环境" if trend30 == "BUY" else
+                          "通过：空头环境" if trend30 == "SELL" else
+                          "通过：震荡/方向不明确，按15分钟高低位判断")}
 
-    side15, ema20_15, _ = _trend_direction(c15, 20, 50)
-    # 30m remains the directional anchor. 15m is a weighted context signal,
-    # not a hard veto: aligned supports; neutral/opposed is disclosed for review.
-    confirm15 = side is not None and ema20_15 is not None
-    if side is None or ema20_15 is None:
-        checks["15m趋势确认"] = "未满足：缺少有效15分钟趋势数据"
-        trend15_state = "UNAVAILABLE"
-    elif side15 == side:
-        checks["15m趋势确认"] = "通过：与30分钟同向（增强确认）"
-        trend15_state = "ALIGNED"
-    elif side15 is None:
-        checks["15m趋势确认"] = "辅助：15分钟方向不明确，不单独拦截"
-        trend15_state = "NEUTRAL"
+    location = _price_location(c15, price)
+    if location is None:
+        checks["15m趋势确认"] = "未满足：15分钟区间数据无效"
+        side = None
+    elif location["position"] <= LOW_ZONE_MAX:
+        side = "BUY"
+        checks["15m趋势确认"] = f"通过：低位区域（区间位置{location['position']:.0%}），寻找做多"
+    elif location["position"] >= HIGH_ZONE_MIN:
+        side = "SELL"
+        checks["15m趋势确认"] = f"通过：高位区域（区间位置{location['position']:.0%}），寻找做空"
     else:
-        checks["15m趋势确认"] = "辅助：15分钟与30分钟暂时背离，降低信号置信度"
-        trend15_state = "OPPOSED"
+        side = None
+        checks["15m趋势确认"] = f"未满足：价格处于区间中部（{location['position']:.0%}），不追单"
+
+    # A strong opposing 30m regime is a veto; neutral regimes allow a location-based setup.
+    if side is not None and trend30 is not None and trend30 != side:
+        checks["15m趋势确认"] = "未满足：价格位置与30分钟主趋势冲突，暂不逆势开仓"
+        side = None
+
+    side15, ema20_15, ema50_15 = _trend_direction(c15, 20, 50)
+    if side is not None and side15 is not None and side15 != side:
+        checks["15m趋势确认"] += "；15分钟均线方向背离，等待反转确认"
 
     setup = None
     ema9_5 = ema21_5 = atr5 = None
-    if side is not None and confirm15:
+    if side is not None:
         setup, ema9_5, ema21_5, atr5 = _five_minute_setup(c5, side)
     checks["5m入场形态"] = ("通过：" + setup if setup else
-                           "未满足：等待5分钟浅回踩、启动突破或趋势延续")
+                           "未满足：等待价格触及EMA9附近并出现反转K线")
 
     confirmed = False
     ema9_1 = ema21_1 = atr1 = None
-    if side is not None and confirm15 and setup:
+    if side is not None and setup:
         confirmed, ema9_1, ema21_1, atr1 = _one_minute_confirm(c1, side)
-    checks["1m入场确认"] = ("通过：多头动能确认" if confirmed and side == "BUY" else
-                           "通过：空头动能确认" if confirmed and side == "SELL" else
-                           "未满足：等待1分钟局部突破或EMA9浅回踩反弹确认")
+    checks["1m入场确认"] = ("通过：低位反弹动能确认" if confirmed and side == "BUY" else
+                           "通过：高位回落动能确认" if confirmed and side == "SELL" else
+                           "未满足：等待1分钟反转动能确认")
 
     signal_data = None
-    if side is not None and confirm15 and setup and confirmed:
-        sr = c15[-5:]
-        resistance = max(float(x[2]) for x in sr)
-        support = min(float(x[3]) for x in sr)
-        target = resistance - TP_OFFSET_USD if side == "BUY" else support + TP_OFFSET_USD
-        price = float(c1[-1][4])
-        # Preserve the existing target formula; reject only a target on the wrong side.
-        stop = (min(float(x[3]) for x in c5[-6:]) if side == "BUY"
-                else max(float(x[2]) for x in c5[-6:]))
-        target_valid = target > price if side == "BUY" else target < price
-        stop_valid = stop < price if side == "BUY" else stop > price
-        if target_valid and stop_valid:
+    target = None
+    levels = None
+    if side is not None and setup and confirmed and location:
+        target = (location["high"] - TP_OFFSET_USD if side == "BUY"
+                  else location["low"] + TP_OFFSET_USD)
+        levels = execution_levels(side, price, target)
+        if levels["valid"]:
+            candle_time = int(c1[-1][0])
             signal_data = {
                 "symbol": "BTCUSDC", "side": side, "price": price,
-                "stop": stop, "tp": target, "distance": abs(price - stop),
-                "candle_close": int(c1[-1][6]), "setup": setup,
-                "setup_id": f"{STRATEGY_VERSION}-{side}-{int(c1[-1][6])}",
+                "stop": levels["stop"], "tp": target,
+                "distance": levels["riskDistance"],
+                "candle_close": candle_time, "setup": setup,
+                "setup_id": f"{STRATEGY_VERSION}-{side}-{candle_time}",
                 "strategy_version": STRATEGY_VERSION,
                 "snapshot": {
                     "ema20_30m": ema20_30, "ema50_30m": ema50_30,
-                    "ema20_15m": ema20_15, "trend15_state": trend15_state, "ema9_5m": ema9_5,
-                    "ema21_5m": ema21_5, "ema9_1m": ema9_1,
-                    "ema21_1m": ema21_1, "support15m": support,
-                    "resistance15m": resistance, "target15m": target,
-                    "stop5m_structure": stop, "entry1m": price
+                    "ema20_15m": ema20_15, "ema50_15m": ema50_15,
+                    "trend30": trend30, "trend15": side15,
+                    "rangeLow15m": location["low"], "rangeHigh15m": location["high"],
+                    "rangePosition15m": location["position"], "target15m": target,
+                    "stopConfigured": levels["stop"], "entry1m": price,
+                    "rewardRisk": levels["rewardRisk"],
                 }
             }
+            checks["目标方向校验"] = f"通过：目标方向正确，预期盈亏比{levels['rewardRisk']:.2f}:1"
         else:
-            checks["目标方向校验"] = "未满足：原有15分钟目标不在预期交易方向"
+            checks["目标方向校验"] = "未满足：" + levels["reason"]
+    elif side is not None and setup and confirmed:
+        checks["目标方向校验"] = "未满足：15分钟价格区间不可用"
 
-    return {"checks": checks, "side": side, "setup": setup,
-            "signal": signal_data, "ema20_30m": ema20_30,
-            "ema50_30m": ema50_30, "ema20_15m": ema20_15, "trend15_state": trend15_state,
+    return {"checks": checks, "side": side, "setup": setup, "signal": signal_data,
+            "ema20_30m": ema20_30, "ema50_30m": ema50_30,
+            "ema20_15m": ema20_15, "ema50_15m": ema50_15,
+            "trend15_state": side15 or "NEUTRAL",
+            "range_position_15m": location["position"] if location else None,
+            "target": target, "execution_levels": levels,
             "ema9_5m": ema9_5, "ema21_5m": ema21_5,
             "ema9_1m": ema9_1, "ema21_1m": ema21_1}
 
 
 def signal(c30, c15, c5, c1, now_ms=None):
-    # Use the newest row, including the currently-forming Binance kline.
     return _evaluate(c30, c15, c5, c1)["signal"]
 
 
@@ -277,19 +267,20 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
                   if value is not None else None) for key, value in closes.items()}
     unmet = [f"{key}：{value}" for key, value in checks.items()
              if not value.startswith("通过")]
-    if not evaluation.get("checks"):
-        reason = evaluation.get("data_error") or "数据不足：四个周期需要更多已收盘K线"
-    elif evaluation.get("signal"):
-        reason = "四周期条件通过，形成候选信号"
+    if evaluation.get("signal"):
+        reason = "V5价格位置与四周期入场条件通过，形成候选信号"
     elif unmet:
         reason = "；".join(unmet)
     else:
-        reason = "等待四周期条件确认"
+        reason = evaluation.get("data_error") or "等待价格位置和反转条件"
     return {"status": "WAIT", "reason": reason, "checks": checks,
             "klineCount": counts, "candleCloseAt": closes,
-            "candleAgeSeconds": ages, "requiredKlines": {"30m": 55, "15m": 23, "5m": 30, "1m": 25},
-            "side": evaluation.get("side"),
-            "setup": evaluation.get("setup"),
+            "candleAgeSeconds": ages,
+            "requiredKlines": {"30m": 55, "15m": RANGE_LOOKBACK_15M, "5m": 30, "1m": 25},
+            "side": evaluation.get("side"), "setup": evaluation.get("setup"),
+            "rangePosition15m": evaluation.get("range_position_15m"),
+            "targetPrice": evaluation.get("target"),
+            "executionLevels": evaluation.get("execution_levels"),
             "ema20_30m": evaluation.get("ema20_30m"),
             "ema50_30m": evaluation.get("ema50_30m"),
             "ema20_15m": evaluation.get("ema20_15m"),
@@ -298,3 +289,8 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
             "ema9_1m": evaluation.get("ema9_1m"),
             "ema21_1m": evaluation.get("ema21_1m"),
             "last1mClose": float(d[-1][4]) if d else None}
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()

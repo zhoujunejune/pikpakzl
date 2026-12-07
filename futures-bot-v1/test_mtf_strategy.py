@@ -1,5 +1,6 @@
 import unittest
-from mtf_strategy import _atr, _five_minute_setup, _one_minute_confirm, signal, diagnose, STRATEGY_VERSION
+from mtf_strategy import (_atr, _five_minute_setup, _one_minute_confirm, _price_location,
+                          execution_levels, signal, diagnose, STRATEGY_VERSION)
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
 
@@ -39,13 +40,13 @@ class MtfStrategyTests(unittest.TestCase):
         result = diagnose(flat(10, 1800000), flat(10, 900000),
                           flat(10, 300000), flat(10, 60000), now_ms=now)
         self.assertIn("数据不足：10/55根", result["checks"]["30m趋势"])
-        self.assertIn("数据不足：10/23根", result["checks"]["15m趋势确认"])
+        self.assertIn("数据不足：10/32根", result["checks"]["15m趋势确认"])
         self.assertIn("数据不足：10/30根", result["checks"]["5m入场形态"])
         self.assertIn("数据不足：10/25根", result["checks"]["1m入场确认"])
         self.assertIn("数据不足", result["reason"])
 
-    def test_strategy_version_is_v2(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V4")
+    def test_strategy_version_is_v5(self):
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, STRATEGY_VERSION)
 
     def test_flat_market_does_not_force_trade(self):
@@ -63,15 +64,32 @@ class MtfStrategyTests(unittest.TestCase):
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
         self.assertNotEqual(setup, "5M_BREAKOUT_RETEST")
 
-    def test_five_minute_trend_continuation_setup_is_accepted(self):
-        rows = []
-        for i in range(40):
-            close = 90000 + i * 2
-            open_ = close - 1.0
-            rows.append(candle(i * 300000, open_, close + 0.2,
-                               open_ - 0.2, close, 300000))
+    def test_five_minute_requires_low_area_rejection_not_late_continuation(self):
+        rows = [candle(i * 300000, 1000, 1001, 999, 1000, 300000)
+                for i in range(39)]
+        rows.append(candle(39 * 300000, 1000, 1004, 999, 1003, 300000))
         setup, _, _, _ = _five_minute_setup(rows, "BUY")
-        self.assertEqual(setup, "5M_TREND_CONTINUATION")
+        self.assertEqual(setup, "5M_LOW_REJECTION_RECLAIM")
+
+    def test_price_location_classifies_low_and_high_zones(self):
+        rows = [candle(i * 900000, 100, 110, 90, 100, 900000)
+                for i in range(32)]
+        self.assertLessEqual(_price_location(rows, 95)["position"], 0.30)
+        self.assertGreaterEqual(_price_location(rows, 105)["position"], 0.70)
+
+    def test_fixed_stop_matches_confirmed_25_percent_margin_loss_rule(self):
+        long_levels = execution_levels("BUY", 48000, 49000)
+        short_levels = execution_levels("SELL", 48000, 47000)
+        self.assertTrue(long_levels["valid"])
+        self.assertTrue(short_levels["valid"])
+        self.assertAlmostEqual(long_levels["stop"], 47600)
+        self.assertAlmostEqual(short_levels["stop"], 48400)
+        self.assertGreaterEqual(long_levels["rewardRisk"], 1.0)
+
+    def test_target_wrong_side_or_reward_risk_too_small_is_rejected(self):
+        self.assertFalse(execution_levels("BUY", 100, 99)["valid"])
+        self.assertFalse(execution_levels("SELL", 100, 101)["valid"])
+        self.assertFalse(execution_levels("BUY", 100, 100.5)["valid"])
 
     def test_one_minute_rejects_non_directional_candle(self):
         rows = []

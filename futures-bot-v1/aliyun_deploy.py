@@ -66,8 +66,12 @@ if p.exists():
     if state.get('pending'):
         backup=p.with_name(p.name+'.pre-v5-stale-pending-backup')
         if backup.exists():
-            raise SystemExit('DEPLOY_ABORT: backup already exists; refusing to overwrite')
-        shutil.copy2(p,backup)
+            archived=json.loads(backup.read_text())
+            if (archived.get('pending') or {}).get('clientId') != state['pending'].get('clientId'):
+                raise SystemExit('DEPLOY_ABORT: existing backup belongs to a different pending order')
+            print('PENDING_ORDER_BACKUP_MATCHES_CURRENT_INTENT')
+        else:
+            shutil.copy2(p,backup)
         state['pending']=None
         fd,tmp=tempfile.mkstemp(prefix=p.name+'.',dir=str(p.parent))
         try:

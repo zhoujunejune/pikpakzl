@@ -296,13 +296,14 @@ def _evaluate(c30, c15, c5, c1):
     if side is not None and setup and confirmed and range15:
         # First retain the requested offset target; if it points the wrong way,
         # fall back to the nearest 15m structural resistance/support without offset.
-        target = range15["high"] if side == "BUY" else range15["low"]
-        target_source = "15m阻力位" if side == "BUY" else "15m支撑位"
+        target = range15["high"] - 120.0 if side == "BUY" else range15["low"] + 120.0
+        target_source = "15m区间偏移目标"
         levels = execution_levels(side, price, target)
         if not levels["valid"] and "止盈目标不在预期交易方向" in levels["reason"]:
             structural = _structural_target_15m(c15, side, price)
             if structural is not None:
                 target = structural
+                target_source = "15m阻力位" if side == "BUY" else "15m支撑位"
                 levels = execution_levels(side, price, target)
         if levels["valid"]:
             candle_time = int(c1[-1][0])

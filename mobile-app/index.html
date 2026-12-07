@@ -194,8 +194,8 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
  <div class="mini" id="eConnectionDetail" role="status" aria-live="polite">正在核验信号接口…</div>
 </section>
 <section id="panel-futures" class="section-panel" aria-label="BTCUSDC永续机器人">
- <h1 class="hi">BTCUSDC 永续</h1>
- <p class="desc">独立自动交易模块 · 与十分钟事件信号分开运行</p>
+ <h1 class="hi">BTCUSDC 实盘</h1>
+ <p class="desc">仅显示真实账户、实盘信号与交易状态</p>
  <div class="card">
   <div class="card-top"><div class="card-title">机器人运行状态</div><span class="pill" id="futuresState">连接中</span></div>
   <div class="kvline"><span class="label">交易品种</span><span class="value">BTCUSDC 永续</span></div>
@@ -205,30 +205,8 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <div class="kvline"><span class="label">交易所连接</span><span class="value" id="futuresExchange">读取中</span></div>
   <div class="message" id="futuresNotice" role="status" aria-live="polite">正在连接永续机器人服务…</div>
   <button class="btn full" id="futuresRefresh" type="button" style="margin-top:12px">刷新机器人状态</button>
-  <div class="futures-control-actions">
-   <button class="btn primary" id="futuresResume" type="button" disabled>开启模拟交易</button>
-   <button class="btn danger" id="futuresPause" type="button" disabled>关闭模拟交易</button>
-  </div>
-  <p class="site-footnote">关闭后停止模拟新开仓；已有模拟持仓继续按止盈止损管理。</p>
   <div class="futures-control-actions"><button class="btn primary" id="futuresLiveOn" type="button" disabled>开启实盘</button><button class="btn danger" id="futuresLiveOff" type="button" disabled>关闭实盘</button></div>
-  <p class="site-footnote">实盘默认关闭。开启后按同一 BTCUSDC 策略、30倍杠杆和25%单笔风险预算下真实订单；关闭只停止新开仓，已有持仓保护单继续有效。</p>
- </div>
- <div class="card paper-wallet" id="futuresPaperWalletCard">
-  <div class="card-top"><div class="card-title">模拟账户余额</div><span class="pill" id="futuresPaperStatus">读取中</span></div>
-  <div class="paper-equity">
-   <small>模拟账户权益（余额 + 浮动盈亏）</small>
-   <strong id="futuresPaperEquity">—</strong>
-   <span>USDC · 独立模拟账本，不是真实币安资金</span>
-  </div>
-  <div class="paper-wallet-grid">
-   <div class="paper-wallet-item"><small>模拟初始本金</small><strong id="futuresPaperStarting">—</strong></div>
-   <div class="paper-wallet-item"><small>模拟账面余额</small><strong id="futuresPaperBalance">—</strong></div>
-   <div class="paper-wallet-item"><small>可用模拟余额</small><strong id="futuresPaperFree">—</strong></div>
-   <div class="paper-wallet-item"><small>已占用保证金</small><strong id="futuresPaperReserved">—</strong></div>
-   <div class="paper-wallet-item"><small>持仓浮动盈亏</small><strong id="futuresPaperUnrealized">—</strong></div>
-   <div class="paper-wallet-item"><small>累计已实现盈亏</small><strong id="futuresPaperRealized">—</strong></div>
-  </div>
-  <p class="paper-wallet-note" id="futuresPaperNote">模拟本金 50 USDC；机器人只交易 BTCUSDC。余额与真实币安钱包完全分开。</p>
+  <p class="site-footnote">实盘开关只控制新开仓；关闭不会强制平掉已有持仓，交易所保护单继续有效。</p>
  </div>
  <div class="card" id="futuresRealWalletCard">
   <div class="card-top"><div class="card-title">币安真实账户余额</div><span class="pill" id="futuresWalletState">读取中</span></div>
@@ -250,7 +228,7 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <div class="kvline"><span class="label">单笔风险预算</span><span class="value" id="futuresRisk">0.25%</span></div>
   <div class="kvline"><span class="label">每日亏损限制</span><span class="value">1%</span></div>
   <div class="kvline"><span class="label">连续亏损保护</span><span class="value" id="futuresLossStreak">实盘风控验收中</span></div>
-  <div class="kvline"><span class="label">今日开仓次数（纸面）</span><span class="value" id="futuresDailyEntries">—</span></div>
+  <div class="kvline"><span class="label">今日开仓次数</span><span class="value" id="futuresDailyEntries">—</span></div>
   <p class="site-footnote">杠杆是保证金上限，不用于放大风险预算；实际下单量由止损距离、交易所数量步进和可用保证金共同决定。</p>
  </div>
  <div class="card">

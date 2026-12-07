@@ -57,7 +57,30 @@ class MicroScalperTests(unittest.TestCase):
         one.append(candle(30*60000,1000.68,1001.5,1000.6,1001.4,duration=60000))
         self.assertTrue(_trigger_1m(one,"BUY")[0])
 
-    def test_version(self):
-        self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V2")
+
+    def test_v3_1m_trigger_can_enter_without_5m_pattern(self):
+        c15=trend(40,900000,start=1000,step=.2)
+        c3=trend(40,180000,start=1000,step=.2)
+        c5=[candle(i*300000,1000,1000.1,999.9,1000,duration=300000) for i in range(40)]
+        c1=trend(40,60000,start=1000,step=.2)
+        c1.append(candle(40*60000,1007.8,1009.0,1007.7,1008.8,duration=60000))
+        result=signal(c15,c5,c3,c1)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["strategy_version"],"BTCUSDC_MICRO_SCALPER_V3")
+        self.assertIn("1m",result["setup"])
+        self.assertGreater(result["tp"],result["price"])
+        self.assertLess(result["stop"],result["price"])
+
+    def test_v3_5m_and_3m_are_context_not_dual_hard_gates(self):
+        c15=trend(40,900000,start=1000,step=.2)
+        c3=trend(40,180000,start=1000,step=.2)
+        c5=[candle(i*300000,1000,1000.1,999.9,1000,duration=300000) for i in range(40)]
+        c1=trend(40,60000,start=1000,step=.2)
+        c1.append(candle(40*60000,1007.8,1009.0,1007.7,1008.8,duration=60000))
+        result=diagnose(c15,c5,c3,c1)
+        self.assertEqual(result["status"],"SIGNAL")
+        self.assertIn("不作为单独开仓门槛",result["checks"]["5m辅助"])
+\n    def test_version(self):
+        self.assertEqual(VERSION,"BTCUSDC_MICRO_SCALPER_V3")
 
 if __name__=="__main__": unittest.main()

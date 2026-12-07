@@ -59,6 +59,11 @@ def matching_position(exchange_positions,trade):
            p.get("positionSide","BOTH")==trade.get("positionSide","BOTH")
         and abs(float(p.get("positionAmt",0)))>0),None)
 
+def should_latch_daily_loss_lock(is_stop_loss,daily_stop_losses):
+    """Only a newly observed net-loss close may latch the two-loss daily lock."""
+    return bool(is_stop_loss) and int(daily_stop_losses)>=2
+
+
 def halt(state,reason):
     state["halt"]=True
     state["halt_reason"]=str(reason)[:180]
@@ -114,7 +119,7 @@ def reconcile(api,state,hedge):
                      "at":int(time.time())})
             state["history"]=state["history"][-300:]
             del owned[sym]
-            if state["daily_stop_losses"]>=2:
+            if should_latch_daily_loss_lock(is_stop_loss,state["daily_stop_losses"]):
                 state["halt"]=True
                 state["halt_reason"]="daily_two_stop_losses"
                 live_control.save_enabled(False)

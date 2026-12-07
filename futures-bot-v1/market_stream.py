@@ -5,7 +5,7 @@ import time
 
 import websocket
 
-BASE = "wss://fstream.binance.com/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade"
+BASE = "wss://fstream.binance.com/market/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade"
 
 
 class MarketStream:

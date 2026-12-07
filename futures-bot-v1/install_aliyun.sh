@@ -56,6 +56,7 @@ User=zlbot
 Group=zlbot
 WorkingDirectory=$SRC
 Environment=MODE=live
+Environment=ENABLE_LIVE_ENGINE=true
 Environment=ALLOW_REAL_TRADING=I_ACCEPT_REAL_TRADING
 Environment=DURABLE_STORAGE_CONFIRMED=YES
 Environment=LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json

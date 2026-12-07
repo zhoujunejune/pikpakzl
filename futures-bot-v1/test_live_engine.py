@@ -30,16 +30,23 @@ class LiveSwitchTests(unittest.TestCase):
         self.assertEqual(live_engine.position_side("BUY",False),"BOTH")
 
 class LiveExecutionSafetyTests(unittest.TestCase):
-    def test_unarmed_live_tick_never_contacts_order_exchange(self):
+    def test_unarmed_live_tick_scans_signals_but_never_submits_orders(self):
         state=live_engine.blank()
         api=MagicMock()
+        api.info.return_value={"BTCUSDC":{"status":"TRADING","contractType":"PERPETUAL","marginAsset":"USDC"}}
+        api.candles.return_value=[[0,1,1,1,100,1,0,0,0,0,0,0]]*100
         controls={"entry_enabled":True,"emergency_stop":False,
             "leverage":30,"risk_fraction":.25,"max_margin_fraction":1.0}
         with patch.object(live_engine,"read_control",return_value=controls), \
              patch.object(live_engine.live_control,"read",return_value={"enabled":False}), \
              patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)), \
+             patch.object(live_engine,"user_strategy",return_value=None), \
+             patch.object(live_engine,"strategy_diagnose",return_value={"note":"等待均线条件"}), \
              patch.object(live_engine,"persist",return_value=None):
             live_engine.tick(api,state,True)
+        self.assertEqual(api.candles.call_count,4)
+        self.assertEqual(state["last_scan"]["status"],"WAIT")
+        self.assertIn("等待",state["last_scan"]["reason"])
         api.call.assert_not_called()
         api.positions.assert_not_called()
     def test_hedge_order_includes_long_and_exchange_stop_tp(self):

@@ -122,6 +122,41 @@ jobs:
                   assert response.status==200 and needle in body,(path,response.status)
               print('MOBILE_APP_PUBLIC_ASSET_OK',path)
           print('MOBILE_APP_PUBLIC_AUTHENTICATED_TESTS_PASS')
+          import json,time
+          def get_json(path):
+              req=urllib.request.Request(base+path,headers={
+                  'Authorization':'Basic '+basic,'Cache-Control':'no-store'})
+              with urllib.request.urlopen(req,timeout=20) as response:
+                  assert response.status==200
+                  return json.load(response)
+          status=get_json('/futures/status')
+          assert status.get('mode')=='live', status.get('mode')
+          assert status.get('liveTradingEnabled') is False
+          control=status.get('liveControl') or {}
+          assert control.get('enabled') is False
+          assert status.get('workerRunning') is True, status.get('workerError')
+          scan=status.get('liveSignal') or {}
+          assert scan.get('symbol')=='BTCUSDC', scan
+          assert scan.get('status') in ('WAIT','SIGNAL'), scan
+          updated=int(scan.get('updatedAt') or 0)
+          assert updated and time.time()-updated < 180, scan
+          print('BTCUSDC_LIVE_SCANNER_OK=true')
+          print('BTCUSDC_SCAN_STATUS='+scan['status'])
+          print('BTCUSDC_SIGNAL_SCAN_UPDATED_AT='+str(updated))
+          off_payload=json.dumps({'action':'live_off'}).encode()
+          off_req=urllib.request.Request(base+'/futures/api/control',
+              data=off_payload,method='POST',headers={
+                  'Authorization':'Basic '+basic,'Origin':base,
+                  'Content-Type':'application/json','X-ZL-Control':'v1',
+                  'Sec-Fetch-Site':'same-origin','Cache-Control':'no-store'})
+          with urllib.request.urlopen(off_req,timeout=18) as response:
+              reply=json.load(response)
+              assert response.status==200 and reply.get('ok') is True,reply
+          after=get_json('/futures/status')
+          assert after.get('liveTradingEnabled') is False
+          assert (after.get('liveControl') or {}).get('enabled') is False
+          print('BTCUSDC_LIVE_OFF_CONTROL_API_OK=true')
+          print('BTCUSDC_REAL_ORDERS_SUBMITTED=false')
           PY
 
   report:

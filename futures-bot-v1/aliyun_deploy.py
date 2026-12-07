@@ -92,6 +92,7 @@ export MODE=live ENABLE_LIVE_ENGINE=true ALLOW_REAL_TRADING=I_ACCEPT_REAL_TRADIN
 export LIVE_CONTROL_FILE=/var/lib/zl-futures-bot/live-control.json
 export LIVE_STATE_FILE=/var/lib/zl-futures-bot/btcusdc-live-state.json
 export CONTROL_FILE=/var/lib/zl-futures-bot/control.json
+export STATE_FILE=/var/lib/zl-futures-bot/live-state.json
 cd "$RELEASE"
 PYTHONPATH="$RELEASE/futures-bot-v1" /opt/zl-futures-bot/venv/bin/python - <<'PY'
 import datetime as dt

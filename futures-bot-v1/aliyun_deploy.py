@@ -36,15 +36,18 @@ def main():
     cmd=f"""#!/bin/bash
 set -Eeuo pipefail
 ROOT=/opt/zl-futures-bot
-mkdir -p "$ROOT"
-if [ -d "$ROOT/src/.git" ]; then
-  git -C "$ROOT/src" fetch --depth=1 origin {BRANCH}
+RELEASE="$ROOT/releases/{sha}"
+mkdir -p "$ROOT/releases"
+# Deploy into an immutable release directory. Never reuse or overwrite the legacy src directory.
+if [ -d "$RELEASE/.git" ]; then
+  git -C "$RELEASE" fetch --depth=1 origin {BRANCH}
 else
-  git clone --depth 1 --branch {BRANCH} {REPO} "$ROOT/src"
+  test ! -e "$RELEASE" || { echo "DEPLOY_ABORT: release path exists but is not a git checkout"; exit 44; }
+  git clone --depth 1 --branch {BRANCH} {REPO} "$RELEASE"
 fi
-git -C "$ROOT/src" checkout --force --detach {sha}
-test "$(git -C "$ROOT/src" rev-parse HEAD)" = "{sha}"
-cd "$ROOT/src"
+git -C "$RELEASE" checkout --force --detach {sha}
+test "$(git -C "$RELEASE" rev-parse HEAD)" = "{sha}"
+cd "$RELEASE"
 python3 - <<'PY'
 import json
 from pathlib import Path

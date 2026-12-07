@@ -4,6 +4,7 @@ on:
     branches: [feature/haipai-btcusdc-futures-integration-20261206]
     paths:
       - 'mobile-app/**'
+      - 'futures-bot-v1/**'
       - '.github/workflows/zl-unified-mobile-app.yml'
   workflow_dispatch:
 permissions:
@@ -25,7 +26,9 @@ jobs:
       - name: Validate app JS, service worker, install metadata and deploy shell
         run: |
           node --check mobile-app/app.js
-                    node --test mobile-app/futures-paper-ui.test.mjs mobile-app/genius-position.test.mjs mobile-app/manual-real-trade-counter.test.mjs
+          python -m compileall -q futures-bot-v1
+          (cd futures-bot-v1 && python -m unittest discover -v -p 'test_*.py')
+          node --test mobile-app/futures-paper-ui.test.mjs mobile-app/genius-position.test.mjs mobile-app/manual-real-trade-counter.test.mjs
           node --check mobile-app/sw.js
           python -m py_compile mobile-app/aliyun_deploy.py
           python - <<'PY'

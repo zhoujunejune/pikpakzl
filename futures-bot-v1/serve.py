@@ -212,6 +212,7 @@ def public_snapshot():
             "liveHalted":(live_engine.load().get("halt",True) if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true" else True),
             "livePositions":(list(live_engine.load().get("live_positions",{}).values()) if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true" else []),
             "liveSignal":(live_engine.load().get("last_scan",{}) if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true" else {}),
+            "marketStream":(live_engine.market_stream_status() if os.getenv("ENABLE_LIVE_ENGINE","false").lower()=="true" else {"connected":False,"fresh":False,"reason":"live_engine_disabled"}),
             "instanceBootAt":BOOT_AT,
             "serverNow":dt.datetime.now(dt.timezone.utc).isoformat(),
             "note":"Paper trades use reference mark prices, estimated fees, no order-book fill/slippage. Not proof of profit.",

@@ -18,6 +18,10 @@ from position_view import view as position_view
 SYMBOLS=("BTCUSDC",)
 from mtf_strategy import signal as user_strategy, diagnose as strategy_diagnose, STRATEGY_VERSION
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
+MARKET_STREAM=None
+
+def market_stream_status():
+    return MARKET_STREAM.snapshot() if MARKET_STREAM else {"provider":"Binance USD-M WebSocket","connected":False,"fresh":False,"reason":"not_started"}
 
 def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},"last_scan":{},
@@ -244,9 +248,13 @@ def tick(api,state,hedge):
         c5=api.candles(sym,"5m",100);c1=api.candles(sym,"1m",100)
         s=user_strategy(c30,c15,c5,c1)
         diag=strategy_diagnose(c30,c15,c5,c1)
+        stream_quote=MARKET_STREAM.snapshot() if MARKET_STREAM else {}
+        latest_mark=MARKET_STREAM.latest_mark(max_age=3.0) if MARKET_STREAM else None
         state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待四周期策略条件",
                             "updatedAt":int(time.time()),"symbol":sym,
-                            "lastPrice":float(c1[-1][4]) if c1 else None}
+                            "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,
+                            "marketDataSource":"websocket" if latest_mark is not None else "rest_fallback",
+                            "marketStream":stream_quote}
         if not s:
             persist(state);continue
         s["symbol"]=sym
@@ -323,7 +331,13 @@ def main():
         except ManualReviewRequired as exc:
             halt(state,"Crash recovery requires manual review: "+str(exc))
             bot.log("live_recovery_manual_review",reason=str(exc)[:120])
-    bot.log("futures_live_monitor_started",symbols=SYMBOLS,hedgeMode=hedge,armed=False)
+    global MARKET_STREAM
+    from market_stream import MarketStream
+    MARKET_STREAM=MarketStream()
+    api.market_stream=MARKET_STREAM
+    MARKET_STREAM.start()
+    bot.log("futures_live_monitor_started",symbols=SYMBOLS,hedgeMode=hedge,armed=False,
+            marketFeed="Binance USD-M WebSocket markPrice@1s + aggTrade")
     while True:
         try:tick(api,state,hedge)
         except Exception as exc:
@@ -341,7 +355,7 @@ def snapshot(worker,quotes):
       "liveControl":control,"control":read_control(),"workerRunning":worker["running"],"workerError":worker["error"],
       "configuredSymbols":list(SYMBOLS),"positions":held,
       "positionDetails":[x for x in positions if x is not None],
-      "latestPrices":quotes,"futuresWallet":public_wallet(worker.get("wallet")),
+      "latestPrices":quotes,"marketStream":market_stream_status(),"futuresWallet":public_wallet(worker.get("wallet")),
       "preflight":worker.get("preflight"),
       "exchangeAccess":("已认证连接" if (worker.get("preflight") or {}).get("authenticated") else
                         "访问受限" if (worker.get("preflight") or {}).get("blocker") in ("exchange_cooldown","exchange_access_denied") else "未验证"),

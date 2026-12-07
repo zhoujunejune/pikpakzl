@@ -1,7 +1,7 @@
 name: Build ZL Control Android APK
 on:
   push:
-    branches: [feature/zl-futures-bot-v1, deploy/event10-new-aliyun-20261206]
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
     paths:
       - 'android-app/**'
       - '.github/workflows/zl-android-apk.yml'

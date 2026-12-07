@@ -9,6 +9,7 @@ INTERVALS = ("1m", "5m", "15m", "30m")
 KLINE_STALE_AFTER = {"1m": 5.0, "5m": 10.0, "15m": 20.0, "30m": 30.0}
 KLINE_LIMIT = 500
 STREAM_NAMES = [
+    "btcusdc@markPrice@1s",
     "btcusdc@aggTrade",
     *(f"btcusdc@kline_{interval}" for interval in INTERVALS),
 ]
@@ -48,10 +49,10 @@ class MarketStream:
             return
         self.started_at = int(time.time())
         self.stop_event.clear()
+        # Keep mark price on the same routed combined market stream as aggTrade/klines.
+        # This avoids a second socket appearing connected while never delivering mark events.
         self.thread = threading.Thread(target=self._run, name="binance-market-ws", daemon=True)
-        self.mark_thread = threading.Thread(target=self._run_mark, name="binance-markprice-ws", daemon=True)
         self.thread.start()
-        self.mark_thread.start()
 
     def stop(self):
         self.stop_event.set()
@@ -119,10 +120,12 @@ class MarketStream:
     def _on_close(self, ws, code, reason):
         with self.lock:
             self.connected = False
+            self.mark_connected = False
 
     def _on_error(self, ws, error):
         with self.lock:
             self.connected = False
+            self.mark_connected = False
             self.last_error = type(error).__name__
 
     @staticmethod
@@ -184,8 +187,12 @@ class MarketStream:
             with self.lock:
                 self.last_message_at = now
                 if event == "markPriceUpdate":
-                    self.mark_price = float(data["p"])
-                    self.mark_event_at = int(data.get("E", 0))
+                    price = float(data["p"])
+                    event_at = int(data.get("E", 0))
+                    if price > 0 and event_at > 0 and str(data.get("s", "")).upper() == "BTCUSDC":
+                        self.mark_price = price
+                        self.mark_event_at = event_at
+                        self.mark_connected = True
                 elif event == "aggTrade":
                     price = float(data["p"])
                     qty = float(data["q"])

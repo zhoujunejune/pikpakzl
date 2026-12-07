@@ -17,7 +17,6 @@ class MtfStrategyTests(unittest.TestCase):
         rows = [candle(61000, 101, 103, 100, 102.5, 60000)]
         result = diagnose(rows, rows, rows, rows, now_ms=60000)
         self.assertEqual(result["klineCount"], {"30m": 1, "15m": 1, "5m": 1, "1m": 1})
-        self.assertEqual(result["closedCandles"], {"30m": 1, "15m": 1, "5m": 1, "1m": 1})
 
     def test_requires_all_four_timeframes(self):
         self.assertIsNone(signal([], [], [], []))

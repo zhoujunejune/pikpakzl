@@ -286,7 +286,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
     else:
         reason = "等待四周期条件确认"
     return {"status": "WAIT", "reason": reason, "checks": checks,
-            "closedCandles": counts, "candleCloseAt": closes,
+            "klineCount": counts, "candleCloseAt": closes,
             "candleAgeSeconds": ages, "requiredKlines": {"30m": 55, "15m": 23, "5m": 30, "1m": 25},
             "klineCount": counts, "side": evaluation.get("side"),
             "setup": evaluation.get("setup"),

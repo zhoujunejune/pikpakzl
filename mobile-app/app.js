@@ -591,10 +591,12 @@ function renderFuturesStatus(s){
   preflightState.blocker==="authenticated_preflight_failed"?"认证失败":"未验证";
  put("futuresExchange",s.exchangeAccess||s.marketHealth?.status||exchangeState);
  const feed=s.marketStream||{};
- const feedState=feed.connected&&feed.fresh?"WebSocket实时推送":feed.connected?"WebSocket数据过期，回退REST":"REST备用（WebSocket未连接）";
+ const feedState=feed.connected&&feed.fresh?"标记价格WebSocket正常":feed.connected?"标记价格WebSocket数据过期":"标记价格WebSocket未连接";
+ const klineSources=s.liveSignal?.candleDataSources||{};
+ const klineSummary=["30m","15m","5m","1m"].map(tf=>tf+":"+(klineSources[tf]==="websocket"?"WS":klineSources[tf]==="rest_fallback"?"REST补偿":"待接收")).join(" / ");
  const feedAge=feed.messageAgeSeconds==null?"—":Number(feed.messageAgeSeconds).toFixed(2)+"秒";
  const flow=Number(feed.aggressiveBuyQtySinceConnect||0).toFixed(4)+" / "+Number(feed.aggressiveSellQtySinceConnect||0).toFixed(4)+" BTC";
- put("futuresMarketFeed",feedState+" · 最近消息 "+feedAge);
+ put("futuresMarketFeed",feedState+" · 四周期K线 "+klineSummary+" · 最近消息 "+feedAge);
  put("futuresAggFlow",flow);
  const scan=s.liveSignal||{};
  const scanLabels={WAIT:"等待策略条件",SIGNAL:"已形成候选信号",CANDIDATE:"候选信号核验中",ORDERING:"正在提交订单",POSITION_OPEN:"已有持仓/已开仓",BLOCKED:"暂不允许开仓"};

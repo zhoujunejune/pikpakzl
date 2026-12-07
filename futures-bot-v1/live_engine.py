@@ -337,7 +337,7 @@ def main():
     api.market_stream=MARKET_STREAM
     MARKET_STREAM.start()
     bot.log("futures_live_monitor_started",symbols=SYMBOLS,hedgeMode=hedge,armed=False,
-            marketFeed="Binance USD-M WebSocket markPrice@1s + aggTrade")
+            marketFeed="Binance USD-M WebSocket markPrice@1s + aggTrade + kline_1m/5m/15m/30m")
     while True:
         try:tick(api,state,hedge)
         except Exception as exc:

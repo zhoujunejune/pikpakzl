@@ -7,7 +7,8 @@ import time
 
 STRATEGY_VERSION = "BTCUSDC_SCALP_V5"
 TP_OFFSET_USD = 120.0
-RANGE_LOOKBACK_15M = 32
+RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
+TP_TARGET_LOOKBACK_15M = 8
 LOW_ZONE_MAX = 0.30
 HIGH_ZONE_MIN = 0.70
 MIN_REWARD_RISK = 1.0
@@ -227,7 +228,7 @@ def _evaluate(c30, c15, c5, c1):
     side15, ema20_15, ema50_15 = _trend_direction(c15, 20, 50)
     bands30 = _bollinger(c30, price=price)
     bands15 = _bollinger(c15)
-    range15 = _price_location(c15, price)
+    range15 = _price_location(c15, price, lookback=TP_TARGET_LOOKBACK_15M)
 
     if bands30 is None:
         side, checks30 = None, "未满足：30分钟布林带数据无效"

@@ -1,12 +1,11 @@
-"""BTCUSDC SCALP V5: price-location-first entries with shared paper/live rules.
+"""BTCUSDC SCALP V5.1: price-location-first entries with 15m structural targets.
 
-Uses the live forming Binance kline snapshots. Existing 30x / 25%-of-margin
-stop rule and the $120 structural target offset are preserved.
+Uses live Binance kline snapshots. Existing 30x / 25%-of-margin stop rule
+is preserved; targets use 15m support/resistance when the offset target is invalid.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5"
-TP_OFFSET_USD = 120.0
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_1"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 8
 LOW_ZONE_MAX = 0.30
@@ -69,6 +68,21 @@ def _price_location(rows, price, lookback=RANGE_LOOKBACK_15M):
         return None
     return {"low": low, "high": high, "position": (price - low) / width,
             "width": width}
+
+
+def _structural_target_15m(rows, side, entry, lookback=TP_TARGET_LOOKBACK_15M):
+    """Nearest 15m resistance above a long entry or support below a short entry."""
+    sample = rows[-lookback:]
+    if len(sample) < lookback:
+        return None
+    entry = float(entry)
+    if side == "BUY":
+        levels = [float(row[2]) for row in sample if float(row[2]) > entry]
+        return min(levels) if levels else None
+    if side == "SELL":
+        levels = [float(row[3]) for row in sample if float(row[3]) < entry]
+        return max(levels) if levels else None
+    return None
 
 
 def _bollinger(rows, price=None, period=20, deviations=2.0):
@@ -280,9 +294,16 @@ def _evaluate(c30, c15, c5, c1):
     target = None
     levels = None
     if side is not None and setup and confirmed and range15:
-        # Keep the existing target formula and execution/risk calculations unchanged.
-        target = range15["high"] - TP_OFFSET_USD if side == "BUY" else range15["low"] + TP_OFFSET_USD
+        # First retain the requested offset target; if it points the wrong way,
+        # fall back to the nearest 15m structural resistance/support without offset.
+        target = range15["high"] if side == "BUY" else range15["low"]
+        target_source = "15m阻力位" if side == "BUY" else "15m支撑位"
         levels = execution_levels(side, price, target)
+        if not levels["valid"] and "止盈目标不在预期交易方向" in levels["reason"]:
+            structural = _structural_target_15m(c15, side, price)
+            if structural is not None:
+                target = structural
+                levels = execution_levels(side, price, target)
         if levels["valid"]:
             candle_time = int(c1[-1][0])
             signal_data = {
@@ -300,13 +321,14 @@ def _evaluate(c30, c15, c5, c1):
                     "bbUpper15m": bands15["upper"], "bbMiddle15m": bands15["middle"],
                     "bbLower15m": bands15["lower"], "bbPosition15m": bands15["position"],
                     "rangeLow15m": range15["low"], "rangeHigh15m": range15["high"],
-                    "target15m": target, "stopConfigured": levels["stop"],
+                    "target15m": target, "targetSource": target_source,
+                    "stopConfigured": levels["stop"],
                     "entry1m": price, "rewardRisk": levels["rewardRisk"],
                 }
             }
-            checks["目标方向校验"] = f"通过：沿用原有目标规则，预期盈亏比{levels['rewardRisk']:.2f}:1"
+            checks["目标方向校验"] = f"通过：使用{target_source}，预期盈亏比{levels['rewardRisk']:.2f}:1"
         else:
-            checks["目标方向校验"] = "未满足：沿用原有执行规则校验失败，" + levels["reason"]
+            checks["目标方向校验"] = "未满足：15分钟支撑/阻力目标仍未通过执行校验，" + levels["reason"]
     elif side is not None and setup and confirmed:
         checks["目标方向校验"] = "未满足：15分钟目标区间不可用"
 

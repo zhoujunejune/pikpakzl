@@ -48,3 +48,11 @@ test("signal direction and current strategy panel remain available",()=>{
   assert.ok(html.includes('id="eLiveModelName"'));
   assert.ok(js.includes('put("eSignal"'));
 });
+
+test("live readiness code is not shown as an unresolved restriction after owner confirmation",()=>{
+  assert.ok(js.includes('blocker==="ready_for_explicit_owner_confirmation"&&live'));
+  assert.ok(js.includes("负责人确认已生效；实盘下单开关已开启"));
+  assert.ok(js.includes('blocker==="ready_for_explicit_owner_confirmation"&&!live'));
+  assert.ok(js.includes("等待你在 App 点击“开启实盘”完成最终确认"));
+  assert.ok(js.includes('else if(blocker) notice="实盘尚未满足开启条件："+blocker'));
+});

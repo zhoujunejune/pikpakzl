@@ -595,10 +595,14 @@ function renderFuturesStatus(s){
  put("futuresSignalStops",priceFmt(scan.stop)+" / "+priceFmt(scan.takeProfit));
  const checks=scan.checks||{};
  put("futuresCheck30m",checks["30m趋势"]||"—");
- put("futuresCheck15m",checks["15m结构"]||"—");
- put("futuresCheck5m",checks["5m回踩/突破回踩"]||"—");
+ put("futuresCheck15m",checks["15m趋势确认"]||"—");
+ put("futuresCheck5m",checks["5m入场形态"]||"—");
  put("futuresCheck1m",checks["1m入场确认"]||"—");
  const scanTime=scan.updatedAt?new Date(Number(scan.updatedAt)*1000).toLocaleString("zh-CN",{hour12:false}):"尚无扫描时间";
+ const candleCounts=scan.closedCandles||{};
+ const required=scan.requiredClosedCandles||{};
+ const candleSummary=["30m","15m","5m","1m"].map(tf=>tf+" "+(candleCounts[tf]??"—")+"/"+(required[tf]??"—")).join(" · ");
+ put("futuresCandleData",candleSummary);
  put("futuresSignalReason",(scan.reason||"服务端尚未提供扫描诊断")+" · 更新："+scanTime);
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
  const realWallet=wallet.status==="ok"||wallet.status==="stale";
@@ -636,6 +640,8 @@ function renderFuturesStatus(s){
  if(s.liveWorkerError) notice="实盘引擎异常："+s.liveWorkerError;
  else if(blocker==="ready_for_explicit_owner_confirmation"&&live) notice="预检查已通过，负责人确认已生效；实盘下单开关已开启。";
  else if(blocker==="ready_for_explicit_owner_confirmation"&&!live) notice="预检查已通过，等待你在 App 点击“开启实盘”完成最终确认。";
+ else if(blocker==="trade_permission_test_not_run"&&live) notice="当前下单开关显示开启，但启动时未执行交易权限测试；请先关闭实盘开关，再通过手动开启流程完成验收。";
+ else if(blocker==="trade_permission_test_not_run") notice="交易权限测试尚未执行；此测试只会在你手动点击开启实盘时进行，不会自动下单。";
  else if(blocker) notice="实盘尚未满足开启条件："+blocker;
  else notice=live?"实盘下单开关已开启，请持续监控真实账户。":"实盘下单开关当前关闭；策略与行情状态继续读取。";
  futuresNotice(notice);

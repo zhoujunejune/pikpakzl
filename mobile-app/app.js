@@ -621,7 +621,7 @@ function renderFuturesStatus(s){
 }
 async function futuresLiveControl(enabled){
  if(futuresBusy)return;
- if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 实盘？策略与模拟盘一致：30倍杠杆、单笔本金风险预算25%。真实资金可能发生重大亏损。"))return;
+ if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 实盘？当前实盘策略：30倍杠杆、单笔本金风险预算25%。真实资金可能发生重大亏损。"))return;
  if(!enabled&&!confirm("确认关闭实盘新开仓？已有持仓不会被强制平仓，交易所止盈止损继续有效。"))return;
  futuresBusy=true;
  $("futuresLiveOn").disabled=true;$("futuresLiveOff").disabled=true;
@@ -655,21 +655,6 @@ async function refreshFutures(){
   // after clearing busy so a ready live switch does not remain disabled forever.
   syncFuturesButtons();
  }
-}
-async function futuresControl(action){
- if(futuresBusy)return;
- futuresBusy=true;
- $("futuresPause").disabled=true;$("futuresResume").disabled=true;
- try{
-  const r=await fetch("/futures/api/control",{method:"POST",credentials:"same-origin",
-   headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
-   body:JSON.stringify({action})});
-  const data=await r.json();
-  if(!r.ok||data.ok!==true)throw Error(data.error||"HTTP "+r.status);
-  futuresNotice(action==="pause"?"已关闭模拟自动交易：停止新开仓，已有模拟仓继续按止盈止损规则管理。":"已开启模拟自动交易：恢复 BTCUSDC 自动开仓；实盘下单仍保持关闭。");
-  await refreshFutures();
- }catch(e){futuresNotice("控制未成功："+String(e).slice(0,150));}
- finally{futuresBusy=false;await refreshFutures();}
 }
 function navigate(page){
  for(const el of document.querySelectorAll(".section-panel"))el.classList.toggle("active",el.id==="panel-"+page);
@@ -805,8 +790,8 @@ refreshTradeJournal();
 
 for(const btn of document.querySelectorAll("[data-go]"))btn.addEventListener("click",()=>navigate(btn.dataset.go));
 $("futuresRefresh").addEventListener("click",()=>void refreshFutures());
-$("futuresPause").addEventListener("click",()=>void futuresControl("pause"));
-$("futuresResume").addEventListener("click",()=>void futuresControl("resume"));
+
+
 $("futuresLiveOn").addEventListener("click",()=>void futuresLiveControl(true));
 $("futuresLiveOff").addEventListener("click",()=>void futuresLiveControl(false));
 setInterval(()=>{if(location.hash==="#futures"&&!document.hidden)void refreshFutures();},10000);

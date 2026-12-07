@@ -138,7 +138,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertFalse(execution_levels("SELL", 100, 101)["valid"])
         small_target = execution_levels("BUY", 100, 100.5)
         self.assertTrue(small_target["valid"])
-        self.assertAlmostEqual(small_target["rewardRisk"], 0.06)
+        self.assertAlmostEqual(small_target["rewardRisk"], 0.6)
         self.assertAlmostEqual(small_target["stop"], 99.1666666667)
 
     def test_one_minute_rejects_flat_non_directional_market(self):

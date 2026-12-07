@@ -209,8 +209,8 @@ def _evaluate(c30, c15, c5, c1):
     insufficient = [f"{tf}数据不足（{counts[tf]}/{minimums[tf]}根K线）" for tf in minimums if counts[tf] < minimums[tf]]
     if insufficient:
         checks = {
-            "30m布林高低位": (f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待计算"),
-            "15m布林反转确认": (f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "等待30分钟方向"),
+            "30m趋势": (f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待计算"),
+            "15m趋势确认": (f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "等待30分钟方向"),
             "5m入场形态": (f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "等待前置确认"),
             "1m入场确认": (f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待5分钟形态"),
         }
@@ -257,7 +257,7 @@ def _evaluate(c30, c15, c5, c1):
     checks1 = ("通过：低位反弹动能确认" if confirmed and side == "BUY" else
                "通过：高位回落动能确认" if confirmed and side == "SELL" else
                "未满足：等待1分钟反转动能确认")
-    checks = {"30m布林高低位": checks30, "15m布林反转确认": checks15, "5m入场形态": checks5, "1m入场确认": checks1}
+    checks = {"30m趋势": checks30, "15m趋势确认": checks15, "5m入场形态": checks5, "1m入场确认": checks1}
 
     signal_data = None
     target = None

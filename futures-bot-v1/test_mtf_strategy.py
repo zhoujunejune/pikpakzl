@@ -1,5 +1,6 @@
 import unittest
 from mtf_strategy import _closed, _atr, _five_minute_setup, _one_minute_confirm, signal, diagnose, STRATEGY_VERSION
+from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
 
 def candle(ts, open_, high, low, close, duration):
@@ -36,6 +37,7 @@ class MtfStrategyTests(unittest.TestCase):
 
     def test_strategy_version_is_v2(self):
         self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V2")
+        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, STRATEGY_VERSION)
 
     def test_flat_market_does_not_force_trade(self):
         rows = flat(100, 60000)

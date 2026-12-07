@@ -55,7 +55,37 @@ PY
 echo '===PROCESS_CONFIG==='
 systemctl show zl-futures-bot-paper.service -p ActiveState -p SubState -p ExecMainPID -p WorkingDirectory --no-pager || true
 echo '===RELEVANT_RECENT_LOGS==='
-journalctl -u zl-futures-bot-paper.service -n 200 --no-pager -o cat | grep -E 'futures_live_halted|daily_two|live_recovery|live_worker_failed|futures_live_cycle_error|futures_live_monitor_started|live_position' | tail -n 35 || true
+journalctl -u zl-futures-bot-paper.service -n 200 --no-pager -o cat | grep -E 'futures_live_halted|daily_two|live_recovery|live_worker_failed|futures_live_cycle_error|futures_live_monitor_started|live_position' | tail -n 12 || true
+echo '===FINAL_RISK_SUMMARY==='
+python3 - <<'PY'
+import json,os,urllib.request
+from pathlib import Path
+o={}
+try:
+ d=json.load(urllib.request.urlopen('http://127.0.0.1:10000/status',timeout=5))
+ o['api']={k:d.get(k) for k in ('mode','workerRunning','workerError','liveWorkerRunning','liveWorkerError','liveTradingEnabled','halted','pendingOrderUncertain','dailyStopLosses','dailyStopLossLimit','exchangeAccess')}
+ o['control']={k:(d.get('control') or {}).get(k) for k in ('entry_enabled','emergency_stop','leverage','risk_fraction','max_margin_fraction')}
+ o['preflight']={k:(d.get('preflight') or {}).get(k) for k in ('authenticated','testOrderPermission','canEnableRealTrading','blocker')}
+ o['marketStream']={k:(d.get('marketStream') or {}).get(k) for k in ('connected','fresh','markPriceStreamConnected')}
+ o['positionCount']=len(d.get('livePositions') or [])
+ o['signal']={k:(d.get('liveSignal') or {}).get(k) for k in ('status','reason','updatedAt')}
+except Exception as e:o['apiError']=type(e).__name__+':'+str(e)[:100]
+base=Path('/var/lib/zl-futures-bot')
+p=Path(os.environ.get('LIVE_STATE_FILE',base/'btcusdc-live-state.json'))
+for q in [p,base/'live-state.json']:
+ if q.exists():
+  try:
+   s=json.loads(q.read_text()); pos=s.get('live_positions') or {}
+   o[q.name]={k:s.get(k) for k in ('halt','halt_reason','daily_stop_losses','day')}
+   o[q.name]['positionCount']=len(pos) if isinstance(pos,(dict,list)) else 'INVALID'
+   o[q.name]['pending']=bool(s.get('pending'))
+  except Exception as e:o[q.name+'Error']=type(e).__name__
+ else:o[q.name]={'exists':False}
+cp=base/'live-control.json'
+try:o['liveSwitch']=json.loads(cp.read_text()) if cp.exists() else {'exists':False}
+except Exception as e:o['liveSwitchError']=type(e).__name__
+print(json.dumps(o,ensure_ascii=False))
+PY
 """
     try:
         r=client.run_command(m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,name="zl-futures-v1-readonly-state-diagnostic",type="RunShellScript",command_content=cmd,working_user="root",timeout=120))

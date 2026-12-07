@@ -70,3 +70,9 @@ test("live panel exposes current signal scan and concrete no-entry diagnostics",
   for(const field of ["s.liveSignal","scan.reason","scan.checks","scan.updatedAt"])
     assert.ok(js.includes(field),field);
 });
+
+test("futures check cards never pass an empty CSS class token",()=>{
+  assert.ok(js.includes('const tone=/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":null;'));
+  assert.ok(js.includes("if(tone)card.classList.add(tone);"));
+  assert.ok(!js.includes('card.classList.add(/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":"")'));
+});

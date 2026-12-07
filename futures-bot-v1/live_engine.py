@@ -59,9 +59,10 @@ def matching_position(exchange_positions,trade):
 
 def halt(state,reason):
     state["halt"]=True
+    state["halt_reason"]=str(reason)[:180]
     persist(state)
     live_control.save_enabled(False)
-    bot.log("futures_live_halted",reason=str(reason)[:180])
+    bot.log("futures_live_halted",reason=state["halt_reason"])
 
 def flatten(api,exchange_position,hedge):
     sym=exchange_position["symbol"]
@@ -379,6 +380,7 @@ def snapshot(worker,quotes):
       "exchangeAccess":("已认证连接" if (worker.get("preflight") or {}).get("authenticated") else
                         "访问受限" if (worker.get("preflight") or {}).get("blocker") in ("exchange_cooldown","exchange_access_denied") else "未验证"),
       "halted":state["halt"],
+      "haltReason":state.get("halt_reason"),
       "pendingOrderUncertain":bool(state["pending"]),
       "liveSignal":state.get("last_scan",{}),
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],

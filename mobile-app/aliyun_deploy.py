@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Publish only the authenticated /app static bundle on the current Alibaba host.
+No systemd unit is restarted and no trading process, ledger, or control file is touched.
+"""
+import base64
+import os
+import re
+import sys
+import time
+
+REGION = "ap-southeast-1"
+INSTANCE = "bc690db99d43448ea0aed4b55547aafc"
+BRANCH = "feature/haipai-btcusdc-futures-integration-20261206"
+
+REMOTE = r"""#!/usr/bin/env bash
+set -Eeuo pipefail
+APP_SHA="__APP_SHA__"
+APP_DIR=/opt/zl-mobile-app
+CADDY=/etc/caddy/Caddyfile
+test -d "$APP_DIR" || { echo MOBILE_AUTH_CHECK_FAILED_PATH=/app/; exit 31; }
+test -f "$CADDY" || { echo MOBILE_AUTH_CHECK_FAILED_PATH=/app/; exit 32; }
+grep -Fq 'handle_path /app/*' "$CADDY" || { echo MOBILE_AUTH_CHECK_FAILED_PATH=/app/; exit 33; }
+grep -Fq 'root * /opt/zl-mobile-app' "$CADDY" || { echo MOBILE_AUTH_CHECK_FAILED_PATH=/app/; exit 34; }
+BEFORE_FUTURES_PID="$(systemctl show -p MainPID --value zl-futures-bot-paper.service 2>/dev/null || true)"
+test -n "$BEFORE_FUTURES_PID" && test "$BEFORE_FUTURES_PID" != "0" || { echo MOBILE_APP_TRADING_WORKER_NOT_ACTIVE; exit 35; }
+STAGE="$(mktemp -d /tmp/zl-mobile-app-stage.XXXXXXXX)"
+BACKUP="$(mktemp -d /opt/.zl-mobile-app-backup.XXXXXXXX)"
+PUBLISHED=false
+rollback() {
+  code=$?
+  if [ "$PUBLISHED" = true ]; then
+    cp -a "$BACKUP/." "$APP_DIR/"
+    echo MOBILE_APP_ROLLED_BACK=true
+  fi
+  rm -rf "$STAGE"
+  exit "$code"
+}
+trap rollback ERR
+for f in index.html app.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png; do
+  curl -fsSL --retry 3 --max-time 45 "https://raw.githubusercontent.com/zhoujunejune/pikpakzl/$APP_SHA/mobile-app/$f" -o "$STAGE/$f"
+done
+python3 - "$STAGE" "$APP_SHA" <<'PY'
+from pathlib import Path
+import json,re,sys,struct
+root=Path(sys.argv[1]); sha=sys.argv[2]
+assert re.fullmatch(r"[a-f0-9]{40}",sha)
+js=root/"app.js"
+source=js.read_text()
+assert source.count("__ZL_APP_RELEASE_SHA__")==1
+js.write_text(source.replace("__ZL_APP_RELEASE_SHA__",sha))
+html=(root/"index.html").read_text()
+for marker in ('/app/app.js','/app/manifest.webmanifest','id="panel-futures"',
+               'id="futuresLiveOn"','id="futuresLiveOff"','/futures/api/control'):
+    assert marker in html,marker
+manifest=json.loads((root/"manifest.webmanifest").read_text())
+assert manifest.get("scope")=="/app/"
+assert manifest.get("start_url")=="/app/#event10"
+for size in (192,512):
+    raw=(root/f"icon-{size}.png").read_bytes()
+    assert raw[:8]==b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II",raw[16:24])==(size,size)
+(root/"version.json").write_text(json.dumps(
+    {"commit":sha,"updateType":"web","apkReinstallRequired":False},
+    separators=(",",":")))
+assert "__ZL_APP_RELEASE_SHA__" not in js.read_text()
+print("MOBILE_APP_STATIC_BUNDLE_VALID=true")
+PY
+cp -a "$APP_DIR/." "$BACKUP/"
+PUBLISHED=true
+for f in index.html app.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png version.json; do
+  install -o root -g root -m 0644 "$STAGE/$f" "$APP_DIR/.$f.new"
+  mv -f "$APP_DIR/.$f.new" "$APP_DIR/$f"
+done
+test "$(systemctl show -p MainPID --value zl-futures-bot-paper.service)" = "$BEFORE_FUTURES_PID"
+test -s "$APP_DIR/index.html" && test -s "$APP_DIR/app.js" && test -s "$APP_DIR/version.json"
+python3 - "$APP_DIR/version.json" "$APP_SHA" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d.get("commit")==sys.argv[2]
+assert d.get("updateType")=="web"
+print("MOBILE_APP_RELEASE_SHA="+d["commit"])
+PY
+PUBLISHED=false
+trap - ERR
+rm -rf "$STAGE"
+echo MOBILE_AUTH_CHECK_FAILED_PATH=none
+echo MOBILE_APP_PWA_RELEASED=true
+echo MOBILE_APP_ALL_TRADING_WORKERS_UNCHANGED=true
+"""
+
+def main():
+    sha = os.getenv("GITHUB_SHA", "").lower()
+    if not re.fullmatch(r"[a-f0-9]{40}", sha):
+        print("MOBILE_APP_DEPLOY_ERROR: invalid commit SHA")
+        return 10
+    if os.getenv("GITHUB_REF_NAME") != BRANCH:
+        print("MOBILE_APP_DEPLOY_ERROR: unexpected branch")
+        return 11
+    key = os.getenv("ALIBABA_CLOUD_ACCESS_KEY_ID", "")
+    secret = os.getenv("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "")
+    if not key or not secret:
+        print("MOBILE_APP_DEPLOY_ERROR: Alibaba credentials missing")
+        return 12
+    try:
+        from alibabacloud_swas_open20200601.client import Client
+        from alibabacloud_swas_open20200601 import models as m
+        from alibabacloud_tea_openapi import models as om
+        client = Client(om.Config(access_key_id=key, access_key_secret=secret,
+            endpoint="swas.ap-southeast-1.aliyuncs.com", region_id=REGION))
+        command = REMOTE.replace("__APP_SHA__", sha)
+        response = client.run_command(m.RunCommandRequest(
+            region_id=REGION, instance_id=INSTANCE,
+            name="zl-mobile-app-static-release", type="RunShellScript",
+            command_content=command, working_user="root", timeout=300))
+        invoke_id = response.body.invoke_id
+        if not invoke_id:
+            print("MOBILE_APP_DEPLOY_ERROR: no Cloud Assistant invocation ID")
+            return 13
+        print("MOBILE_APP_TARGET_ID:", INSTANCE)
+        print("MOBILE_APP_COMMIT:", sha)
+        for _ in range(100):
+            time.sleep(3)
+            result = client.describe_invocation_result(m.DescribeInvocationResultRequest(
+                region_id=REGION, instance_id=INSTANCE, invoke_id=invoke_id))
+            inv = result.body.invocation_result
+            if not inv:
+                continue
+            status = str(inv.invocation_status)
+            if status not in ("Success", "Failed", "Aborted", "ExecutionTimeout",
+                              "ExitCodeNonzero", "ClientNotRunning", "InstanceNotRunning"):
+                continue
+            raw = inv.output or ""
+            try:
+                if re.fullmatch(r"[A-Za-z0-9+/=\s]+", raw) and len(raw.strip()) % 4 == 0:
+                    raw = base64.b64decode(raw, validate=True).decode("utf-8", "replace")
+            except Exception:
+                pass
+            for line in raw.splitlines():
+                if line.startswith(("MOBILE_", "MOBILE_APP_")):
+                    print(line)
+            if status != "Success" or int(inv.exit_code or 0) != 0:
+                print("MOBILE_APP_DEPLOY_FAILED:", status, "EXIT", inv.exit_code)
+                print(raw[-5000:])
+                return 14
+            if "MOBILE_APP_PWA_RELEASED=true" not in raw:
+                print("MOBILE_APP_DEPLOY_UNCONFIRMED")
+                print(raw[-5000:])
+                return 15
+            return 0
+        print("MOBILE_APP_DEPLOY_UNCONFIRMED: Cloud Assistant result timeout")
+        return 16
+    except Exception as exc:
+        print("MOBILE_APP_DEPLOY_API_ERROR:", type(exc).__name__)
+        return 17
+
+if __name__ == "__main__":
+    sys.exit(main())

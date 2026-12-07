@@ -5,6 +5,10 @@ from market_stream import MarketStream
 
 
 class MarketStreamTests(unittest.TestCase):
+    def test_default_url_uses_binance_market_route_for_market_streams(self):
+        stream = MarketStream()
+        self.assertEqual(stream.url, "wss://fstream.binance.com/market/stream?streams=btcusdc@markPrice@1s/btcusdc@aggTrade")
+
     def test_mark_price_and_aggressive_trade_side(self):
         stream = MarketStream()
         stream._on_message(None, json.dumps({"stream":"btcusdc@markPrice@1s","data":{

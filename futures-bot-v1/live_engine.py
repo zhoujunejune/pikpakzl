@@ -342,7 +342,10 @@ def snapshot(worker,quotes):
       "configuredSymbols":list(SYMBOLS),"positions":held,
       "positionDetails":[x for x in positions if x is not None],
       "latestPrices":quotes,"futuresWallet":public_wallet(worker.get("wallet")),
-      "preflight":worker.get("preflight"),"halted":state["halt"],
+      "preflight":worker.get("preflight"),
+      "exchangeAccess":("已认证连接" if (worker.get("preflight") or {}).get("authenticated") else
+                        "访问受限" if (worker.get("preflight") or {}).get("blocker") in ("exchange_cooldown","exchange_access_denied") else "未验证"),
+      "halted":state["halt"],
       "pendingOrderUncertain":bool(state["pending"]),
       "liveSignal":state.get("last_scan",{}),
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],

@@ -262,6 +262,18 @@ class Handler(BaseHTTPRequestHandler):
                     readiness=assess(allow_trade_test=True)
                     if not readiness.get("canEnableRealTrading"):
                         raise ValueError("实盘验收未通过："+str(readiness.get("blocker","unknown")))
+                    # Publish this explicit owner-triggered permission test result;
+                    # startup preflight intentionally skips /order/test.
+                    WORKER["preflight"]={
+                        "outboundAllowed":readiness.get("outboundAllowed",False),
+                        "credentialNamesPresent":readiness.get("keyPresent",False) and readiness.get("secretPresent",False),
+                        "authenticated":readiness.get("authenticated",False),
+                        "testOrderPermission":readiness.get("tradePermissionTested",False),
+                        "durableStorageCertified":readiness.get("durableStorageCertified",False),
+                        "recoverySelfTestPassed":readiness.get("recoverySelfTestPassed",False),
+                        "canEnableRealTrading":readiness.get("canEnableRealTrading",False),
+                        "blocker":readiness.get("blocker"),
+                    }
                     if not live_engine.STATE_FILE.exists():
                         live_engine.persist(live_engine.blank())
                     if not live_engine.STATE_FILE.exists():

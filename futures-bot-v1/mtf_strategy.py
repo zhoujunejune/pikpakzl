@@ -249,19 +249,17 @@ def _evaluate(c30, c15, c5, c1):
     if side is not None:
         if bands15 is None:
             checks15, side = "未满足：15分钟布林带数据无效", None
-        elif _strong_band_walk(c30, side):
-            checks15, side = "未满足：30分钟持续沿极端布林带运行，暂不逆势交易", None
         else:
             pos15 = bands15["position"]
-            # 15m is soft context, not a mandatory rejection-candle gate.
+            # 30m band-walk is context only: never veto a 1m/5m scalp entry.
+            # Keep the 15m check soft so short-term price action can trigger.
             aligned = (side15 == side or
-                       (side == "BUY" and pos15 <= 0.75) or
-                       (side == "SELL" and pos15 >= 0.25))
+                       (side == "BUY" and pos15 <= 0.85) or
+                       (side == "SELL" and pos15 >= 0.15))
             if aligned:
-                checks15 = f"通过：15分钟方向/位置支持（布林带位置{pos15:.0%}）"
+                checks15 = f"通过：15分钟布林带背景参考（位置{pos15:.0%}）"
             else:
-                checks15 = "未满足：15分钟方向明显相反"
-                side = None
+                checks15 = f"放宽通过：15分钟背景暂时相反（位置{pos15:.0%}），交由5m/1m确认"
 
     setup = None
     ema9_5 = ema21_5 = atr5 = None

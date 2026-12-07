@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import tempfile
 import time
 import uuid
@@ -138,10 +139,88 @@ def wallet_assets(api):
     equity={name:float(d.get(name,{}).get("balance",0)) for name in ("USDT","USDC")}
     return available,equity
 
+def _binance_error_code(exc):
+    match=re.search(r'"code"\\s*:\\s*(-?\\d+)',str(exc))
+    return int(match.group(1)) if match else None
+
+
+def reconcile_uncertain_entry(api,pending,attempts=2,retry_delay=0.6):
+    """Resolve one persisted market-order intent without ever resubmitting it.
+
+    A missing order query alone is NOT proof of non-execution. Require the
+    historical order list, user trades, current positions, standard open
+    orders and conditional orders to agree before classifying it as not accepted.
+    """
+    if (not isinstance(pending,dict) or pending.get("symbol")!="BTCUSDC"
+            or not pending.get("clientId") or not pending.get("at")):
+        raise RuntimeError("Pending market-order intent is incomplete; manual review required")
+    symbol=pending["symbol"]
+    client_id=pending["clientId"]
+    start_ms=max(0,int(pending["at"])*1000)
+    end_ms=int(time.time()*1000)+1000
+    last_order=None
+
+    def query_by_client_id():
+        try:
+            return api.call("GET","/fapi/v1/order",
+                            {"symbol":symbol,"origClientOrderId":client_id},signed=True)
+        except Exception as exc:
+            if _binance_error_code(exc)==-2013:
+                return None
+            raise
+
+    def query_history():
+        rows=api.call("GET","/fapi/v1/allOrders",
+                      {"symbol":symbol,"startTime":start_ms,"endTime":end_ms,"limit":1000},
+                      signed=True)
+        return next((row for row in rows
+                     if row.get("clientOrderId")==client_id
+                     or row.get("origClientOrderId")==client_id),None)
+
+    def side_effects():
+        trades=api.call("GET","/fapi/v1/userTrades",
+                        {"symbol":symbol,"startTime":start_ms,"endTime":end_ms,"limit":1000},
+                        signed=True)
+        recent_trades=[row for row in trades if int(row.get("time",0))>=start_ms]
+        positions=api.positions()
+        orders=api.call("GET","/fapi/v1/openOrders",{"symbol":symbol},signed=True)
+        algos=api.algo_open(symbol)
+        return recent_trades,positions,orders,algos
+
+    for attempt in range(max(1,int(attempts))):
+        order=query_by_client_id()
+        if order is None:
+            order=query_history()
+        if order is not None:
+            last_order=order
+            status=str(order.get("status","")).upper()
+            executed=float(order.get("executedQty") or 0)
+            if status=="FILLED" or (executed>0 and status in
+                                    {"CANCELED","EXPIRED","EXPIRED_IN_MATCH"}):
+                return {"decision":"filled","order":order,
+                        "reason":"Binance order history confirms execution"}
+            if status not in {"REJECTED","CANCELED","EXPIRED","EXPIRED_IN_MATCH"}:
+                return {"decision":"uncertain","order":order,
+                        "reason":"Order remains non-terminal: "+status}
+            if executed>0:
+                return {"decision":"uncertain","order":order,
+                        "reason":"Terminal order has partial execution"}
+        trades,positions,orders,algos=side_effects()
+        if trades or positions or orders or algos:
+            return {"decision":"uncertain","order":last_order,
+                    "reason":"Exchange shows trades, positions, or open orders after pending intent",
+                    "tradeCount":len(trades),"positionCount":len(positions),
+                    "openOrderCount":len(orders),"openAlgoCount":len(algos)}
+        if attempt+1 < max(1,int(attempts)):
+            time.sleep(max(0,float(retry_delay)))
+    return {"decision":"not_accepted","order":last_order,
+            "reason":"Client order absent from direct query and order history; no fills, positions or open orders"}
+
+
 def enter(api,state,s,qty,info,hedge,leverage):
     sym=s["symbol"]
     pos_side=position_side(s["side"],hedge)
-    if sym in state["live_positions"]:return
+    if sym in state["live_positions"]:return False
     if api.positions():
         # Since account is currently flat before first order, only allow previously
         # tracked positions. Manual or foreign positions never become bot-owned.
@@ -162,9 +241,34 @@ def enter(api,state,s,qty,info,hedge,leverage):
     if hedge:params["positionSide"]=pos_side
     try:
         api.call("POST","/fapi/v1/order",params,signed=True)
-    except Exception:
-        halt(state,"Uncertain market entry; query order by client ID before any retry")
-        raise
+    except Exception as submit_exc:
+        bot.log("futures_live_entry_submit_error",symbol=sym,clientOrderId=cid,
+                errorClass=type(submit_exc).__name__,error=str(submit_exc)[:240])
+        try:
+            resolution=reconcile_uncertain_entry(api,state["pending"])
+        except Exception as reconcile_exc:
+            halt(state,"Uncertain market entry; reconciliation failed")
+            bot.log("futures_live_entry_reconcile_failed",symbol=sym,clientOrderId=cid,
+                    submitErrorClass=type(submit_exc).__name__,submitError=str(submit_exc)[:180],
+                    reconcileErrorClass=type(reconcile_exc).__name__,reconcileError=str(reconcile_exc)[:180])
+            raise RuntimeError("Market entry outcome remains uncertain; no retry permitted") from submit_exc
+        if resolution["decision"]=="not_accepted":
+            state["pending"]=None
+            persist(state)
+            bot.log("futures_live_entry_confirmed_not_accepted",symbol=sym,clientOrderId=cid,
+                    submitErrorClass=type(submit_exc).__name__,submitError=str(submit_exc)[:180],
+                    reconciliation=resolution["reason"])
+            return False
+        if resolution["decision"]=="filled":
+            bot.log("futures_live_entry_confirmed_after_submit_error",symbol=sym,clientOrderId=cid,
+                    orderStatus=(resolution.get("order") or {}).get("status"),
+                    executedQty=(resolution.get("order") or {}).get("executedQty"))
+        else:
+            halt(state,"Uncertain market entry; reconciliation remains inconclusive")
+            bot.log("futures_live_entry_reconciliation_inconclusive",symbol=sym,clientOrderId=cid,
+                    submitErrorClass=type(submit_exc).__name__,submitError=str(submit_exc)[:180],
+                    reason=resolution.get("reason"))
+            raise RuntimeError("Market entry outcome remains uncertain; no retry permitted") from submit_exc
     p=next((p for p in api.positions() if p.get("symbol")==sym and
             p.get("positionSide","BOTH")==pos_side),None)
     if not p or abs(float(p.get("positionAmt",0)))<=0:
@@ -215,6 +319,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Take profit missing; exchange stop is present")
         raise
     bot.log("futures_live_entry_protected",symbol=sym,side=s["side"],qty=qty,stop=stop,tp=tp)
+    return True
 
 def tick(api,state,hedge):
     controls=read_control()
@@ -318,8 +423,12 @@ def tick(api,state,hedge):
             persist(state);continue
         state["last_scan"].update({"status":"ORDERING","reason":"信号与风控检查通过，正在提交订单"})
         persist(state)
-        enter(api,state,s,q,market,hedge,controls["leverage"])
+        entered=enter(api,state,s,q,market,hedge,controls["leverage"])
         state["last_signals"][sym]=key
+        if not entered:
+            state["last_scan"].update({"status":"BLOCKED","reason":"交易所已确认本次订单未被接受；本根1分钟信号不重复提交"})
+            persist(state)
+            continue
         state["last_scan"].update({"status":"POSITION_OPEN","reason":"订单已成交并已设置交易所止损止盈保护单"})
         persist(state)
         available,_=wallet_assets(api)
@@ -328,8 +437,34 @@ def main():
     api=bot.API()
     api.server_time()
     state=load()
-    if state["pending"]:
-        halt(state,"Crash recovery: unresolved exchange order intent")
+    if state.get("pending"):
+        live_control.save_enabled(False)
+        try:
+            resolution=reconcile_uncertain_entry(api,state["pending"])
+        except Exception as exc:
+            halt(state,"Uncertain market entry after restart; reconciliation failed")
+            bot.log("futures_live_startup_reconcile_failed",errorClass=type(exc).__name__,
+                    error=str(exc)[:240])
+        else:
+            if resolution["decision"]=="not_accepted":
+                pending_id=state["pending"].get("clientId")
+                prior_reason=state.get("halt_reason")
+                state["pending"]=None
+                if prior_reason in (None,"Live cycle failure: RuntimeError",
+                                    "Uncertain market entry; query order by client ID before any retry",
+                                    "Uncertain market entry; reconciliation remains inconclusive",
+                                    "Uncertain market entry; reconciliation failed"):
+                    state["halt"]=False
+                    state["halt_reason"]=None
+                persist(state)
+                bot.log("futures_live_startup_pending_reconciled_not_accepted",
+                        clientOrderId=pending_id,haltPreserved=bool(state["halt"]),
+                        dailyStopLosses=int(state.get("daily_stop_losses",0)))
+            else:
+                halt(state,"Pending market order found or remains uncertain; manual review required")
+                bot.log("futures_live_startup_pending_requires_review",
+                        clientOrderId=state["pending"].get("clientId"),
+                        decision=resolution["decision"],reason=resolution.get("reason"))
     hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
     # Read-only startup recovery. Restore only when both bot-owned protective
     # orders match exactly; always remain disarmed for manual review.
@@ -362,7 +497,7 @@ def main():
         try:tick(api,state,hedge)
         except Exception as exc:
             halt(state,"Live cycle failure: "+type(exc).__name__)
-            bot.log("futures_live_cycle_error",errorClass=type(exc).__name__)
+            bot.log("futures_live_cycle_error",errorClass=type(exc).__name__,error=str(exc)[:240])
         time.sleep(bot.LOOP_SECONDS)
 
 def snapshot(worker,quotes):

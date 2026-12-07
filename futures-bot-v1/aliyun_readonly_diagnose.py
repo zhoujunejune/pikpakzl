@@ -92,7 +92,9 @@ if [ -f /etc/zl-futures-bot-panel.env ]; then . /etc/zl-futures-bot-panel.env; f
 set +a
 WD="$(systemctl show zl-futures-bot-paper.service -p WorkingDirectory --value)"
 cd "$WD"
- /opt/zl-futures-bot/venv/bin/python - <<'PY'
+ MODDIR="$(find /opt/zl-futures-bot/releases -path '*/futures-bot-v1/bot.py' -printf '%h\\n' 2>/dev/null | sort | tail -n 1)"
+if [ -z "$MODDIR" ]; then echo 'BINANCE_READONLY_ERROR module_path_unavailable'; else
+PYTHONPATH="$MODDIR" /opt/zl-futures-bot/venv/bin/python - <<'PY'
 import json
 from pathlib import Path
 import bot
@@ -133,6 +135,7 @@ if isinstance(pending,dict) and pending.get('symbol') and pending.get('clientId'
 else:
  print('ARCHIVED_ORDER_QUERY','no_archived_client_order_id')
 PY
+fi
 """
     try:
         r=client.run_command(m.RunCommandRequest(region_id=REGION,instance_id=INSTANCE,name="zl-futures-v1-readonly-state-diagnostic",type="RunShellScript",command_content=cmd,working_user="root",timeout=120))

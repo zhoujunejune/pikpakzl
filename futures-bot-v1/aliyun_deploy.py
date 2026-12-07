@@ -71,7 +71,7 @@ if p.exists():
         backup=p.with_name(p.name+'.pre-startup-reconcile-'+client_id)
         if backup.exists():
             archived=json.loads(backup.read_text())
-            if (archived.get('pending') or {}).get('clientId') != client_id:
+            if (archived.get('pending') or {{}}).get('clientId') != client_id:
                 raise SystemExit('DEPLOY_ABORT: client-specific state backup mismatch')
         else:
             shutil.copy2(p,backup)

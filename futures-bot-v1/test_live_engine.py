@@ -29,6 +29,16 @@ class LiveSwitchTests(unittest.TestCase):
         self.assertEqual(live_engine.position_side("SELL",True),"SHORT")
         self.assertEqual(live_engine.position_side("BUY",False),"BOTH")
 
+    def test_halt_persists_reason_and_disarms_switch(self):
+        state=live_engine.blank()
+        with patch.object(live_engine,"persist") as save, \
+             patch.object(live_engine.live_control,"save_enabled") as disarm:
+            live_engine.halt(state,"test reconciliation failure")
+        self.assertTrue(state["halt"])
+        self.assertEqual(state["halt_reason"],"test reconciliation failure")
+        save.assert_called_once_with(state)
+        disarm.assert_called_once_with(False)
+
 class LiveExecutionSafetyTests(unittest.TestCase):
     def test_unarmed_live_tick_scans_signals_but_never_submits_orders(self):
         state=live_engine.blank()

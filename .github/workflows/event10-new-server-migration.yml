@@ -5,7 +5,6 @@ on:
     branches: [feature/haipai-btcusdc-futures-integration-20261206]
     paths:
       - "event10-bot/**"
-      - "mobile-app/**"
       - "futures-bot-v1/**"
       - "android-app/app/src/main/java/**"
       - ".github/workflows/event10-new-server-migration.yml"

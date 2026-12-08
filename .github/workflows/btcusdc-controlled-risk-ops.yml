@@ -40,6 +40,6 @@ jobs:
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
-          OPS_OPERATION: ${{ inputs.operation || 'status' }}
+          OPS_OPERATION: ${{ inputs.operation || (github.event_name == 'push' && github.event.head_commit.message == 'RECOVER_STAGED_PROFIT_LOCK' && 'recover_staged_profit_lock' || 'status') }}
           OPS_CONFIRMATION: ${{ inputs.confirmation || '' }}
         run: python futures-bot-v1/aliyun_controlled_ops.py

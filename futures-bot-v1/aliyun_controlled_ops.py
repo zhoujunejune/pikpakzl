@@ -55,11 +55,17 @@ try:
 except Exception as e:
  result["exchangePositionRead"]="failed"
  result["exchangePositionReadError"]=str(e)[:300]
-print("OPS_STATUS="+json.dumps(result,ensure_ascii=False))
 PY2
  echo "OPS_JOURNAL_BEGIN"
  journalctl -u zl-futures-bot-paper.service --since "3 hours ago" --no-pager -n 220 2>&1 | tail -220
  echo "OPS_JOURNAL_END"
+ "$PY" - <<'PY3'
+import json, os
+from pathlib import Path
+p=Path(os.environ["LIVE_STATE_FILE"])
+s=json.loads(p.read_text()) if p.exists() else {}
+print("OPS_FINAL_DURABLE_STATE="+json.dumps({"halt":s.get("halt"),"haltReason":s.get("halt_reason"),"pending":s.get("pending"),"livePositions":s.get("live_positions"),"dailyStopLosses":s.get("daily_stop_losses")},ensure_ascii=False))
+PY3
  ;;
 unlock_daily_lock)
  systemctl stop zl-futures-bot-paper.service

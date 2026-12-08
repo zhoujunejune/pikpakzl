@@ -38,6 +38,12 @@ status)
 import json,urllib.request,bot
 p=json.load(urllib.request.urlopen("http://127.0.0.1:10000/status",timeout=5)); s=p.get("marketStream") or {}
 result={"halted":p.get("halted"),"haltReason":p.get("haltReason"),"dailyStopLosses":p.get("dailyStopLosses"),"dailyStopLossLimit":p.get("dailyStopLossLimit"),"liveTradingEnabled":p.get("liveTradingEnabled"),"workerRunning":p.get("workerRunning"),"marketFresh":s.get("fresh"),"markPriceStreamConnected":s.get("markPriceStreamConnected"),"strategyVersion":(p.get("liveSignal") or {}).get("strategyVersion"),"signalStatus":(p.get("liveSignal") or {}).get("status"),"signalReason":(p.get("liveSignal") or {}).get("reason")}
+from pathlib import Path
+state_path=Path(os.environ["LIVE_STATE_FILE"])
+if state_path.exists():
+ durable=json.loads(state_path.read_text())
+ pending=durable.get("pending") or {}
+ result["durableState"]={"halt":durable.get("halt"),"haltReason":durable.get("halt_reason"),"pendingExists":bool(pending),"pendingSymbol":pending.get("symbol"),"pendingClientId":pending.get("clientId"),"livePositionsCount":len(durable.get("live_positions") or [])}
 try:
  api=bot.API()
  api.server_time()

@@ -40,6 +40,6 @@ jobs:
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
-          OPS_OPERATION: ${{ inputs.operation || 'unlock_daily_lock' }}
-          OPS_CONFIRMATION: ${{ inputs.confirmation || 'UNLOCK_DAILY_TWO_STOP_LOSSES' }}
+          OPS_OPERATION: ${{ inputs.operation || 'status' }}
+          OPS_CONFIRMATION: ${{ inputs.confirmation || '' }}
         run: python futures-bot-v1/aliyun_controlled_ops.py

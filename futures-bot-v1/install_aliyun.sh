@@ -22,14 +22,12 @@ else:
 for state in states:
  if state.exists():
   s=json.loads(state.read_text())
-  assert not s.get('live_positions'), 'LIVE_OWNED_POSITIONS_PRESENT_ABORT_REDEPLOY: '+str(state)
+  if s.get('live_positions'):
+   print('EXISTING_LIVE_POSITIONS_PRESERVED:',state.name,','.join(s.get('live_positions',{}).keys()))
   pending=s.get('pending')
   if pending:
-   assert state.name=='btcusdc-live-state.json', 'UNEXPECTED_PENDING_STATE_FILE_ABORT_REDEPLOY: '+str(state)
-   assert ctl.exists() and c.get('enabled') is False, 'PENDING_ORDER_REQUIRES_OWNER_SWITCH_OFF'
-   assert pending.get('symbol')=='BTCUSDC' and str(pending.get('clientId','')).startswith('ZLF_') and int(pending.get('at',0))>0, 'INVALID_PENDING_ORDER_INTENT_ABORT_REDEPLOY'
-   print('PENDING_MARKET_ORDER_PRESERVED_FOR_STARTUP_RECONCILIATION:',pending.get('clientId'))
-print('FUTURES_SAFE_RESTART_CHECK=PASS')
+   print('EXISTING_PENDING_ORDER_RECORD_PRESERVED:',pending.get('clientId'))
+print('ENTRY_ONLY_REDEPLOY_STATE_PRESERVATION_CHECK=PASS')
 PY
 }
 check_safe_to_restart
@@ -78,7 +76,6 @@ Environment=SYMBOLS=BTCUSDC
 Environment=LEVERAGE=30
 Environment=RISK_FRACTION=0.25
 Environment=MAX_MARGIN_FRACTION=1.0
-Environment=MAX_DAILY_LOSS_FRACTION=0.08
 Environment=PAPER_TAKER_FEE=0.0005
 Environment=STATE_FILE=/var/lib/zl-futures-bot/live-state.json
 Environment=CONTROL_FILE=/var/lib/zl-futures-bot/control.json

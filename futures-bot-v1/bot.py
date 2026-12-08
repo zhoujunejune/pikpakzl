@@ -257,8 +257,8 @@ def reconcile(api,state):
                     state["daily_stop_losses"]=0
                 if hit_stop:
                     state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
-                    else:
-                        state["daily_stop_losses"]=0
+                else:
+                    state["daily_stop_losses"]=0
                     if state["daily_stop_losses"]>=10:
                         state["halt"]=True
                         state["halt_reason"]="daily_ten_consecutive_losses"

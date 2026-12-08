@@ -76,6 +76,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
              patch.object(live_engine,"persist",return_value=None):
             live_engine.tick(api,state,True)
         self.assertEqual(api.candles.call_count,4)
+        self.assertEqual([call.args[1] for call in api.candles.call_args_list],["30m","15m","5m","1m"])
         self.assertEqual(state["last_scan"]["status"],"WAIT")
         self.assertIn("等待",state["last_scan"]["reason"])
         api.call.assert_not_called()

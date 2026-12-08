@@ -24,16 +24,16 @@ class SingleSymbolPaperTests(unittest.TestCase):
         self.assertEqual(len(state["history"]),1)
         self.assertEqual(state["paper_positions"]["BTCUSDC"]["at"],123456)
 
-    def test_two_daily_stop_losses_halt_paper_entries(self):
+    def test_ten_consecutive_daily_stop_losses_halt_paper_entries(self):
         state={"balance":50.0,"history":[],"paper_positions":{},
-               "last_signals":{},"daily_stop_losses":2,"day":bot.dt.datetime.now(bot.dt.timezone.utc).strftime("%Y-%m-%d"),"halt":False}
+               "last_signals":{},"daily_stop_losses":10,"day":bot.dt.datetime.now(bot.ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d"),"halt":False}
         with patch.object(bot,"read_control",return_value=CONTROL), \
              patch.object(bot,"KILL_FILE",SimpleNamespace(exists=lambda:False)), \
              patch.object(bot,"reconcile") as reconcile, \
              patch.object(bot,"save"):
             bot.tick(SimpleNamespace(),state)
         self.assertTrue(state["halt"])
-        self.assertEqual(state["halt_reason"],"daily_two_stop_losses")
+        self.assertEqual(state["halt_reason"],"daily_ten_consecutive_losses")
         reconcile.assert_called_once()
 
 if __name__=="__main__":

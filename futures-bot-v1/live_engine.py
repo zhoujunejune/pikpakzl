@@ -19,8 +19,8 @@ from position_view import view as position_view
 from profit_manager import build_plan, install_targets, manage_profit
 
 SYMBOLS=("BTCUSDC",)
-from micro_scalper_v1 import (signal as user_strategy, diagnose as strategy_diagnose,
-                              VERSION as STRATEGY_VERSION)
+from mtf_strategy import (signal as user_strategy, diagnose as strategy_diagnose,
+                          STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 MARKET_STREAM=None
 
@@ -403,13 +403,13 @@ def tick(api,state,hedge):
         if not market or market.get("status")!="TRADING" or market.get("contractType")!="PERPETUAL" or market.get("marginAsset")!=bot.margin_asset(sym):
             state["last_scan"]={"status":"BLOCKED","reason":"BTCUSDC 合约市场状态或保证金币种不符合交易要求","updatedAt":int(time.time())}
             persist(state);continue
-        c15=api.candles(sym,"15m",100);c5=api.candles(sym,"5m",100)
-        c3=api.candles(sym,"3m",100);c1=api.candles(sym,"1m",100)
-        s=user_strategy(c15,c5,c3,c1)
-        diag=strategy_diagnose(c15,c5,c3,c1)
+        c30=api.candles(sym,"30m",100);c15=api.candles(sym,"15m",100)
+        c5=api.candles(sym,"5m",100);c1=api.candles(sym,"1m",100)
+        s=user_strategy(c30,c15,c5,c1)
+        diag=strategy_diagnose(c30,c15,c5,c1)
         stream_quote=MARKET_STREAM.snapshot() if MARKET_STREAM else {}
         latest_mark=MARKET_STREAM.latest_mark(max_age=3.0) if MARKET_STREAM else None
-        state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待四周期策略条件",
+        state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待V5.3四周期策略条件",
                             "updatedAt":int(time.time()),"symbol":sym,
                             "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,
                             "marketDataSource":"websocket" if latest_mark is not None else "rest_fallback",
@@ -419,7 +419,7 @@ def tick(api,state,hedge):
         s["symbol"]=sym
         state["last_scan"]={**state["last_scan"],"status":"SIGNAL","side":s["side"],
                             "signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
-                            "reason":block_reason or "四周期候选信号已形成，仅展示、不自动下单",
+                            "reason":block_reason or "V5.3四周期候选信号已形成，仅展示、不自动下单",
                             "setup":s.get("setup")}
         persist(state)
         if block_reason:
@@ -433,7 +433,7 @@ def tick(api,state,hedge):
     for s,key,market in candidates:
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
-        state["last_scan"]={"status":"CANDIDATE","reason":"四周期信号已形成，正在核验最新价格与下单条件",
+        state["last_scan"]={"status":"CANDIDATE","reason":"V5.3四周期信号已形成，正在核验最新价格与下单条件",
                             "side":s["side"],"signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
                             "setup":s.get("setup"),"updatedAt":int(time.time())}
         persist(state)

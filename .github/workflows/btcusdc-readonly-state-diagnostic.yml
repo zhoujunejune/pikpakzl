@@ -96,4 +96,4 @@ jobs:
               raise SystemExit("Post-recovery diagnostic timed out")
           PY
 
-# Read-only post-deploy verification; no production mutation.
+# Fresh post-entry-only-deploy verification; read-only status, lock, and Binance reconciliation.

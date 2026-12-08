@@ -19,6 +19,9 @@ from position_view import view as position_view
 from profit_manager import build_plan, install_targets, manage_profit
 
 SYMBOLS=("BTCUSDC",)
+# Owner-requested entry-only mode: the bot opens positions but never installs or manages exits.
+# Order reconciliation, duplicate-submit prevention, and emergency operational guards remain enabled.
+MANUAL_EXIT_MODE=True
 from mtf_strategy import (signal as user_strategy, diagnose as strategy_diagnose,
                           STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
@@ -128,6 +131,10 @@ def reconcile(api,state,hedge):
                 live_control.save_enabled(False)
             persist(state)
             bot.log("futures_exchange_position_closed",symbol=sym)
+            continue
+        if MANUAL_EXIT_MODE or trade.get("exit_mode")=="MANUAL":
+            # Owner manages all exits manually. Preserve any existing exchange
+            # orders untouched; do not create, replace, cancel, or require TP/SL.
             continue
         profit_plan=trade.get("profit_plan")
         required_stop=profit_plan.get("activeStopAlgoId") if profit_plan else (trade.get("algo_ids") or [None])[0]
@@ -333,6 +340,17 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Exchange did not confirm filled position")
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
+    if MANUAL_EXIT_MODE:
+        # Entry-only mode: no automatic stop, take-profit, trailing, or exit algo.
+        # The owner will configure exits manually after the entry.
+        trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
+            "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":None,"tp":None,
+            "at":int(time.time()),"opened_at_ms":int(time.time()*1000),"paper":False,
+            "algo_ids":[],"profit_plan":None,"exit_mode":"MANUAL"}
+        state["live_positions"][sym]=trade;state["pending"]=None;persist(state)
+        bot.log("futures_live_entry_manual_exit_mode",symbol=sym,side=s["side"],
+            qty=trade["qty"],entry=entry,automaticExits=False)
+        return True
     tp=float(s["tp"])
     filled_levels=dynamic_execution_levels(s["side"],entry,s["price"],s["stop"],tp,leverage,0.25)
     if not filled_levels["valid"]:
@@ -349,7 +367,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
         protective=api.call("POST","/fapi/v1/algoOrder",{
             **base,"type":"STOP_MARKET","triggerPrice":bot.price_tick(stop,info),
             "clientAlgoId":"ZLS_"+uuid.uuid4().hex[:22]},signed=True)
-        if not protective.get("algoId"):raise RuntimeError("STOP response has no algo ID")
+        if not protective.get("algoId"):raise RuntimeError("STOP response has no algoId")
     except Exception:
         halt(state,"Exchange STOP placement failed")
         try:flatten(api,p,hedge)

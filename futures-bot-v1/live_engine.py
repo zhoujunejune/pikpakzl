@@ -165,6 +165,26 @@ def reconcile(api,state,hedge):
     unknown=[p for p in actual if not any(matching_position([p],t) for t in owned.values())]
     return unknown
 
+def entry_quantity(wallet, price, market, leverage=30):
+    """Size an entry-only order to available quote balance × leverage.
+
+    There is intentionally no strategy stop-distance/risk-budget input in this
+    mode. Exchange quantity filters and min-notional remain mandatory.
+    """
+    leverage=float(leverage)
+    price=float(price)
+    if wallet<=0 or price<=0 or leverage<=0:
+        return 0.0
+    # quantity_for computes risk_notional = wallet * price / distance.
+    # Using price/leverage yields wallet*leverage notional, matching the
+    # requested fixed leverage rather than accidentally sizing at ~1x.
+    return bot.quantity_for(
+        float(wallet), price, price/leverage, market,
+        risk_fraction=1.0, margin_fraction=1.0,
+        leverage=leverage, cost_rate=0.0
+    )
+
+
 def wallet_assets(api):
     # Available balance is used for NEW position sizing, not total wallet equity.
     rows=api.call("GET","/fapi/v3/balance",signed=True)
@@ -475,12 +495,10 @@ def tick(api,state,hedge):
         state["last_scan"]["executionLevels"]={"valid":True,"entryPrice":price,"exitMode":"MANUAL"}
         asset=bot.margin_asset(sym)
         wallet=available[asset]
-        # Size from the available quote balance using the configured leverage;
-        # no stop-distance, risk-fraction, or reward-risk sizing constraint.
-        notional=wallet*30.0
-        q=bot.quantity_for(wallet,price,price,market,
-               risk_fraction=1.0,margin_fraction=1.0,leverage=30,
-               cost_rate=0.0)
+        # Entry-only sizing: available USDC × configured 30x leverage.
+        # No stop-distance, reward-risk, TP or SL is used by the entry strategy.
+        notional=wallet*float(controls["leverage"])
+        q=entry_quantity(wallet,price,market,controls["leverage"])
         if q<=0:
             state["last_scan"].update({"status":"BLOCKED","reason":"可用 USDC 保证金或交易所最小下单量不足"})
             persist(state);continue

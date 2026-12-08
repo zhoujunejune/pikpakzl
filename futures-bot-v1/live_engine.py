@@ -245,21 +245,34 @@ def dynamic_execution_levels(side, entry, reference_entry, reference_stop, targe
     if min(entry,reference_entry,reference_stop,target)<=0 or leverage<=0 or not 0<loss_fraction<1:
         return {"valid":False,"reason":"无效的动态止损止盈参数"}
     if side=="BUY":
-        risk=reference_entry-reference_stop
+        reference_risk=reference_entry-reference_stop
+        target_distance=target-reference_entry
+        if reference_risk<=0 or target_distance<=0:
+            return {"valid":False,"reason":"多单参考止损/止盈方向无效"}
+        max_risk=entry*loss_fraction/leverage
+        risk=min(reference_risk,max_risk)
         stop=entry-risk
-        reward=target-entry
+        # Market fills can gap through the prechecked target. Rebase the same
+        # structural target distance from the confirmed fill; do not reject a
+        # filled position solely because slippage crossed the old target.
+        adjusted_target=entry+target_distance
+        reward=adjusted_target-entry
     elif side=="SELL":
-        risk=reference_stop-reference_entry
+        reference_risk=reference_stop-reference_entry
+        target_distance=reference_entry-target
+        if reference_risk<=0 or target_distance<=0:
+            return {"valid":False,"reason":"空单参考止损/止盈方向无效"}
+        max_risk=entry*loss_fraction/leverage
+        risk=min(reference_risk,max_risk)
         stop=entry+risk
-        reward=entry-target
+        adjusted_target=entry-target_distance
+        reward=entry-adjusted_target
     else:
         return {"valid":False,"reason":"无效交易方向"}
-    max_risk=entry*loss_fraction/leverage
-    if risk<=0 or risk>max_risk:
-        return {"valid":False,"reason":"结构止损超出既定保证金风险上限","stop":stop,"riskDistance":risk}
-    if reward<=0:
-        return {"valid":False,"reason":"止盈目标不在预期交易方向","stop":stop,"riskDistance":risk}
-    return {"valid":True,"stop":stop,"riskDistance":risk,"rewardDistance":reward,
+    if risk<=0 or reward<=0:
+        return {"valid":False,"reason":"成交后保护价位计算无效","stop":stop}
+    return {"valid":True,"stop":stop,"tp":adjusted_target,
+            "riskDistance":risk,"rewardDistance":reward,
             "rewardRisk":reward/risk}
 
 def enter(api,state,s,qty,info,hedge,leverage):

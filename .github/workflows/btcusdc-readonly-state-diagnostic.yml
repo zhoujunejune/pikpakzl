@@ -96,4 +96,4 @@ jobs:
               raise SystemExit("Post-recovery diagnostic timed out")
           PY
 
-# Fresh post-entry-only-deploy verification; read-only status, lock, and Binance reconciliation.
+# Fresh verification after final entry-only sizing and App rollout; read-only status, lock, and Binance reconciliation.

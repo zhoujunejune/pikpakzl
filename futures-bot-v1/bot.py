@@ -5,6 +5,7 @@ Supports ONE-WAY and HEDGE position modes; Hedge orders must carry LONG/SHORT po
 Requires independent account/portfolio and durable storage for live mode.
 """
 import datetime as dt
+from zoneinfo import ZoneInfo
 import hashlib
 import hmac
 import json
@@ -250,16 +251,18 @@ def reconcile(api,state):
                 state["history"].append({"trade":trade,"exit":mark,"net":result,
                     "reason":"STOP" if hit_stop else "TAKE_PROFIT","at":int(time.time())})
                 state["history"]=state["history"][-500:]
-                today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+                today=dt.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
                 if state.get("day")!=today:
                     state["day"]=today
                     state["daily_stop_losses"]=0
                 if hit_stop:
                     state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
-                    if state["daily_stop_losses"]>=2:
+                    else:
+                        state["daily_stop_losses"]=0
+                    if state["daily_stop_losses"]>=10:
                         state["halt"]=True
-                        state["halt_reason"]="daily_two_stop_losses"
-                        log("two_daily_stop_losses_halt",symbol=symbol,day=today)
+                        state["halt_reason"]="daily_ten_consecutive_losses"
+                        log("ten_consecutive_daily_losses_halt",symbol=symbol,day=today)
                 state["paper_positions"].pop(symbol)
                 state["last_exit"]=time.time()  # informational only; no paper cooldown
                 save(state)
@@ -399,18 +402,18 @@ def tick(api,state):
         state["halt"]=True
         save(state)
         log("kill_file_detected_halt")
-    today=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    today=dt.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
     if state.get("day")!=today:
         state["day"]=today
         state["daily_stop_losses"]=0
-        if state.get("halt_reason")=="daily_two_stop_losses":
+        if state.get("halt_reason")=="daily_ten_consecutive_losses":
             state["halt"]=False
             state.pop("halt_reason",None)
         save(state)
     reconcile(api,state)
-    if int(state.get("daily_stop_losses",0))>=2:
+    if int(state.get("daily_stop_losses",0))>=10:
         state["halt"]=True
-        state["halt_reason"]="daily_two_stop_losses"
+        state["halt_reason"]="daily_ten_consecutive_losses"
         save(state)
     if state.get("halt") or KILL_FILE.exists():
         return

@@ -61,8 +61,8 @@ def matching_position(exchange_positions,trade):
         and abs(float(p.get("positionAmt",0)))>0),None)
 
 def should_latch_daily_loss_lock(is_stop_loss,daily_stop_losses):
-    """Only a newly observed net-loss close may latch the two-loss daily lock."""
-    return bool(is_stop_loss) and int(daily_stop_losses)>=2
+    """Latch only after the tenth consecutive net-loss close in the Shanghai day."""
+    return bool(is_stop_loss) and int(daily_stop_losses)>=10
 
 
 def halt(state,reason):
@@ -114,6 +114,8 @@ def reconcile(api,state,hedge):
             is_stop_loss=net<0
             if is_stop_loss:
                 state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
+            else:
+                state["daily_stop_losses"]=0
             state["history"].append({"symbol":sym,"side":trade["side"],
                      "entry":trade["entry"],"exit":None,"net":net,
                      "reason":"STOP_LOSS" if is_stop_loss else "EXCHANGE_POSITION_CLOSED",
@@ -122,7 +124,7 @@ def reconcile(api,state,hedge):
             del owned[sym]
             if should_latch_daily_loss_lock(is_stop_loss,state["daily_stop_losses"]):
                 state["halt"]=True
-                state["halt_reason"]="daily_two_stop_losses"
+                state["halt_reason"]="daily_ten_consecutive_losses"
                 live_control.save_enabled(False)
             persist(state)
             bot.log("futures_exchange_position_closed",symbol=sym)
@@ -373,7 +375,7 @@ def tick(api,state,hedge):
     if state.get("day")!=today:
         state["day"]=today
         state["daily_stop_losses"]=0
-        if state.get("halt_reason")=="daily_two_stop_losses":
+        if state.get("halt_reason")=="daily_ten_consecutive_losses":
             state["halt"]=False
             state["halt_reason"]=None
         persist(state)
@@ -569,6 +571,6 @@ def snapshot(worker,quotes):
       "strategyVersion":STRATEGY_VERSION,
       "leverageConfigured":30,"riskPerTradePercent":25.0,
       "dailyStopLosses":int(state.get("daily_stop_losses",0)),
-      "dailyStopLossLimit":2,
+      "dailyStopLossLimit":10,
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

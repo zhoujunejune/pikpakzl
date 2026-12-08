@@ -410,25 +410,12 @@ def tick(api,state,hedge):
             state["halt"]=False
             state["halt_reason"]=None
         persist(state)
-    # Exchange-owned positions are reconciled even after the owner turns OFF new entries.
-    unknown=reconcile(api,state,hedge) if state["live_positions"] or active else [] 
-    # Signal monitoring is independent of the real-order owner switch.
-    # These gates suppress execution only; they must not suppress market scans.
+    # Owner-selected execution mode: no bot-managed exit or risk latch.
+    # Preserve durable position/pending records for display and audit only.
+    unknown=[]
     block_reason=None
-    if state["halt"]:
-        block_reason="实盘风控锁定，仅展示信号，不允许下单"
-    elif not active:
+    if not active:
         block_reason="实盘下单开关关闭，仅展示信号，不会提交订单"
-    elif not controls["entry_enabled"] or controls["emergency_stop"]:
-        block_reason="交易控制暂停新开仓或紧急锁定，仅展示信号"
-    elif unknown:
-        halt(state,"Manual or foreign exchange position found")
-        block_reason="发现非机器人持仓，需人工核对，仅展示信号"
-    elif state.get("pending"):
-        halt(state,"Unresolved prior order intent")
-        block_reason="存在未确认订单，需人工核对，仅展示信号"
-    elif state["live_positions"]:
-        block_reason="已有 BTCUSDC 实盘持仓，不重复开仓"
     markets=api.info()
     candidates=[]
     for sym in SYMBOLS:
@@ -472,25 +459,16 @@ def tick(api,state,hedge):
         persist(state)
         price=api.mark(sym)
         state["last_scan"]["lastPrice"]=price
-        live_levels=dynamic_execution_levels(s["side"],price,s["price"],s["stop"],s["tp"],30,0.25)
-        state["last_scan"]["executionLevels"]=live_levels
-        if not live_levels["valid"]:
-            state["last_scan"].update({"status":"BLOCKED","reason":"最新标记价格复核失败："+live_levels["reason"]})
-            persist(state);continue
-        state["last_scan"]["stop"]=live_levels["stop"]
-        state["last_scan"]["rewardRisk"]=live_levels["rewardRisk"]
-        if abs(price-s["price"])/s["price"]>.002:
-            state["last_scan"].update({"status":"BLOCKED","reason":"信号形成后价格偏离超过0.2%，为避免追价取消本次入场"})
-            persist(state);continue
+        # Entry-only execution: use the current mark price; do not apply
+        # stop/target/reward-risk or chase-price filters.
+        state["last_scan"]["executionLevels"]={"valid":True,"entryPrice":price,"exitMode":"MANUAL"}
         asset=bot.margin_asset(sym)
         wallet=available[asset]
-        if controls["leverage"]!=30 or controls["risk_fraction"]!=0.25 or controls["max_margin_fraction"]!=1.0:
-            halt(state,"Live controls differ from the confirmed BTCUSDC paper profile")
-            state["last_scan"].update({"status":"BLOCKED","reason":"实盘风控参数与确认配置不一致，已锁定"})
-            persist(state);return
-        risk_distance=bot.full_margin_risk_distance(price,30,0.25)
-        q=bot.quantity_for(wallet,price,risk_distance,market,
-               risk_fraction=0.25,margin_fraction=1.0,leverage=30,
+        # Size from the available quote balance using the configured leverage;
+        # no stop-distance, risk-fraction, or reward-risk sizing constraint.
+        notional=wallet*30.0
+        q=bot.quantity_for(wallet,price,price,market,
+               risk_fraction=1.0,margin_fraction=1.0,leverage=30,
                cost_rate=0.0)
         if q<=0:
             state["last_scan"].update({"status":"BLOCKED","reason":"可用 USDC 保证金或交易所最小下单量不足"})
@@ -503,7 +481,7 @@ def tick(api,state,hedge):
             state["last_scan"].update({"status":"BLOCKED","reason":"交易所已确认本次订单未被接受；本根1分钟信号不重复提交"})
             persist(state)
             continue
-        state["last_scan"].update({"status":"POSITION_OPEN","reason":"订单已成交并已设置交易所止损止盈保护单"})
+        state["last_scan"].update({"status":"POSITION_OPEN","reason":"开仓订单已执行；止盈止损由用户自行管理"})
         persist(state)
         available,_=wallet_assets(api)
 

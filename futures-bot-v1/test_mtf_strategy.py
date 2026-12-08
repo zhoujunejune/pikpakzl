@@ -1,5 +1,5 @@
 import unittest
-from mtf_strategy import (_atr, _five_minute_setup, _one_minute_confirm, _price_location, _structural_target_15m, _bollinger, _fifteen_minute_rejection,
+from mtf_strategy import (_atr, _closed_klines, _five_minute_setup, _one_minute_confirm, _price_location, _structural_target_15m, _bollinger, _fifteen_minute_rejection,
                           execution_levels, signal, diagnose, STRATEGY_VERSION)
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
@@ -14,10 +14,27 @@ def flat(rows, duration, price=90000):
 
 
 class MtfStrategyTests(unittest.TestCase):
-    def test_current_forming_klines_are_included_in_strategy_diagnostics(self):
+    def test_current_forming_klines_are_excluded_from_strategy_diagnostics(self):
         rows = [candle(61000, 101, 103, 100, 102.5, 60000)]
         result = diagnose(rows, rows, rows, rows, now_ms=60000)
-        self.assertEqual(result["klineCount"], {"30m": 1, "15m": 1, "5m": 1, "1m": 1})
+        self.assertEqual(result["klineCount"], {"30m": 0, "15m": 0, "5m": 0, "1m": 0})
+        self.assertEqual(result["formingKlinesExcluded"], {"30m": 1, "15m": 1, "5m": 1, "1m": 1})
+
+    def test_only_candles_strictly_past_close_time_are_eligible(self):
+        rows = [
+            candle(0, 100, 101, 99, 100, 60000),       # close time 59999
+            candle(60000, 100, 102, 99, 101, 60000),   # close time 119999
+        ]
+        closed, excluded = _closed_klines(rows, 60000)
+        self.assertEqual(len(closed), 1)
+        self.assertEqual(closed[0], rows[0])
+        self.assertEqual(excluded, 1)
+
+    def test_missing_close_timestamp_fails_closed(self):
+        rows = [[0, "100", "101", "99", "100", "10"]]
+        closed, excluded = _closed_klines(rows, 10**12)
+        self.assertEqual(closed, [])
+        self.assertEqual(excluded, 1)
 
     def test_requires_all_four_timeframes(self):
         self.assertIsNone(signal([], [], [], []))
@@ -46,7 +63,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_2")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_3")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_MICRO_SCALPER_V3")
 
     def test_flat_market_does_not_force_trade(self):

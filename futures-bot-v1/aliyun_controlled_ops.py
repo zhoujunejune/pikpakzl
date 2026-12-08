@@ -51,6 +51,9 @@ except Exception as e:
  result["exchangePositionReadError"]=str(e)[:300]
 print("OPS_STATUS="+json.dumps(result,ensure_ascii=False))
 PY2
+ echo "OPS_JOURNAL_BEGIN"
+ journalctl -u zl-futures-bot-paper.service --since "3 hours ago" --no-pager -n 220 2>&1 | tail -220
+ echo "OPS_JOURNAL_END"
  ;;
 unlock_daily_lock)
  systemctl stop zl-futures-bot-paper.service

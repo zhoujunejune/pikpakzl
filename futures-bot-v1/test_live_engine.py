@@ -8,11 +8,10 @@ import live_control
 import live_engine
 
 class LiveSwitchTests(unittest.TestCase):
-    def test_daily_ten_consecutive_loss_lock_only_latches_on_a_new_loss(self):
+    def test_entry_only_mode_never_arms_daily_stop_loss_lock(self):
         self.assertFalse(live_engine.should_latch_daily_loss_lock(False,10))
-        self.assertFalse(live_engine.should_latch_daily_loss_lock(True,9))
-        self.assertTrue(live_engine.should_latch_daily_loss_lock(True,10))
-        self.assertTrue(live_engine.should_latch_daily_loss_lock(True,11))
+        self.assertFalse(live_engine.should_latch_daily_loss_lock(True,10))
+        self.assertFalse(live_engine.should_latch_daily_loss_lock(True,99))
 
     def setUp(self):
         self.dir=tempfile.TemporaryDirectory()

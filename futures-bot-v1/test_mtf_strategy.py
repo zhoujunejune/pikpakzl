@@ -57,14 +57,14 @@ class MtfStrategyTests(unittest.TestCase):
         result = diagnose(flat(10, 1800000), flat(10, 900000),
                           flat(10, 300000), flat(10, 60000), now_ms=now)
         self.assertIn("数据不足：10/55根", result["checks"]["30m趋势"])
-        self.assertIn("数据不足：10/32根", result["checks"]["15m趋势确认"])
-        self.assertIn("数据不足：10/30根", result["checks"]["5m入场形态"])
-        self.assertIn("数据不足：10/25根", result["checks"]["1m入场确认"])
+        self.assertIn("数据不足：10/23根", result["checks"]["15m背景"])
+        self.assertIn("数据不足：10/22根", result["checks"]["5m辅助"])
+        self.assertIn("数据不足：10/22根", result["checks"]["1m触发"])
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4")
-        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4_ENTRY_ONLY")
+        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4_ENTRY_ONLY")
 
     def test_flat_market_does_not_force_trade(self):
         rows = flat(100, 60000)
@@ -157,6 +157,26 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertTrue(small_target["valid"])
         self.assertAlmostEqual(small_target["rewardRisk"], 0.6)
         self.assertAlmostEqual(small_target["stop"], 99.1666666667)
+
+
+    def test_entry_signal_does_not_require_stop_tp_target_or_reward_risk(self):
+        now = 10**12
+        c30 = []
+        c15 = []
+        c5 = []
+        c1 = []
+        for i in range(100):
+            v = 90000 + i * 0.4
+            c30.append(candle(i * 1800000, v - 0.1, v + 0.5, v - 0.3, v, 1800000))
+            c15.append(candle(i * 900000, v - 0.1, v + 0.5, v - 0.3, v, 900000))
+            c5.append(candle(i * 300000, v - 0.1, v + 0.3, v - 0.2, v, 300000))
+            c1.append(candle(i * 60000, v - 0.1, v + 0.8, v - 0.2, v + 0.5, 60000))
+        result = signal(c30, c15, c5, c1, now_ms=now)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["side"], "BUY")
+        self.assertNotIn("stop", result)
+        self.assertNotIn("tp", result)
+        self.assertEqual(result["snapshot"]["exitMode"], "MANUAL_ONLY_NO_TP_SL")
 
     def test_one_minute_rejects_flat_non_directional_market(self):
         rows = [candle(i * 60000, 90000, 90001, 89999, 90000, 60000)

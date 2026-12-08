@@ -64,7 +64,9 @@ def matching_position(exchange_positions,trade):
         and abs(float(p.get("positionAmt",0)))>0),None)
 
 def should_latch_daily_loss_lock(is_stop_loss,daily_stop_losses):
-    """Latch only after the tenth consecutive net-loss close in the Shanghai day."""
+    """Entry-only mode has no automated stop-loss counter lock."""
+    if MANUAL_EXIT_MODE:
+        return False
     return bool(is_stop_loss) and int(daily_stop_losses)>=10
 
 
@@ -112,16 +114,17 @@ def reconcile(api,state,hedge):
             if state.get("day")!=today:
                 state["day"]=today
                 state["daily_stop_losses"]=0
-            # Binance income rows do not expose the closing algo type here.
-            # Count net-negative closes conservatively as stop-losses.
-            is_stop_loss=net<0
-            if is_stop_loss:
-                state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
-            else:
-                state["daily_stop_losses"]=0
+            # In owner-managed exit mode, a manual close is not classified as a
+            # bot stop-loss and never triggers a daily loss lock.
+            is_stop_loss=(net<0) and not MANUAL_EXIT_MODE
+            if not MANUAL_EXIT_MODE:
+                if is_stop_loss:
+                    state["daily_stop_losses"]=int(state.get("daily_stop_losses",0))+1
+                else:
+                    state["daily_stop_losses"]=0
             state["history"].append({"symbol":sym,"side":trade["side"],
                      "entry":trade["entry"],"exit":None,"net":net,
-                     "reason":"STOP_LOSS" if is_stop_loss else "EXCHANGE_POSITION_CLOSED",
+                     "reason":"MANUAL_EXIT" if MANUAL_EXIT_MODE else ("STOP_LOSS" if is_stop_loss else "EXCHANGE_POSITION_CLOSED"),
                      "at":int(time.time())})
             state["history"]=state["history"][-300:]
             del owned[sym]
@@ -412,9 +415,13 @@ def tick(api,state,hedge):
         persist(state)
     # Owner-selected execution mode: no bot-managed exit or risk latch.
     # Preserve durable position/pending records for display and audit only.
-    unknown=[]
+    unknown=reconcile(api,state,hedge)
     block_reason=None
-    if not active:
+    if unknown:
+        block_reason="账户存在未归属的真实持仓，停止新增开仓并等待核对"
+    if state.get("halt"):
+        block_reason="运维锁定："+str(state.get("halt_reason") or "需人工检查")
+    elif not active:
         block_reason="实盘下单开关关闭，仅展示信号，不会提交订单"
     markets=api.info()
     candidates=[]
@@ -429,7 +436,7 @@ def tick(api,state,hedge):
         diag=strategy_diagnose(c30,c15,c5,c1)
         stream_quote=MARKET_STREAM.snapshot() if MARKET_STREAM else {}
         latest_mark=MARKET_STREAM.latest_mark(max_age=3.0) if MARKET_STREAM else None
-        state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待V5.3四周期策略条件",
+        state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待纯开仓策略入场触发",
                             "updatedAt":int(time.time()),"symbol":sym,
                             "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,
                             "marketDataSource":"websocket" if latest_mark is not None else "rest_fallback",
@@ -438,9 +445,9 @@ def tick(api,state,hedge):
             persist(state);continue
         s["symbol"]=sym
         state["last_scan"]={**state["last_scan"],"status":"SIGNAL","side":s["side"],
-                            "signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
-                            "reason":block_reason or "V5.3四周期候选信号已形成，仅展示、不自动下单",
-                            "setup":s.get("setup")}
+                            "signalPrice":s["price"],
+                            "reason":block_reason or "纯开仓信号已形成；止盈止损由用户自行管理",
+                            "setup":s.get("setup"),"exitMode":"MANUAL_ONLY_NO_TP_SL"}
         persist(state)
         if block_reason:
             continue
@@ -453,9 +460,9 @@ def tick(api,state,hedge):
     for s,key,market in candidates:
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
-        state["last_scan"]={"status":"CANDIDATE","reason":"V5.3四周期信号已形成，正在核验最新价格与下单条件",
-                            "side":s["side"],"signalPrice":s["price"],"stop":s["stop"],"takeProfit":s["tp"],
-                            "setup":s.get("setup"),"updatedAt":int(time.time())}
+        state["last_scan"]={"status":"CANDIDATE","reason":"纯开仓信号已形成，正在核验交易所数量规则",
+                            "side":s["side"],"signalPrice":s["price"],
+                            "setup":s.get("setup"),"exitMode":"MANUAL_ONLY_NO_TP_SL","updatedAt":int(time.time())}
         persist(state)
         price=api.mark(sym)
         state["last_scan"]["lastPrice"]=price
@@ -543,6 +550,42 @@ def main():
         except ManualReviewRequired as exc:
             halt(state,"Crash recovery requires manual review: "+str(exc))
             bot.log("live_recovery_manual_review",reason=str(exc)[:120])
+    # Clear only the legacy staged-TP manager's RuntimeError latch, and only
+    # after proving the local ledger and Binance BTCUSDC account are completely flat.
+    stale_exit_lock_reasons = {
+        "Live cycle failure: RuntimeError",
+        "Staged profit management failed: RuntimeError",
+    }
+    if (MANUAL_EXIT_MODE and state.get("halt")
+            and state.get("halt_reason") in stale_exit_lock_reasons
+            and not state.get("pending") and not state.get("live_positions")):
+        exchange_positions = [p for p in api.positions() if p.get("symbol") in SYMBOLS]
+        exchange_orders = api.call("GET", "/fapi/v1/openOrders", {"symbol": "BTCUSDC"}, signed=True)
+        exchange_algos = api.algo_open("BTCUSDC")
+        if not exchange_positions and not exchange_orders and not exchange_algos:
+            old_reason = state.get("halt_reason")
+            state["halt"] = False
+            state["halt_reason"] = None
+            audit = list(state.get("halt_recovery_audit") or [])
+            audit.append({
+                "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "action": "clear_legacy_tp_sl_manager_lock_after_exchange_flat_check",
+                "previousReason": old_reason,
+                "exchangePositions": 0,
+                "openOrders": 0,
+                "openAlgoOrders": 0,
+                "pendingIntent": False,
+                "liveTradingSwitchRemainsOff": True,
+            })
+            state["halt_recovery_audit"] = audit[-20:]
+            persist(state)
+            live_control.save_enabled(False)
+            bot.log("legacy_exit_manager_lock_cleared_after_flat_reconciliation",
+                    previousReason=old_reason, liveTradingSwitch=False)
+        else:
+            bot.log("legacy_exit_manager_lock_retained_account_not_flat",
+                    positions=len(exchange_positions), openOrders=len(exchange_orders),
+                    openAlgoOrders=len(exchange_algos))
     global MARKET_STREAM
     from market_stream import MarketStream
     MARKET_STREAM=MarketStream()
@@ -578,8 +621,9 @@ def snapshot(worker,quotes):
       "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
       "strategy":STRATEGY_VERSION,
       "strategyVersion":STRATEGY_VERSION,
-      "leverageConfigured":30,"riskPerTradePercent":25.0,
+      "leverageConfigured":30,"riskPerTradePercent":None if MANUAL_EXIT_MODE else 25.0,
       "dailyStopLosses":int(state.get("daily_stop_losses",0)),
-      "dailyStopLossLimit":10,
+      "dailyStopLossLimit":None if MANUAL_EXIT_MODE else 10,
+      "exitMode":"MANUAL_ONLY_NO_TP_SL",
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}

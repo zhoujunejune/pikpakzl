@@ -187,3 +187,5 @@ esac
             return 0 if status=="Success" and int(item.exit_code)==0 else 2
     raise SystemExit("OPS_ERROR: Cloud Assistant execution timed out")
 if __name__=="__main__": main()
+
+# Post-recovery verification checkpoint.

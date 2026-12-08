@@ -97,6 +97,21 @@ class ManualExitReconciliationTests(unittest.TestCase):
         self.assertFalse(state["halt"])
         self.assertEqual(state["history"][-1]["reason"],"MANUAL_EXIT")
 
+class EntryOnlySizingTests(unittest.TestCase):
+    def test_entry_quantity_uses_available_wallet_times_leverage_notional(self):
+        market={"filters":[]}
+        with patch.object(live_engine.bot,"quantity_for",return_value=0.012) as sizing:
+            result=live_engine.entry_quantity(100.0,50000.0,market,30)
+        self.assertEqual(result,0.012)
+        args,kwargs=sizing.call_args
+        self.assertEqual(args[0],100.0)
+        self.assertEqual(args[1],50000.0)
+        self.assertAlmostEqual(args[2],50000.0/30.0)
+        self.assertEqual(kwargs["risk_fraction"],1.0)
+        self.assertEqual(kwargs["margin_fraction"],1.0)
+        self.assertEqual(kwargs["leverage"],30.0)
+
+
 class LiveExecutionSafetyTests(unittest.TestCase):
     def test_unarmed_live_tick_scans_signals_but_never_submits_orders(self):
         state=live_engine.blank()

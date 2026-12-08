@@ -65,7 +65,7 @@ test("risk panel does not display an invented daily percentage loss cap",()=>{
 
 test("live panel exposes current signal scan and concrete no-entry diagnostics",()=>{
   for(const id of ["futuresSignalStatus","futuresSignalSide","futuresSignalPrices","futuresSignalStops",
-    "futuresCheck15m","futuresCheck5m","futuresCheck3m","futuresCheck1m","futuresSignalReason"])
+    "futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m","futuresSignalReason"])
     assert.ok(html.includes('id="'+id+'"'),id);
   for(const field of ["s.liveSignal","scan.reason","scan.checks","scan.updatedAt"])
     assert.ok(js.includes(field),field);
@@ -75,4 +75,12 @@ test("futures check cards never pass an empty CSS class token",()=>{
   assert.ok(js.includes('const tone=/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":null;'));
   assert.ok(js.includes("if(tone)card.classList.add(tone);"));
   assert.ok(!js.includes('card.classList.add(/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":"")'));
+});
+
+test("live panel diagnostics are wired to V5.3 four timeframes, not legacy 3m",()=>{
+  for(const id of ["futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m"]) assert.ok(html.includes(`id="${id}"`),id);
+  assert.ok(!html.includes("futuresCheck3m"));
+  assert.ok(js.includes('["30m","15m","5m","1m"].map(tf=>tf+':'));
+  for(const key of ["30m趋势","15m趋势确认","5m入场形态","1m入场确认"]) assert.ok(js.includes(key),key);
+  assert.ok(js.includes("scan.klineCount") && js.includes("scan.requiredKlines"));
 });

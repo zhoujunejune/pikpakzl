@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Narrowly-scoped SWAS operations for BTCUSDC production risk state."""
+"""Narrowly-scoped SWAS operations for BTCUSDC production risk state.
+Read-only status run requested to identify the current production halt reason.
+"""
 import base64, os, sys, time
 from alibabacloud_swas_open20200601.client import Client
 from alibabacloud_swas_open20200601 import models as m

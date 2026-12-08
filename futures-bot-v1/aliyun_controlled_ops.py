@@ -52,9 +52,11 @@ try:
  result["exchangePositions"]=[{k:x.get(k) for k in ("symbol","positionAmt","entryPrice","markPrice","unRealizedProfit","liquidationPrice","leverage","marginType","isolatedMargin","positionSide","updateTime")} for x in positions]
  result["exchangeOpenOrdersCount"]=len(api.call("GET","/fapi/v1/openOrders",{"symbol":"BTCUSDC"},signed=True))
  result["exchangeOpenAlgoOrdersCount"]=len(api.algo_open("BTCUSDC"))
+ result["exchangeOpenAlgoOrders"]=api.algo_open("BTCUSDC")
 except Exception as e:
  result["exchangePositionRead"]="failed"
  result["exchangePositionReadError"]=str(e)[:300]
+print("OPS_STATUS_JSON="+json.dumps(result,ensure_ascii=False))
 PY2
  echo "OPS_JOURNAL_BEGIN"
  journalctl -u zl-futures-bot-paper.service --since "3 hours ago" --no-pager -n 220 2>&1 | tail -220

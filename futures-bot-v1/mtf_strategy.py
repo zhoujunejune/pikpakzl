@@ -5,7 +5,7 @@ is preserved; targets use support/resistance from the latest five 15m candles.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_2"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_3"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
@@ -39,6 +39,29 @@ def _atr(rows, period=14):
 
 def _series(rows):
     return [float(row[4]) for row in rows]
+
+
+def _closed_klines(rows, now_ms):
+    """Exclude Binance klines whose close time has not passed yet.
+
+    Binance REST and WebSocket streams both include the currently forming
+    candle. Only rows with a valid close timestamp strictly earlier than
+    now_ms are eligible for signal calculation.
+    """
+    closed = []
+    forming = 0
+    for row in rows or []:
+        try:
+            close_time = int(row[6])
+        except (IndexError, TypeError, ValueError):
+            # Missing close-time metadata is unsafe for entry calculations.
+            forming += 1
+            continue
+        if close_time < int(now_ms):
+            closed.append(row)
+        else:
+            forming += 1
+    return closed, forming
 
 
 def _trend_direction(rows, fast_period, slow_period, slope_lookback=3):
@@ -335,12 +358,17 @@ def _evaluate(c30, c15, c5, c1):
             "ema9_1m": ema9_1, "ema21_1m": ema21_1}
 
 def signal(c30, c15, c5, c1, now_ms=None):
-    return _evaluate(c30, c15, c5, c1)["signal"]
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    closed = [_closed_klines(rows, now_ms)[0] for rows in (c30, c15, c5, c1)]
+    return _evaluate(*closed)["signal"]
 
 
 def diagnose(c30, c15, c5, c1, now_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    a, b, c, d = [list(rows or []) for rows in (c30, c15, c5, c1)]
+    raw = [list(rows or []) for rows in (c30, c15, c5, c1)]
+    filtered = [_closed_klines(rows, now_ms) for rows in raw]
+    a, b, c, d = [item[0] for item in filtered]
+    excluded = {tf: item[1] for tf, item in zip(("30m", "15m", "5m", "1m"), filtered)}
     evaluation = _evaluate(a, b, c, d)
     checks = evaluation["checks"]
     counts = {"30m": len(a), "15m": len(b), "5m": len(c), "1m": len(d)}
@@ -359,7 +387,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
     else:
         reason = evaluation.get("data_error") or "等待价格位置和反转条件"
     return {"status": "WAIT", "reason": reason, "checks": checks,
-            "klineCount": counts, "candleCloseAt": closes,
+            "klineCount": counts, "formingKlinesExcluded": excluded, "candleCloseAt": closes,
             "candleAgeSeconds": ages,
             "requiredKlines": {"30m": 55, "15m": RANGE_LOOKBACK_15M, "5m": 30, "1m": 25},
             "side": evaluation.get("side"), "setup": evaluation.get("setup"),

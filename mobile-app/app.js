@@ -647,7 +647,9 @@ function renderFuturesStatus(s){
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||30)+"x / 上限30x");
  put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
  put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??"—"));
- put("futuresLossStreak",s.liveConsecutiveLosses==null&&s.dailyStopLosses==null&&s.consecutiveLosses==null?"暂无记录":String(s.liveConsecutiveLosses??s.dailyStopLosses??s.consecutiveLosses)+" / 2");
+ const lossCount=s.liveConsecutiveLosses??s.dailyStopLosses??s.consecutiveLosses;
+ const lossLimit=Number(s.dailyStopLossLimit)||10;
+ put("futuresLossStreak",lossCount==null?"暂无记录":String(lossCount)+" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）");
  futuresSnapshot=s;syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
  for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));pos.append(row);}

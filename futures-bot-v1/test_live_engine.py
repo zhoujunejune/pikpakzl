@@ -51,8 +51,9 @@ class DynamicExecutionLevelTests(unittest.TestCase):
         self.assertTrue(levels["valid"])
         self.assertAlmostEqual(levels["stop"],99.6)
         self.assertAlmostEqual(levels["riskDistance"],0.5)
-        rejected=live_engine.dynamic_execution_levels("BUY",100.0,100.0,98.0,103.0,30,0.25)
-        self.assertFalse(rejected["valid"])
+        capped=live_engine.dynamic_execution_levels("BUY",100.0,100.0,98.0,103.0,30,0.25)
+        self.assertTrue(capped["valid"])
+        self.assertAlmostEqual(capped["riskDistance"],100.0*0.25/30)
 
     def test_short_structural_stop_is_above_entry(self):
         levels=live_engine.dynamic_execution_levels("SELL",100.0,100.0,100.5,99.0,30,0.25)

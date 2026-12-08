@@ -97,58 +97,34 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertIn("等待",state["last_scan"]["reason"])
         api.call.assert_not_called()
         api.positions.assert_not_called()
-    def test_hedge_order_includes_long_and_staged_exchange_profit_orders(self):
+    def test_entry_only_mode_places_market_entry_without_automatic_exit_algos(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","price":100.0,
             "distance":1.5,"stop":97.5,"tp":103.0,"candle_close":10,"strength":1}
         p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1",
            "entryPrice":"100"}
-        info={"filters":[
-            {"filterType":"PRICE_FILTER","tickSize":"0.01"},
-            {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001"},
-            {"filterType":"LOT_SIZE","stepSize":"0.001","minQty":"0.001"},
-            {"filterType":"MIN_NOTIONAL","notional":"5"}]}
         class Fake:
-            def __init__(self):
-                self.orders=[]
-                self.placed=False
-                self.n=0
-            def positions(self):
-                return [p] if self.placed else []
+            def __init__(self):self.orders=[];self.placed=False
+            def positions(self):return [p] if self.placed else []
             def call(self,method,path,params=None,signed=False):
-                if method=="GET" and path=="/fapi/v1/algoOrder":
-                    raise RuntimeError('Exchange error HTTP 400: {"code":-2013,"msg":"Order does not exist."}')
                 if method=="POST" and path=="/fapi/v1/order":
-                    self.placed=True
-                    self.orders.append(("entry",params))
+                    self.placed=True;self.orders.append(("entry",params))
                     return {"orderId":100,"status":"FILLED"}
                 if path=="/fapi/v1/algoOrder":
-                    self.n+=1
-                    self.orders.append(("algo",params))
-                    return {"algoId":self.n,"algoStatus":"NEW"}
+                    raise AssertionError("entry-only mode must not submit TP/SL algos")
                 return {}
         fake=Fake()
         with patch.object(live_engine,"persist",return_value=None):
-            live_engine.enter(fake,state,s,1.0,info,True,10)
+            live_engine.enter(fake,state,s,1.0,{},True,10)
         trade=state["live_positions"]["BTCUSDC"]
         self.assertIsNone(state["pending"])
-        self.assertAlmostEqual(trade["stop"],97.5)
-        self.assertAlmostEqual(float(trade["profit_plan"]["tp1"]["triggerPrice"]),101.5)
-        self.assertAlmostEqual(float(trade["profit_plan"]["tp2"]["triggerPrice"]),102.5)
-        self.assertEqual(trade["profit_plan"]["tp1"]["quantity"],"0.500")
-        self.assertEqual(trade["profit_plan"]["tp2"]["quantity"],"0.300")
-        self.assertEqual(trade["profit_plan"]["runnerQty"],"0.200")
-        self.assertEqual(len(trade["algo_ids"]),3)
+        self.assertEqual(trade["exit_mode"],"MANUAL")
+        self.assertIsNone(trade["stop"])
+        self.assertIsNone(trade["tp"])
+        self.assertIsNone(trade["profit_plan"])
+        self.assertEqual(trade["algo_ids"],[])
+        self.assertEqual([x[0] for x in fake.orders],["entry"])
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
-        algos=[x[1] for x in fake.orders[1:]]
-        self.assertEqual([x["type"] for x in algos],
-                         ["STOP_MARKET","TAKE_PROFIT_MARKET","TAKE_PROFIT_MARKET"])
-        self.assertEqual(algos[0]["closePosition"],"true")
-        self.assertNotIn("quantity",algos[0])
-        self.assertTrue(all(x["positionSide"]=="LONG" and
-                            "reduceOnly" not in x and "closePosition" not in x
-                            for x in algos[1:]))
-        self.assertEqual([x["quantity"] for x in algos[1:]],["0.500","0.300"])
     def test_reject_foreign_positions_before_market_order(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","distance":1.5,"stop":98.5,"tp":102.0}

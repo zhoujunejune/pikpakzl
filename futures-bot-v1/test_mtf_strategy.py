@@ -63,7 +63,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_3")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4")
         self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_3")
 
     def test_flat_market_does_not_force_trade(self):

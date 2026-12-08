@@ -60,6 +60,21 @@ class DynamicExecutionLevelTests(unittest.TestCase):
         self.assertGreater(levels["stop"],100.0)
         self.assertLess(levels["tp"] if "tp" in levels else 99.0,100.0)
 
+    def test_market_fill_crossing_old_target_rebases_target_instead_of_locking(self):
+        long_levels=live_engine.dynamic_execution_levels("BUY",101.2,100.0,99.1666667,101.0,30,0.25)
+        self.assertTrue(long_levels["valid"])
+        self.assertAlmostEqual(long_levels["tp"],102.2,places=5)
+        self.assertLess(long_levels["stop"],101.2)
+        short_levels=live_engine.dynamic_execution_levels("SELL",98.8,100.0,100.8333333,99.0,30,0.25)
+        self.assertTrue(short_levels["valid"])
+        self.assertAlmostEqual(short_levels["tp"],97.8,places=5)
+        self.assertGreater(short_levels["stop"],98.8)
+
+    def test_fill_rebases_stop_to_25_percent_margin_loss_ceiling(self):
+        levels=live_engine.dynamic_execution_levels("SELL",99.0,100.0,100.9,99.5,30,0.25)
+        self.assertTrue(levels["valid"])
+        self.assertLessEqual(levels["riskDistance"],99.0*0.25/30+1e-9)
+
 class LiveExecutionSafetyTests(unittest.TestCase):
     def test_unarmed_live_tick_scans_signals_but_never_submits_orders(self):
         state=live_engine.blank()

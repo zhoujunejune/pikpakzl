@@ -218,8 +218,8 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
    <div class="kvline"><span class="label">策略扫描</span><span class="value" id="futuresSignalStatus">等待扫描数据</span></div>
    <div class="kvline"><span class="label">信号方向</span><span class="value" id="futuresSignalSide">—</span></div>
    <div class="kvline"><span class="label">信号价 / 最新价</span><span class="value" id="futuresSignalPrices">—</span></div>
-   <div class="kvline"><span class="label">止损 / 止盈</span><span class="value" id="futuresSignalStops">—</span></div>
-   <div class="futures-checks" aria-label="V5.3四周期策略判断">
+   <div class="kvline"><span class="label">策略出场方式</span><span class="value" id="futuresSignalStops">手动管理（不设置止盈止损）</span></div>
+   <div class="futures-checks" aria-label="V5.4纯开仓策略判断">
     <div class="futures-check"><span>30分钟趋势背景</span><strong id="futuresCheck30m">—</strong></div>
     <div class="futures-check"><span>15分钟趋势确认</span><strong id="futuresCheck15m">—</strong></div>
     <div class="futures-check"><span>5分钟入场形态</span><strong id="futuresCheck5m">—</strong></div>
@@ -230,7 +230,7 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   </div>
   <button class="btn full" id="futuresRefresh" type="button" style="margin-top:12px">刷新机器人状态</button>
   <div class="futures-control-actions"><button class="btn primary" id="futuresLiveOn" type="button" disabled>开启实盘</button><button class="btn danger" id="futuresLiveOff" type="button" disabled>关闭实盘</button></div>
-  <p class="site-footnote">实盘开关只控制新开仓；关闭不会强制平掉已有持仓，交易所保护单继续有效。</p>
+  <p class="site-footnote">实盘开关只控制新开仓；关闭不会自动平仓。纯开仓模式不设置交易所止盈止损单，持仓出场由你手动管理。</p>
  </div>
  <div class="card" id="futuresRealWalletCard">
   <div class="card-top"><div class="card-title">币安真实账户余额</div><span class="pill" id="futuresWalletState">读取中</span></div>
@@ -247,13 +247,13 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <div class="stat"><span class="k">已实现盈亏</span><span class="v" id="futuresPnL">—</span></div>
  </div>
  <div class="card">
-  <div class="card-title">风险控制</div>
+  <div class="card-title">开仓模式设置</div>
   <div class="kvline"><span class="label">最大杠杆</span><span class="value" id="futuresLeverage">≤30x</span></div>
-  <div class="kvline"><span class="label">单笔风险预算</span><span class="value" id="futuresRisk">0.25%</span></div>
-  <div class="kvline"><span class="label">每日累计亏损上限</span><span class="value">不单独设置</span></div>
-  <div class="kvline"><span class="label">连续亏损保护</span><span class="value" id="futuresLossStreak">实盘风控验收中</span></div>
+  <div class="kvline"><span class="label">自动止盈 / 止损</span><span class="value" id="futuresRisk">不设置（手动出场）</span></div>
+  <div class="kvline"><span class="label">每日亏损锁定</span><span class="value">不启用</span></div>
+  <div class="kvline"><span class="label">止损次数锁定</span><span class="value" id="futuresLossStreak">不启用（手动出场）</span></div>
   <div class="kvline"><span class="label">今日开仓次数</span><span class="value" id="futuresDailyEntries">—</span></div>
-  <p class="site-footnote">杠杆是保证金上限，不用于放大风险预算；实际下单量由止损距离、交易所数量步进和可用保证金共同决定。</p>
+  <p class="site-footnote">开仓数量按 BTCUSDC 可用 USDC 保证金 × 30 倍计算，并受币安最小下单量和数量精度约束。机器人不设置止盈止损；无自动止损可能导致全部投入保证金损失。订单状态核对、防重复提交和异常账户暂停仍保留。</p>
  </div>
  <div class="card">
   <div class="card-title">当前持仓</div>

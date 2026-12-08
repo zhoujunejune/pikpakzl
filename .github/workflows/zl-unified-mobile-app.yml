@@ -55,8 +55,9 @@ jobs:
           assert 'version.json' in (root/'aliyun_deploy.py').read_text()
           assert '高标准代理命中率' not in html and '普通信号代理命中率' not in html
           assert 'eventTier(' not in js
-          assert '["15m","5m","3m","1m"]' in js
-          assert 'futuresCheck3m' in html
+          assert '["30m","15m","5m","1m"]' in js
+          assert 'futuresCheck30m' in html and 'futuresCheck3m' not in html
+          assert '30分钟趋势背景' in html and '1分钟入场确认' in html
           assert 'BTCUSDC 永续短线策略' in html
           assert '30分钟趋势' not in html
           assert 'panel-guardian' not in html and 'panel-overview' not in html

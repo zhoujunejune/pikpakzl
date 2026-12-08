@@ -299,7 +299,7 @@ def _evaluate(c30, c15, c5, c1):
     checks1 = ("通过：1分钟方向动能触发" if confirmed else
                "未满足：等待1分钟收盘方向与EMA9确认")
     checks = {"30m趋势": checks30, "15m趋势确认": checks15,
-              "5m入场形态": checks5, "1m入场": checks1}
+              "5m入场形态": checks5, "1m入场确认": checks1}
 
     signal_data = None
     if side is not None and confirmed:

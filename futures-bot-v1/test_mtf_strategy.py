@@ -57,9 +57,9 @@ class MtfStrategyTests(unittest.TestCase):
         result = diagnose(flat(10, 1800000), flat(10, 900000),
                           flat(10, 300000), flat(10, 60000), now_ms=now)
         self.assertIn("数据不足：10/55根", result["checks"]["30m趋势"])
-        self.assertIn("数据不足：10/23根", result["checks"]["15m背景"])
-        self.assertIn("数据不足：10/22根", result["checks"]["5m辅助"])
-        self.assertIn("数据不足：10/22根", result["checks"]["1m触发"])
+        self.assertIn("数据不足：10/23根", result["checks"]["15m趋势确认"])
+        self.assertIn("数据不足：10/22根", result["checks"]["5m入场形态"])
+        self.assertIn("数据不足：10/22根", result["checks"]["1m入场确认"])
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):

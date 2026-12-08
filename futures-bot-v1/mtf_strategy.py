@@ -245,9 +245,9 @@ def _evaluate(c30, c15, c5, c1):
     if insufficient:
         checks = {
             "30m趋势": f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待计算",
-            "15m背景": f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "仅作背景参考",
-            "5m辅助": f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "仅作辅助参考",
-            "1m触发": f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待入场触发",
+            "15m趋势确认": f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "仅作背景参考",
+            "5m入场形态": f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "仅作辅助参考",
+            "1m入场确认": f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待入场触发",
         }
         return {"checks": checks, "side": None, "setup": None, "signal": None,
                 "data_error": "；".join(insufficient)}
@@ -298,8 +298,8 @@ def _evaluate(c30, c15, c5, c1):
         checks5 = "5分钟未出现独立形态（仅辅助，不拦截1分钟触发）"
     checks1 = ("通过：1分钟方向动能触发" if confirmed else
                "未满足：等待1分钟收盘方向与EMA9确认")
-    checks = {"30m趋势": checks30, "15m背景": checks15,
-              "5m辅助": checks5, "1m入场": checks1}
+    checks = {"30m趋势": checks30, "15m趋势确认": checks15,
+              "5m入场形态": checks5, "1m入场": checks1}
 
     signal_data = None
     if side is not None and confirmed:

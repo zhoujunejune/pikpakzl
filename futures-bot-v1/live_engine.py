@@ -102,14 +102,18 @@ def reconcile(api,state,hedge):
                 if str(aid) in current_ids:
                     api.call("DELETE","/fapi/v1/algoOrder",
                              {"symbol":sym,"algoId":aid},signed=True)
-            rows=api.call("GET","/fapi/v1/income",{
-                "symbol":sym,"startTime":max(0,int(trade.get("opened_at_ms",trade["at"]*1000))),
-                "endTime":int(time.time()*1000),"limit":1000},signed=True)
-            net=sum(float(x.get("income",0)) for x in rows
-                    if x.get("incomeType") in ("REALIZED_PNL","COMMISSION"))
-            if not rows:
-                halt(state,"Closed position PnL unavailable; manual review required")
-                raise RuntimeError("Cannot verify realized PnL after exchange close")
+            if MANUAL_EXIT_MODE:
+                # No automated exit accounting is required for owner-managed closes.
+                net=0.0
+            else:
+                rows=api.call("GET","/fapi/v1/income",{
+                    "symbol":sym,"startTime":max(0,int(trade.get("opened_at_ms",trade["at"]*1000))),
+                    "endTime":int(time.time()*1000),"limit":1000},signed=True)
+                net=sum(float(x.get("income",0)) for x in rows
+                        if x.get("incomeType") in ("REALIZED_PNL","COMMISSION"))
+                if not rows:
+                    halt(state,"Closed position PnL unavailable; manual review required")
+                    raise RuntimeError("Cannot verify realized PnL after exchange close")
             today=dt.datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d")
             if state.get("day")!=today:
                 state["day"]=today

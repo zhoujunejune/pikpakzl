@@ -75,6 +75,28 @@ class DynamicExecutionLevelTests(unittest.TestCase):
         self.assertTrue(levels["valid"])
         self.assertLessEqual(levels["riskDistance"],99.0*0.25/30+1e-9)
 
+
+class ManualExitReconciliationTests(unittest.TestCase):
+    def test_manual_close_does_not_request_income_or_latch_a_stop_loss(self):
+        state=live_engine.blank()
+        state["live_positions"]["BTCUSDC"]={
+            "symbol":"BTCUSDC","side":"BUY","positionSide":"BOTH","entry":100.0,
+            "qty":1.0,"at":1,"opened_at_ms":1000,"algo_ids":[],"exit_mode":"MANUAL"
+        }
+        class Fake:
+            def positions(self): return []
+            def algo_open(self,symbol): return []
+            def call(self,method,path,params=None,signed=False):
+                if path=="/fapi/v1/income":
+                    raise AssertionError("manual exit mode must not require income accounting")
+                return []
+        with patch.object(live_engine,"persist",return_value=None):
+            unknown=live_engine.reconcile(Fake(),state,False)
+        self.assertEqual(unknown,[])
+        self.assertNotIn("BTCUSDC",state["live_positions"])
+        self.assertFalse(state["halt"])
+        self.assertEqual(state["history"][-1]["reason"],"MANUAL_EXIT")
+
 class LiveExecutionSafetyTests(unittest.TestCase):
     def test_unarmed_live_tick_scans_signals_but_never_submits_orders(self):
         state=live_engine.blank()
@@ -95,7 +117,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertEqual(state["last_scan"]["status"],"WAIT")
         self.assertIn("等待",state["last_scan"]["reason"])
         api.call.assert_not_called()
-        api.positions.assert_not_called()
+        api.positions.assert_called_once_with()
     def test_entry_only_mode_places_market_entry_without_automatic_exit_algos(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","price":100.0,

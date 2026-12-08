@@ -34,10 +34,11 @@ test("live-only status and trade history do not fall back to paper PnL",()=>{
   assert.ok(!js.includes("s.simulatedBalance"));
 });
 
-test("real trading requires explicit confirmation and retains two-loss protection status",()=>{
+test("real trading requires explicit confirmation and displays ten-consecutive-loss lock",()=>{
   assert.ok(js.includes('futuresLiveControl(true)')&&js.includes('futuresLiveControl(false)'));
   assert.ok(js.includes('action:enabled?"live_on":"live_off"'));
-  assert.ok(js.includes('" / 2"'));
+  assert.ok(js.includes('" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）"'));
+  assert.ok(js.includes('Number(s.dailyStopLossLimit)||10'));
   assert.ok(js.includes('liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||s.halted===true||liveEnabled'));
   assert.ok(js.includes('liveOff.disabled=futuresBusy||!liveReady||!liveEnabled'));
 });
@@ -58,8 +59,8 @@ test("live readiness code is not shown as an unresolved restriction after owner 
 });
 
 test("risk panel does not display an invented daily percentage loss cap",()=>{
-  assert.ok(html.includes("每日亏损上限"));
-  assert.ok(html.includes("不设置"));
+  assert.ok(html.includes("每日累计亏损上限"));
+  assert.ok(html.includes("不单独设置"));
   assert.ok(!html.includes("每日亏损限制</span><span class=\"value\">1%</span>"));
 });
 

@@ -5,7 +5,7 @@ is preserved; targets use support/resistance from the latest five 15m candles.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_3"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_4"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
@@ -266,14 +266,15 @@ def _evaluate(c30, c15, c5, c1):
         side, checks30 = None, "未满足：30分钟布林带数据无效"
     else:
         pos30 = bands30["position"]
-        if pos30 <= 0.45:
-            side = "BUY"
-        elif pos30 >= 0.55:
-            side = "SELL"
+        # Trend-follow first for scalping; band location is a fallback only.
+        if trend30 in ("BUY", "SELL"):
+            side = trend30
         elif side15 in ("BUY", "SELL"):
             side = side15
-        elif trend30 in ("BUY", "SELL"):
-            side = trend30
+        elif pos30 <= 0.40:
+            side = "BUY"
+        elif pos30 >= 0.60:
+            side = "SELL"
         else:
             side = "BUY" if price <= bands30["middle"] else "SELL"
         checks30 = f"通过：30分钟布林带方向参考（位置{pos30:.0%}），{'做多' if side == 'BUY' else '做空'}候选"
@@ -298,7 +299,20 @@ def _evaluate(c30, c15, c5, c1):
     ema9_5 = ema21_5 = atr5 = None
     if side is not None:
         setup, ema9_5, ema21_5, atr5 = _five_minute_setup(c5, side)
-    checks5 = "通过：" + setup if setup else "未满足：等待5分钟反转、回踩延续或局部突破"
+    # Permit a closed 1m momentum trigger when no textbook 5m pattern forms.
+    if side is not None and setup is None:
+        closes1 = _series(c1)
+        e9_1 = _ema(closes1, 9)
+        e21_1 = _ema(closes1, 21)
+        last1 = c1[-1]
+        o1, close1 = float(last1[1]), float(last1[4])
+        prev1 = float(c1[-2][4])
+        if e9_1 is not None and e21_1 is not None:
+            if side == "BUY" and close1 > e9_1 and e9_1 >= e21_1 and close1 >= prev1 and close1 > o1:
+                setup = "1M_EMA_MOMENTUM_TRIGGER"
+            elif side == "SELL" and close1 < e9_1 and e9_1 <= e21_1 and close1 <= prev1 and close1 < o1:
+                setup = "1M_EMA_MOMENTUM_TRIGGER"
+    checks5 = "通过：" + setup if setup else "未满足：等待5分钟形态或1分钟动量触发"
 
     confirmed = False
     ema9_1 = ema21_1 = atr1 = None
@@ -315,9 +329,13 @@ def _evaluate(c30, c15, c5, c1):
         # Set TP directly at the nearest structural level in the latest five 15m candles.
         target = _structural_target_15m(c15, side, price)
         target_source = "最近5根15m阻力位" if side == "BUY" else "最近5根15m支撑位"
-        levels = (execution_levels(side, price, target)
-                  if target is not None else
-                  {"valid": False, "reason": "最近5根15分钟K线未找到入场价正确方向的结构位"})
+        # ATR fallback prevents a missing nearby swing from suppressing entries.
+        if target is None:
+            risk_distance = price * MARGIN_LOSS_FRACTION / LEVERAGE
+            target_distance = max((atr5 or 0.0) * 1.5, risk_distance * 1.2)
+            target = price + target_distance if side == "BUY" else price - target_distance
+            target_source = "5m ATR动态目标（最低1.2R）"
+        levels = execution_levels(side, price, target)
         if levels["valid"]:
             candle_time = int(c1[-1][0])
             signal_data = {

@@ -16,6 +16,7 @@ import bot
 import live_control
 from controls import read_control
 from position_view import view as position_view
+from profit_manager import build_plan, install_targets, manage_profit
 
 SYMBOLS=("BTCUSDC",)
 from micro_scalper_v1 import (signal as user_strategy, diagnose as strategy_diagnose,
@@ -126,12 +127,23 @@ def reconcile(api,state,hedge):
             persist(state)
             bot.log("futures_exchange_position_closed",symbol=sym)
             continue
-        if not trade.get("algo_ids") or str(trade["algo_ids"][0]) not in current_ids:
+        profit_plan=trade.get("profit_plan")
+        required_stop=profit_plan.get("activeStopAlgoId") if profit_plan else (trade.get("algo_ids") or [None])[0]
+        if not required_stop or str(required_stop) not in current_ids:
             halt(state,"Owned position exchange STOP absent: "+sym)
             try:flatten(api,p,hedge)
             except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
             raise RuntimeError("Stop lost; emergency close attempted; manual review required")
-        if len(trade["algo_ids"])<2 or str(trade["algo_ids"][1]) not in current_ids:
+        if profit_plan:
+            try:
+                market_info=api.info().get(sym)
+                if not market_info:raise RuntimeError("Exchange symbol filters unavailable for profit management")
+                manage_profit(api,state,trade,p,hedge,market_info,persist)
+            except Exception as exc:
+                halt(state,"Staged profit management failed: "+type(exc).__name__)
+                bot.log("futures_profit_management_error",symbol=sym,errorClass=type(exc).__name__,error=str(exc)[:220])
+                raise
+        elif len(trade.get("algo_ids",[]))<2 or str(trade["algo_ids"][1]) not in current_ids:
             halt(state,"Owned position exchange take-profit absent: "+sym)
             raise RuntimeError("Take-profit missing; stop remains, review required")
     unknown=[p for p in actual if not any(matching_position([p],t) for t in owned.values())]
@@ -328,23 +340,26 @@ def enter(api,state,s,qty,info,hedge,leverage):
         try:flatten(api,p,hedge)
         except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
         raise
-    state["live_positions"][sym]={"symbol":sym,"side":s["side"],"positionSide":pos_side,
-       "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":stop,"tp":tp,
-       "at":int(time.time()),"opened_at_ms":int(time.time()*1000),
-       "paper":False,"algo_ids":[protective["algoId"]]}
-    state["pending"]=None
-    persist(state)
     try:
-        target=api.call("POST","/fapi/v1/algoOrder",{
-            **base,"type":"TAKE_PROFIT_MARKET","triggerPrice":bot.price_tick(tp,info),
-            "clientAlgoId":"ZLT_"+uuid.uuid4().hex[:22]},signed=True)
-        if not target.get("algoId"):raise RuntimeError("TP response has no algo ID")
-        state["live_positions"][sym]["algo_ids"].append(target["algoId"])
-        persist(state)
+        plan=build_plan(s["side"],entry,stop,abs(float(p["positionAmt"])),info,bot.TAKER_FEE,bot.PAPER_SLIPPAGE)
     except Exception:
-        halt(state,"Take profit missing; exchange stop is present")
+        halt(state,"Staged profit plan invalid after fill; protective STOP retained")
+        try:flatten(api,p,hedge)
+        except Exception as exc:bot.log("futures_emergency_close_failed",symbol=sym,errorClass=type(exc).__name__)
         raise
-    bot.log("futures_live_entry_protected",symbol=sym,side=s["side"],qty=qty,stop=stop,tp=tp)
+    trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
+       "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":stop,
+       "tp":float(plan["tp2"]["triggerPrice"]),"at":int(time.time()),
+       "opened_at_ms":int(time.time()*1000),"paper":False,
+       "algo_ids":[protective["algoId"]],"profit_plan":plan}
+    plan["activeStopAlgoId"]=protective["algoId"]
+    state["live_positions"][sym]=trade;state["pending"]=None;persist(state)
+    try:install_targets(api,state,trade,hedge,persist)
+    except Exception:
+        halt(state,"Staged take-profit orders incomplete; protective STOP retained")
+        raise
+    bot.log("futures_live_entry_protected",symbol=sym,side=s["side"],qty=qty,stop=stop,
+        tp1=plan["tp1"]["triggerPrice"],tp2=plan["tp2"]["triggerPrice"],profitPlan=plan["version"])
     return True
 
 def tick(api,state,hedge):

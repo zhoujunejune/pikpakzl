@@ -22,8 +22,24 @@ class ProfitPlanTests(unittest.TestCase):
             p=profit_manager.build_plan("SELL",100000,100100,0.02,self.info,.0005,.0002)
         self.assertLess(float(p["tp1"]["triggerPrice"]),100000)
         self.assertLess(float(p["tp2"]["triggerPrice"]),float(p["tp1"]["triggerPrice"]))
+        fallback=profit_manager.build_plan("BUY",100000,99900,.001,self.info,.0005,.0002)
+        self.assertEqual(fallback["mode"],"SINGLE_EXIT_MIN_NOTIONAL_FALLBACK")
+        self.assertEqual(fallback["tp1"]["quantity"],"0.001")
+        self.assertEqual(fallback["tp1"]["fraction"],1.0)
+        self.assertTrue(fallback["tp2"]["disabled"])
+        self.assertEqual(fallback["runnerQty"],"0")
         with self.assertRaises(ValueError):
-            profit_manager.build_plan("BUY",100000,99900,.001,self.info,.0005,.0002)
+            profit_manager.build_plan("BUY",100000,99900,.00001,self.info,.0005,.0002)
+    def test_small_valid_position_uses_single_full_size_take_profit(self):
+        with patch("bot.price_tick",side_effect=lambda x,info:f"{x:.1f}"):
+            p=profit_manager.build_plan("BUY",100000,99900,.001,self.info,.0005,.0002)
+        self.assertEqual(p["mode"],"SINGLE_EXIT_MIN_NOTIONAL_FALLBACK")
+        self.assertEqual(p["tp1"]["quantity"],"0.001")
+        self.assertEqual(p["tp1"]["triggerPrice"],"100100.0")
+        self.assertTrue(p["tp2"]["disabled"])
+        self.assertTrue(p["breakevenApplied"])
+        self.assertFalse(p["trailingEnabled"])
+
     def test_hedge_payload_uses_position_side_without_reduce_only(self):
         p={"tp1":{"quantity":"0.010","triggerPrice":"100060","clientAlgoId":"ZLTP1_t","algoId":None},
            "tp2":{"quantity":"0.006","triggerPrice":"100100","clientAlgoId":"ZLTP2_t","algoId":None}}

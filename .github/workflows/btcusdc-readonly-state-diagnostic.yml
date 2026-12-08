@@ -54,11 +54,11 @@ jobs:
           import json,urllib.request
           try:
               d=json.load(urllib.request.urlopen('http://127.0.0.1:10000/status',timeout=5))
-              keys=('mode','error','workerRunning','workerError','liveTradingEnabled','halted','haltReason','pendingOrderUncertain','dailyStopLosses','exchangeAccess')
+              keys=('mode','error','workerRunning','workerError','liveTradingEnabled','halted','haltReason','pendingOrderUncertain','dailyStopLosses','dailyStopLossLimit','exchangeAccess','strategy','strategyVersion')
               p=d.get('preflight') or {}; ms=d.get('marketStream') or {}
               out={k:d.get(k) for k in keys}
               out['preflight']={k:p.get(k) for k in ('authenticated','blocker')}
-              out['marketStream']={k:ms.get(k) for k in ('connected','fresh','markPriceStreamConnected')}
+              out['marketStream']={k:ms.get(k) for k in ('connected','fresh','markPriceStreamConnected')}\n              out['liveSignal']={k:(d.get('liveSignal') or {}).get(k) for k in ('status','reason','side','setup','signalPrice','exitMode')}
               out['positionCount']=len(d.get('positions') or [])
               print(json.dumps(out,ensure_ascii=False))
           except Exception as e:

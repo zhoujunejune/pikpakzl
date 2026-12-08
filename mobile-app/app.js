@@ -593,24 +593,24 @@ function renderFuturesStatus(s){
  const feed=s.marketStream||{};
  const feedState=feed.connected&&feed.fresh?"标记价格WebSocket正常":feed.connected?"标记价格WebSocket数据过期":"标记价格WebSocket未连接";
  const klineSources=s.liveSignal?.candleDataSources||{};
- const klineSummary=["15m","5m","3m","1m"].map(tf=>tf+":"+(klineSources[tf]==="websocket"?"WS":klineSources[tf]==="rest_fallback"?"REST补偿":"待接收")).join(" / ");
+ const klineSummary=["30m","15m","5m","1m"].map(tf=>tf+":"+(klineSources[tf]==="websocket"?"WS":klineSources[tf]==="rest_fallback"?"REST补偿":"待接收")).join(" / ");
  const feedAge=feed.messageAgeSeconds==null?"—":Number(feed.messageAgeSeconds).toFixed(2)+"秒";
  const flow=Number(feed.aggressiveBuyQtySinceConnect||0).toFixed(4)+" / "+Number(feed.aggressiveSellQtySinceConnect||0).toFixed(4)+" BTC";
  put("futuresMarketFeed",feedState+" · Micro Scalper行情 "+klineSummary+" · 最近消息 "+feedAge);
  put("futuresAggFlow",flow);
  const scan=s.liveSignal||{};
  const scanLabels={WAIT:"等待策略条件",SIGNAL:"已形成候选信号",CANDIDATE:"候选信号核验中",ORDERING:"正在提交订单",POSITION_OPEN:"已有持仓/已开仓",BLOCKED:"暂不允许开仓"};
- put("futuresSignalStatus",(scan.strategyVersion?"["+scan.strategyVersion+"] ":"")+(scanLabels[scan.status]||"等待实盘扫描"));
+ put("futuresSignalStatus","["+(scan.strategyVersion||s.strategyVersion||"V5.3") +"] "+(scanLabels[scan.status]||"等待实盘扫描"));
  put("futuresSignalSide",scan.side==="BUY"?"做多":scan.side==="SELL"?"做空":"—");
  const priceFmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
  put("futuresSignalPrices",priceFmt(scan.signalPrice??scan.triggerPrice)+" / "+priceFmt(scan.lastPrice));
  put("futuresSignalStops",priceFmt(scan.stop)+" / "+priceFmt(scan.takeProfit));
  const checks=scan.checks||{};
  const checkRows=[
-  ["futuresCheck15m",checks["15m背景"]],
-  ["futuresCheck5m",checks["5m辅助"]||checks["5m形态"]],
-  ["futuresCheck3m",checks["3m方向"]],
-  ["futuresCheck1m",checks["1m入场"]||checks["1m触发"]]
+  ["futuresCheck30m",checks["30m趋势"]],
+  ["futuresCheck15m",checks["15m趋势确认"]],
+  ["futuresCheck5m",checks["5m入场形态"]],
+  ["futuresCheck1m",checks["1m入场确认"]]
  ];
  for(const [id,value] of checkRows){
   const el=$(id),message=value||"等待数据";
@@ -622,7 +622,9 @@ function renderFuturesStatus(s){
  }
  const scanTime=scan.updatedAt?new Date(Number(scan.updatedAt)*1000).toLocaleTimeString("zh-CN",{hour12:false}):"尚无扫描时间";
  put("futuresCandleData","");
- put("futuresSignalReason",(scan.reason||"等待策略条件")+(scanTime==="尚无扫描时间"?"":" · 更新于 "+scanTime));
+ const candleCounts=scan.klineCount||{}, required=scan.requiredKlines||{};
+ const countText=["30m","15m","5m","1m"].map(tf=>tf+" "+(candleCounts[tf]??0)+"/"+(required[tf]??"—")+"根").join(" · ");
+ put("futuresSignalReason",(scan.reason||"等待策略条件")+" · "+countText+(scanTime==="尚无扫描时间"?"":" · 更新于 "+scanTime));
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
  const realWallet=wallet.status==="ok"||wallet.status==="stale";
  const fmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:4});

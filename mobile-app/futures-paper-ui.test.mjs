@@ -34,11 +34,12 @@ test("live-only status and trade history do not fall back to paper PnL",()=>{
   assert.ok(!js.includes("s.simulatedBalance"));
 });
 
-test("real trading requires explicit confirmation and displays ten-consecutive-loss lock",()=>{
+test("real trading requires explicit confirmation; automatic consecutive-loss lock is disabled in entry-only mode",()=>{
   assert.ok(js.includes('futuresLiveControl(true)')&&js.includes('futuresLiveControl(false)'));
   assert.ok(js.includes('action:enabled?"live_on":"live_off"'));
-  assert.ok(js.includes('" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）"'));
-  assert.ok(js.includes('Number(s.dailyStopLossLimit)||10'));
+  assert.ok(js.includes('s.dailyStopLossLimit==null?null:Number(s.dailyStopLossLimit)'));
+  assert.ok(js.includes('lossLimit===null?"不启用自动止损次数锁定"'));
+  assert.ok(!js.includes('Number(s.dailyStopLossLimit)||10'));
   assert.ok(js.includes('liveOn.disabled=futuresBusy||!liveReady||s.liveHalted===true||s.halted===true||liveEnabled'));
   assert.ok(js.includes('liveOff.disabled=futuresBusy||!liveReady||!liveEnabled'));
 });
@@ -58,10 +59,12 @@ test("live readiness code is not shown as an unresolved restriction after owner 
   assert.ok(js.includes('else if(blocker) notice="实盘尚未满足开启条件："+blocker'));
 });
 
-test("risk panel does not display an invented daily percentage loss cap",()=>{
-  assert.ok(html.includes("每日累计亏损上限"));
-  assert.ok(html.includes("不单独设置"));
-  assert.ok(!html.includes("每日亏损限制</span><span class=\"value\">1%</span>"));
+test("entry-only panel displays that automatic loss locks and TP SL are disabled",()=>{
+  assert.ok(html.includes("每日亏损锁定"));
+  assert.ok(html.includes("不启用"));
+  assert.ok(html.includes("手动管理（不设置止盈止损）"));
+  assert.ok(html.includes("不设置（手动出场）"));
+  assert.ok(js.includes('put("futuresSignalStops","不设置（手动管理出场）")'));
 });
 
 test("live panel exposes current signal scan and concrete no-entry diagnostics",()=>{

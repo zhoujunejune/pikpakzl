@@ -649,3 +649,5 @@ def snapshot(worker,quotes):
       "exitMode":"MANUAL_ONLY_NO_TP_SL",
       "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}
+
+# Keep this exact source revision paired with the entry-only UI regression tests.

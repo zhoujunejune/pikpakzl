@@ -25,10 +25,10 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <h2>真实交易总开关</h2><div id="switch" style="font-size:25px;font-weight:800" class="bad">读取中</div>
 <div class="row"><button id="start" onclick="toggle(true)">开启实盘自动交易</button><button class="off" id="stop" onclick="toggle(false)">关闭实盘新开仓</button></div>
 <div id="message" aria-live="polite"></div>
-<small>开启后会使用真实余额自动下合约单；关闭只禁止新的开仓，已有持仓的交易所止盈止损继续有效。部署、服务重启后开关自动关闭。</small>
+<small>仅 BTCUSDC 永续。手动出场模式：机器人只提交开仓单，不创建或管理止盈、止损委托；平仓由你自行在交易所处理。服务重启后实盘开关自动关闭。</small>
 </section>
 <section class="card" id="live-params" style="display:none">
-<h2>实盘参数（与模拟盘一致）</h2><p class="muted">BTCUSDC · 30倍杠杆 · 单笔本金风险预算25% · 保证金上限100%。参数统一管理，不在此页面单独修改。</p>
+<h2>实盘参数</h2><p class="muted">BTCUSDC · 30倍杠杆。当前纯开仓模式不设置策略止盈止损。</p>
 <div class="formgrid">
 <div><label for="lev">杠杆倍数</label><select id="lev" onchange="markParamsEdited()">
 <option value="1">1×</option><option value="2">2×</option><option value="3">3×</option>
@@ -42,7 +42,7 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <div style="margin:12px 0" class="muted" id="savedParams">正在读取服务器已保存参数…</div>
 <button id="saveParams" onclick="saveParams()" disabled>保存实盘参数</button>
 <div id="paramMessage" role="status" aria-live="polite"></div>
-<small>例如可用余额 100 USDT、投资比例 15%：本单最多使用约 15 USDT 保证金；10× 杠杆对应最多约 150 USDT 名义仓位。最终开仓规模同时受单笔风险上限、策略止损距离和交易所规则限制。USDT 与 USDC 分别计算，不能重复使用。修改只影响之后的新仓，不改已有持仓的杠杆和止盈止损。</small>
+<small>仅 BTCUSDC 使用 USDC 可用余额。策略不使用止盈价、止损价或盈亏比过滤开仓信号。交易所合约数量精度、最小下单量、账户余额及订单状态校验仍然有效。</small>
 </section>
 <section class="card"><h2>引擎和账户</h2>
 <div class="grid"><div class="box"><small>引擎状态</small><b id="engine">—</b></div>
@@ -50,12 +50,12 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <div class="box"><small>真实 USDT 可用</small><b id="usdt">—</b></div>
 <div class="box"><small>真实 USDC 可用</small><b id="usdc">—</b></div>
 </div><div class="muted" id="blocker" style="margin-top:10px"></div></section>
-<section class="card"><h2>三个合约交易对（实时价格）</h2><div id="prices" class="grid">加载中…</div>
-<small>仅 BTCUSDC 一个交易品种；最多一笔实盘持仓。关闭开关只停止新开仓，已有持仓止盈止损继续由交易所管理。</small></section>
-<section class="card"><h2>交易所实盘持仓与止盈止损</h2><div id="positions">加载中…</div>
+<section class="card"><h2>BTCUSDC 行情（实时价格）</h2><div id="prices" class="grid">加载中…</div>
+<small>只监控 BTCUSDC 一个交易品种；最多一笔机器人记录的实盘持仓。关闭开关只停止新的开仓，不会替你平仓。</small></section>
+<section class="card"><h2>交易所实盘持仓（手动出场）</h2><div id="positions">加载中…</div>
 <small>仅显示机器人已记录并核对的持仓。显示价格和浮动盈亏为估算，订单成交以币安记录为准。</small></section>
 <section class="card"><h2>近期实盘平仓记录</h2><div id="trades">加载中…</div>
-<small>历史模拟交易不计入实盘盈亏。遇到交易所返回状态不明、止损单丢失或权限异常时自动停止新开仓。</small></section>
+<small>历史模拟交易不计入实盘盈亏。遇到订单结果不明、未归属真实持仓或交易所 API 异常时暂停新开仓，防止重复下单。</small></section>
 </main><script>
 const $=id=>document.getElementById(id);let busy=false,paramsDirty=false,paramsAvailable=false,liveActive=false;
 const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -97,7 +97,7 @@ async function refresh(){
   $("positions").innerHTML=poses.length?poses.map(p=>
    '<div class="box" style="margin:8px 0"><div class="row"><strong>'+esc(p.symbol)+'</strong><strong class="'+(p.side==="BUY"?"good":"bad")+'">'+(p.side==="BUY"?"多单":"空单")+'</strong></div>'+
    '<div class="grid"><div><small>实际开仓价</small><b>'+fmt(p.entryPrice)+'</b></div><div><small>实时标记价</small><b>'+fmt(p.markPrice)+'</b></div>'+
-   '<div><small>止盈价</small><b class="good">'+fmt(p.takeProfitPrice)+'</b></div><div><small>止损价</small><b class="bad">'+fmt(p.stopPrice)+'</b></div>'+
+   '<div><small>出场方式</small><b>手动管理</b></div>'+
    '<div><small>持仓数量</small><b>'+fmt(p.quantity)+'</b></div><div><small>估算浮盈亏</small><b>'+fmt(p.estimatedNetPnl)+'</b></div></div></div>').join(""):"当前没有机器人确认持有的实盘仓位";
   const hist=d.history||[];
   $("trades").innerHTML=hist.length?hist.slice().reverse().map(t=>
@@ -137,14 +137,14 @@ async function saveParams(){
 async function toggle(enabled){
  if(busy)return;
  if(enabled&&paramsDirty){$("message").textContent="请先保存新设置的杠杆与投资比例，再开启实盘。";return}
- if(enabled&&!confirm("确认开启真实币安合约自动交易？三个币对有信号即可按设置下实盘订单，可能损失本金。"))return;
+ if(enabled&&!confirm("确认开启 BTCUSDC 永续实盘开仓？机器人只负责开仓，不设置止盈止损；平仓需要你自行操作，可能损失全部投入保证金。"))return;
  busy=true;$("start").disabled=true;$("stop").disabled=true;$("message").textContent="正在校验账户并保存…";
  try{
   const r=await fetch("/api/control",{method:"POST",credentials:"same-origin",
    headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
    body:JSON.stringify({action:enabled?"live_on":"live_off"})});
   const j=await r.json();if(!r.ok)throw Error(j.error||"操作失败");
-  $("message").textContent=enabled?"实盘已授权开启；下一次有效信号可开单":"已关闭新的实盘开仓；现有保护单保留";
+  $("message").textContent=enabled?"BTCUSDC 实盘开仓已授权；下一条有效信号可提交开仓单":"已关闭新的实盘开仓";
  }catch(e){$("message").textContent="操作失败："+e.message}
  finally{busy=false;await refresh()}
 }

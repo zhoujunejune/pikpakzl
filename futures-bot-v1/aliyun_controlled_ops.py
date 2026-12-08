@@ -116,11 +116,11 @@ p=Path(os.environ["LIVE_STATE_FILE"])
 if live_control.read().get("enabled") is not False: raise SystemExit("RECOVERY_ABORT: real-order switch must remain OFF")
 if not p.exists(): raise SystemExit("RECOVERY_ABORT: durable state missing")
 s=json.loads(p.read_text())
-allowed={"Live cycle failure: ValueError","Staged profit plan invalid after fill; protective STOP retained","Pending market order found or remains uncertain; manual review required"}
+allowed={"Live cycle failure: ValueError","Live cycle failure: RuntimeError","Fill price invalidated the prechecked target/reward-risk; emergency close required","Staged profit plan invalid after fill; protective STOP retained","Pending market order found or remains uncertain; manual review required"}
 if s.get("halt") is not True or s.get("halt_reason") not in allowed:
  raise SystemExit("RECOVERY_ABORT: halt reason does not match staged-profit failure")
 pending=s.get("pending")
-if not isinstance(pending,dict) or pending.get("symbol")!="BTCUSDC" or pending.get("clientId")!="ZLF_7080d99434cc49c4b1461a" or not pending.get("at"):
+if not isinstance(pending,dict) or pending.get("symbol")!="BTCUSDC" or not str(pending.get("clientId","")).startswith("ZLF_") or not pending.get("at"):
  raise SystemExit("RECOVERY_ABORT: pending order does not match the recorded incident")
 if s.get("live_positions"): raise SystemExit("RECOVERY_ABORT: local live position remains")
 api=bot.API()

@@ -604,7 +604,7 @@ function renderFuturesStatus(s){
  put("futuresSignalSide",scan.side==="BUY"?"做多":scan.side==="SELL"?"做空":"—");
  const priceFmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
  put("futuresSignalPrices",priceFmt(scan.signalPrice??scan.triggerPrice)+" / "+priceFmt(scan.lastPrice));
- put("futuresSignalStops",priceFmt(scan.stop)+" / "+priceFmt(scan.takeProfit));
+ put("futuresSignalStops","不设置（手动管理出场）");
  const checks=scan.checks||{};
  const checkRows=[
   ["futuresCheck30m",checks["30m趋势"]],
@@ -645,11 +645,11 @@ function renderFuturesStatus(s){
  put("futuresClosed",String(s.liveClosedTrades??liveTrades.length));
  put("futuresPnL",futuresMoney(s.liveRealizedPnL));
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||30)+"x / 上限30x");
- put("futuresRisk",((Number(ctl.risk_fraction??0.0025)*100).toFixed(2))+"%");
+ put("futuresRisk","不设策略止损");
  put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??"—"));
  const lossCount=s.liveConsecutiveLosses??s.dailyStopLosses??s.consecutiveLosses;
- const lossLimit=Number(s.dailyStopLossLimit)||10;
- put("futuresLossStreak",lossCount==null?"暂无记录":String(lossCount)+" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）");
+ const lossLimit=s.dailyStopLossLimit==null?null:Number(s.dailyStopLossLimit);
+ put("futuresLossStreak",lossLimit===null?"不启用自动止损次数锁定":(lossCount==null?"暂无记录":String(lossCount)+" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）"));
  futuresSnapshot=s;syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
  for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));pos.append(row);}
@@ -660,7 +660,7 @@ function renderFuturesStatus(s){
  const pre=s.preflight||{};
  const blocker=String(pre.blocker||"");
  let notice;
- if(s.halted===true||s.liveHalted===true) notice="风控锁定："+String(s.haltReason||"存在未确认的实盘安全状态，已禁止新开仓");
+ if(s.halted===true||s.liveHalted===true) notice="系统安全锁定："+String(s.haltReason||"存在未确认的实盘安全状态，已禁止新开仓");
  else if(s.liveWorkerError) notice="实盘引擎异常："+s.liveWorkerError;
  else if(blocker==="ready_for_explicit_owner_confirmation"&&live) notice="预检查已通过，负责人确认已生效；实盘下单开关已开启。";
  else if(blocker==="ready_for_explicit_owner_confirmation"&&!live) notice="预检查已通过，等待你在 App 点击“开启实盘”完成最终确认。";
@@ -672,8 +672,8 @@ function renderFuturesStatus(s){
 }
 async function futuresLiveControl(enabled){
  if(futuresBusy)return;
- if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 实盘？当前实盘策略：30倍杠杆、单笔本金风险预算25%。真实资金可能发生重大亏损。"))return;
- if(!enabled&&!confirm("确认关闭实盘新开仓？已有持仓不会被强制平仓，交易所止盈止损继续有效。"))return;
+ if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 永续开仓？固定30倍杠杆，不设置自动止盈止损，平仓由你自行管理；可能损失全部投入保证金。"))return;
+ if(!enabled&&!confirm("确认关闭新的实盘开仓？已有仓位不会被自动平仓，请自行在币安管理出场。"))return;
  futuresBusy=true;
  $("futuresLiveOn").disabled=true;$("futuresLiveOff").disabled=true;
  try{

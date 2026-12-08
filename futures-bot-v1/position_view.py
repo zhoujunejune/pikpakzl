@@ -16,14 +16,15 @@ def view(trade,quotes,fee_rate=0.0005):
             return None
         entry=float(trade["entry"])
         qty=float(trade["qty"])
-        stop=float(trade["stop"])
-        take_profit=float(trade["tp"])
-        if not all(math.isfinite(x) and x>0 for x in (entry,qty,stop,take_profit)):
+        stop=float(trade["stop"]) if trade.get("stop") is not None else None
+        take_profit=float(trade["tp"]) if trade.get("tp") is not None else None
+        if not all(math.isfinite(x) and x>0 for x in (entry,qty)):
             return None
-        if side=="BUY" and not(stop<entry<take_profit):
-            return None
-        if side=="SELL" and not(take_profit<entry<stop):
-            return None
+        if stop is not None and (not math.isfinite(stop) or stop<=0):return None
+        if take_profit is not None and (not math.isfinite(take_profit) or take_profit<=0):return None
+        if stop is not None and take_profit is not None:
+            if side=="BUY" and not(stop<entry<take_profit):return None
+            if side=="SELL" and not(take_profit<entry<stop):return None
     except (TypeError,ValueError,KeyError,OverflowError):
         return None
     quote=(quotes.get("symbols") or {}).get(symbol) or {}
@@ -37,15 +38,15 @@ def view(trade,quotes,fee_rate=0.0005):
         net=gross-(entry+price)*qty*fee_rate
     return {
         "symbol":symbol,"side":side,"quantity":qty,"marginAsset":margin_asset(symbol),
-        "entryPrice":entry,"stopPrice":stop,"takeProfitPrice":take_profit,
+        "entryPrice":entry,"stopPrice":stop,"takeProfitPrice":take_profit,"exitMode":trade.get("exit_mode","AUTOMATIC"),
         "openAt":trade.get("at"),"isPaper":trade.get("paper",False),
         "markPrice":price,"markPriceStale":not live,
         "markAgeSeconds":quote.get("ageSeconds"),
         "estimatedGrossPnl":round(gross,4) if gross is not None else None,
         "estimatedNetPnl":round(net,4) if net is not None else None,
         "estimatedNetPnlPctNotional":round(net/(entry*qty)*100,3) if net is not None else None,
-        "distanceToStopPct":round(abs(price-stop)/price*100,3) if price else None,
-        "distanceToTakeProfitPct":round(abs(price-take_profit)/price*100,3) if price else None,
+        "distanceToStopPct":round(abs(price-stop)/price*100,3) if price and stop is not None else None,
+        "distanceToTakeProfitPct":round(abs(price-take_profit)/price*100,3) if price and take_profit is not None else None,
         "estimatedEntryNotional":round(entry*qty,4),
         "feeAssumption":"entry+exit 0.05% each, excludes funding, slippage, liquidation and price gaps",
     }

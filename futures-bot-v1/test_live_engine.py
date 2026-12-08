@@ -80,12 +80,17 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertIn("等待",state["last_scan"]["reason"])
         api.call.assert_not_called()
         api.positions.assert_not_called()
-    def test_hedge_order_includes_long_and_exchange_stop_tp(self):
+    def test_hedge_order_includes_long_and_staged_exchange_profit_orders(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","price":100.0,
             "distance":1.5,"stop":97.5,"tp":103.0,"candle_close":10,"strength":1}
         p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1",
            "entryPrice":"100"}
+        info={"filters":[
+            {"filterType":"PRICE_FILTER","tickSize":"0.01"},
+            {"filterType":"MARKET_LOT_SIZE","stepSize":"0.001","minQty":"0.001"},
+            {"filterType":"LOT_SIZE","stepSize":"0.001","minQty":"0.001"},
+            {"filterType":"MIN_NOTIONAL","notional":"5"}]}
         class Fake:
             def __init__(self):
                 self.orders=[]
@@ -94,28 +99,39 @@ class LiveExecutionSafetyTests(unittest.TestCase):
             def positions(self):
                 return [p] if self.placed else []
             def call(self,method,path,params=None,signed=False):
-                if path=="/fapi/v1/order":
+                if method=="GET" and path=="/fapi/v1/algoOrder":
+                    raise RuntimeError('Exchange error HTTP 400: {"code":-2013,"msg":"Order does not exist."}')
+                if method=="POST" and path=="/fapi/v1/order":
                     self.placed=True
                     self.orders.append(("entry",params))
                     return {"orderId":100,"status":"FILLED"}
                 if path=="/fapi/v1/algoOrder":
                     self.n+=1
                     self.orders.append(("algo",params))
-                    return {"algoId":self.n}
+                    return {"algoId":self.n,"algoStatus":"NEW"}
                 return {}
         fake=Fake()
         with patch.object(live_engine,"persist",return_value=None):
-            live_engine.enter(fake,state,s,1.0,
-                {"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},True,10)
+            live_engine.enter(fake,state,s,1.0,info,True,10)
+        trade=state["live_positions"]["BTCUSDC"]
         self.assertIsNone(state["pending"])
-        self.assertAlmostEqual(state["live_positions"]["BTCUSDC"]["stop"],97.5)
-        self.assertEqual(state["live_positions"]["BTCUSDC"]["tp"],103.0)
-        self.assertEqual(len(state["live_positions"]["BTCUSDC"]["algo_ids"]),2)
+        self.assertAlmostEqual(trade["stop"],97.5)
+        self.assertAlmostEqual(float(trade["profit_plan"]["tp1"]["triggerPrice"]),101.5)
+        self.assertAlmostEqual(float(trade["profit_plan"]["tp2"]["triggerPrice"]),102.5)
+        self.assertEqual(trade["profit_plan"]["tp1"]["quantity"],"0.500")
+        self.assertEqual(trade["profit_plan"]["tp2"]["quantity"],"0.300")
+        self.assertEqual(trade["profit_plan"]["runnerQty"],"0.200")
+        self.assertEqual(len(trade["algo_ids"]),3)
         self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
-        self.assertEqual([x[1]["type"] for x in fake.orders[1:]],
-                         ["STOP_MARKET","TAKE_PROFIT_MARKET"])
-        self.assertTrue(all(x[1]["positionSide"]=="LONG" and
-                            x[1]["closePosition"]=="true" for x in fake.orders[1:]))
+        algos=[x[1] for x in fake.orders[1:]]
+        self.assertEqual([x["type"] for x in algos],
+                         ["STOP_MARKET","TAKE_PROFIT_MARKET","TAKE_PROFIT_MARKET"])
+        self.assertEqual(algos[0]["closePosition"],"true")
+        self.assertNotIn("quantity",algos[0])
+        self.assertTrue(all(x["positionSide"]=="LONG" and
+                            "reduceOnly" not in x and "closePosition" not in x
+                            for x in algos[1:]))
+        self.assertEqual([x["quantity"] for x in algos[1:]],["0.500","0.300"])
     def test_reject_foreign_positions_before_market_order(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","distance":1.5,"stop":98.5,"tp":102.0}

@@ -80,7 +80,7 @@ test("futures check cards never pass an empty CSS class token",()=>{
 test("live panel diagnostics are wired to V5.3 four timeframes, not legacy 3m",()=>{
   for(const id of ["futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m"]) assert.ok(html.includes(`id="${id}"`),id);
   assert.ok(!html.includes("futuresCheck3m"));
-  assert.ok(js.includes('["30m","15m","5m","1m"].map(tf=>tf+':'));
+  assert.ok(js.includes('["30m","15m","5m","1m"].map(tf=>tf+'));
   for(const key of ["30m趋势","15m趋势确认","5m入场形态","1m入场确认"]) assert.ok(js.includes(key),key);
   assert.ok(js.includes("scan.klineCount") && js.includes("scan.requiredKlines"));
 });

@@ -27,17 +27,32 @@ def build_plan(side, entry, stop, quantity, info, taker_fee, slippage):
     runner=Decimal(str(quantity))-Decimal(q1)-Decimal(q2)
     minq=Decimal(str(lot["minQty"]))
     minn=Decimal(str(nf.get("notional",nf.get("minNotional",0)) or 0))
-    if Decimal(q1)<minq or Decimal(q2)<minq or runner<minq:
-        raise ValueError("Position quantity is too small for exchange-valid 50/30/20 exits")
-    if any(q*Decimal(str(entry))<minn for q in (Decimal(q1),Decimal(q2),runner)):
-        raise ValueError("A staged exit is below exchange minimum notional")
+    split_valid=(Decimal(q1)>=minq and Decimal(q2)>=minq and runner>=minq
+                 and all(q*Decimal(str(entry))>=minn for q in (Decimal(q1),Decimal(q2),runner)))
     import bot
     direction=1.0 if side=="BUY" else -1.0
     tp1=bot.price_tick(float(entry)+direction*0.6*risk,info)
     tp2=bot.price_tick(float(entry)+direction*1.0*risk,info)
     token=uuid.uuid4().hex[:20]
-    return {"version":"BTCUSDC_STAGED_TP_V1","initialQty":str(quantity),"initialRisk":risk,
-        "feeBufferRate":max(0.0,2.0*(float(taker_fee)+float(slippage))),
+    fee_buffer=max(0.0,2.0*(float(taker_fee)+float(slippage)))
+    if not split_valid:
+        # Small positions cannot support three exchange-valid child orders.
+        # Consolidate into one full-size TP at 1R; never submit dust exits.
+        full_qty=Decimal(str(quantity))
+        if full_qty<minq or full_qty*Decimal(str(entry))<minn:
+            raise ValueError("Full position is below exchange minimum quantity/notional")
+        return {"version":"BTCUSDC_STAGED_TP_V1","mode":"SINGLE_EXIT_MIN_NOTIONAL_FALLBACK",
+            "initialQty":str(quantity),"initialRisk":risk,"feeBufferRate":fee_buffer,
+            "activeStopAlgoId":None,"breakevenApplied":True,"trailingEnabled":False,
+            "lastTrailCandleClose":0,"stopRollover":None,
+            "tp1":{"quantity":format(full_qty,"f"),"fraction":1.0,"triggerPrice":tp2,
+                   "clientAlgoId":"ZLTP1_"+token,"algoId":None,"filled":False},
+            "tp2":{"quantity":"0","fraction":0.0,"triggerPrice":tp2,
+                   "clientAlgoId":"ZLTP2_"+token,"algoId":None,"filled":True,"disabled":True},
+            "runnerQty":"0"}
+    return {"version":"BTCUSDC_STAGED_TP_V1","mode":"THREE_STAGE_50_30_20",
+        "initialQty":str(quantity),"initialRisk":risk,
+        "feeBufferRate":fee_buffer,
         "activeStopAlgoId":None,"breakevenApplied":False,"trailingEnabled":False,
         "lastTrailCandleClose":0,"stopRollover":None,
         "tp1":{"quantity":q1,"fraction":0.50,"triggerPrice":tp1,"clientAlgoId":"ZLTP1_"+token,"algoId":None,"filled":False},
@@ -73,6 +88,8 @@ def install_targets(api,state,trade,hedge,persist_fn):
     close_side="SELL" if trade["side"]=="BUY" else "BUY"
     for name in ("tp1","tp2"):
         stage=trade["profit_plan"][name]
+        if stage.get("disabled") or Decimal(str(stage.get("quantity",0)))<=0:
+            continue
         params={"algoType":"CONDITIONAL","symbol":trade["symbol"],"side":close_side,
             "type":"TAKE_PROFIT_MARKET","quantity":stage["quantity"],
             "triggerPrice":stage["triggerPrice"],"workingType":"MARK_PRICE",

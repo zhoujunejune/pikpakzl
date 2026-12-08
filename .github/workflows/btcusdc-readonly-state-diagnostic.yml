@@ -1,4 +1,5 @@
 name: BTCUSDC read-only production state diagnostic
+# Force fresh read-only inspection of the current live-cycle lock and RuntimeError.
 on:
   push:
     branches: [feature/haipai-btcusdc-futures-integration-20261206]

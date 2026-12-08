@@ -56,6 +56,8 @@ try:
 except Exception as e:
  result["exchangePositionRead"]="failed"
  result["exchangePositionReadError"]=str(e)[:300]
+result["exchangeOpenAlgoOrdersSummary"]=[{k:x.get(k) for k in ("algoId","clientAlgoId","orderType","type","side","positionSide","triggerPrice","algoStatus")} for x in result.get("exchangeOpenAlgoOrders",[])]
+result.pop("exchangeOpenAlgoOrders",None)
 print("OPS_STATUS_JSON="+json.dumps(result,ensure_ascii=False))
 PY2
  echo "OPS_JOURNAL_BEGIN"

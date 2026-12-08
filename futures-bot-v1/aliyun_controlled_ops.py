@@ -116,7 +116,7 @@ p=Path(os.environ["LIVE_STATE_FILE"])
 if live_control.read().get("enabled") is not False: raise SystemExit("RECOVERY_ABORT: real-order switch must remain OFF")
 if not p.exists(): raise SystemExit("RECOVERY_ABORT: durable state missing")
 s=json.loads(p.read_text())
-allowed={"Live cycle failure: ValueError","Staged profit plan invalid after fill; protective STOP retained"}
+allowed={"Live cycle failure: ValueError","Staged profit plan invalid after fill; protective STOP retained","Pending market order found or remains uncertain; manual review required"}
 if s.get("halt") is not True or s.get("halt_reason") not in allowed:
  raise SystemExit("RECOVERY_ABORT: halt reason does not match staged-profit failure")
 pending=s.get("pending")

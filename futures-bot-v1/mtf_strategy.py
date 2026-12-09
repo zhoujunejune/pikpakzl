@@ -332,6 +332,48 @@ def _evaluate(c30, c15, c5, c1):
             "ema9_5m": ema9_5, "ema21_5m": ema21_5,
             "ema9_1m": ema9_1, "ema21_1m": ema21_1}
 
+def signals(c30, c15, c5, c1, now_ms=None):
+    """Independently evaluate each direction; return zero, one, or two candidates."""
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    rows = [_closed_klines(x, now_ms)[0] for x in (c30, c15, c5, c1)]
+    c30, c15, c5, c1 = rows
+    required = (55, 23, 22, 22)
+    if any(len(x) < n for x, n in zip(rows, required)):
+        return []
+    price = float(c1[-1][4])
+    trend30, e20_30, e50_30 = _trend_direction(c30, 20, 50)
+    trend15, e20_15, e50_15 = _trend_direction(c15, 20, 50)
+    bb30, bb15 = _bollinger(c30, price=price), _bollinger(c15)
+    pos30 = bb30["position"] if bb30 else None
+    out = []
+    for side in ("BUY", "SELL"):
+        # Trend-following is preferred; counter-trend entries are allowed only
+        # at the corresponding 30m Bollinger extreme.
+        if side == "BUY":
+            eligible = trend30 != "SELL" or (pos30 is not None and pos30 <= LOW_ZONE_MAX)
+        else:
+            eligible = trend30 != "BUY" or (pos30 is not None and pos30 >= HIGH_ZONE_MIN)
+        if not eligible:
+            continue
+        setup, _, _, _ = _five_minute_setup(c5, side)
+        confirmed, _, _, _ = _one_minute_confirm(c1, side)
+        if not confirmed:
+            continue
+        close_at = int(c1[-1][0])
+        out.append({"symbol":"BTCUSDC","side":side,"price":price,
+            "candle_close":close_at,"setup":setup or "1M_DIRECTIONAL_TRIGGER",
+            "setup_id":f"{STRATEGY_VERSION}-{side}-{close_at}",
+            "strategy_version":STRATEGY_VERSION,
+            "snapshot":{"ema20_30m":e20_30,"ema50_30m":e50_30,
+                "ema20_15m":e20_15,"ema50_15m":e50_15,
+                "trend30":trend30,"trend15":trend15,
+                "bbPosition30m":pos30,
+                "bbPosition15m":bb15["position"] if bb15 else None,
+                "setup5m":setup,"entryTrigger1m":True,
+                "exitMode":"MANUAL_ONLY_NO_TP_SL"}})
+    return out
+
+
 def signal(c30, c15, c5, c1, now_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     closed = [_closed_klines(rows, now_ms)[0] for rows in (c30, c15, c5, c1)]

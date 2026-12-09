@@ -23,7 +23,7 @@ SYMBOLS=("BTCUSDC",)
 # Owner-requested entry-only mode: the bot opens positions but never installs or manages exits.
 # Order reconciliation, duplicate-submit prevention, and emergency operational guards remain enabled.
 MANUAL_EXIT_MODE=True
-from mtf_strategy import (signal as user_strategy, diagnose as strategy_diagnose,
+from mtf_strategy import (signals as user_strategy_signals, signal as user_strategy, diagnose as strategy_diagnose,
                           STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 MARKET_STREAM=None
@@ -480,7 +480,7 @@ def tick(api,state,hedge):
             persist(state);continue
         c30=api.candles(sym,"30m",100);c15=api.candles(sym,"15m",100)
         c5=api.candles(sym,"5m",100);c1=api.candles(sym,"1m",100)
-        s=user_strategy(c30,c15,c5,c1)
+        side_candidates=user_strategy_signals(c30,c15,c5,c1)
         diag=strategy_diagnose(c30,c15,c5,c1)
         stream_quote=MARKET_STREAM.snapshot() if MARKET_STREAM else {}
         latest_mark=MARKET_STREAM.latest_mark(max_age=3.0) if MARKET_STREAM else None
@@ -489,23 +489,31 @@ def tick(api,state,hedge):
                             "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,
                             "marketDataSource":"websocket" if latest_mark is not None else "rest_fallback",
                             "marketStream":stream_quote,"candleDataSources":dict(api.candle_sources)}
-        if not s:
+        if not side_candidates:
             persist(state);continue
-        s["symbol"]=sym
-        state["last_scan"]={**state["last_scan"],"status":"SIGNAL","side":s["side"],
-                            "signalPrice":s["price"],
-                            "reason":block_reason or "纯开仓信号已形成；止盈止损由用户自行管理",
-                            "setup":s.get("setup"),"exitMode":"MANUAL_ONLY_NO_TP_SL"}
+        candidate_sides=[]
+        for candidate in side_candidates:
+            candidate["symbol"]=sym
+            ps=position_side(candidate["side"],hedge)
+            slot=position_key(sym,ps)
+            candidate_sides.append(ps)
+            key=str(sym)+"-"+ps+"-"+str(candidate["candle_close"])
+            if slot not in state["live_positions"] and state["last_signals"].get(slot)!=key:
+                candidates.append((candidate,key,market,slot))
+        first=side_candidates[0]
+        state["last_scan"]={**state["last_scan"],"status":"SIGNAL",
+            "side":first["side"],"candidateSides":candidate_sides,
+            "signalPrice":first["price"],
+            "reason":block_reason or "多空方向独立评估；止盈止损由用户自行管理",
+            "setup":first.get("setup"),"exitMode":"MANUAL_ONLY_NO_TP_SL"}
         persist(state)
         if block_reason:
             continue
-        key=str(sym)+"-"+str(s["candle_close"])
-        if state["last_signals"].get(sym)!=key:candidates.append((s,key,market))
     if candidates:
         available,equity=wallet_assets(api)
     else:
         available={}
-    for s,key,market in candidates:
+    for s,key,market,slot in candidates:
         if not live_control.read()["enabled"]:break
         sym=s["symbol"]
         state["last_scan"]={"status":"CANDIDATE","reason":"纯开仓信号已形成，正在核验交易所数量规则",
@@ -531,7 +539,7 @@ def tick(api,state,hedge):
         state["last_scan"].update({"status":"ORDERING","reason":"信号与风控检查通过，正在提交订单"})
         persist(state)
         entered=enter(api,state,s,q,market,hedge,controls["leverage"])
-        state["last_signals"][sym]=key
+        state["last_signals"][slot]=key
         if not entered:
             state["last_scan"].update({"status":"BLOCKED","reason":"交易所已确认本次订单未被接受；本根1分钟信号不重复提交"})
             persist(state)

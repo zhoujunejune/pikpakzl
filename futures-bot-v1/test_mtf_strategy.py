@@ -1,6 +1,6 @@
 import unittest
 from mtf_strategy import (_atr, _closed_klines, _five_minute_setup, _one_minute_confirm, _price_location, _structural_target_15m, _bollinger, _fifteen_minute_rejection,
-                          execution_levels, signal, diagnose, STRATEGY_VERSION)
+                          execution_levels, signal, signals, diagnose, STRATEGY_VERSION)
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
 
@@ -177,6 +177,21 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertNotIn("stop", result)
         self.assertNotIn("tp", result)
         self.assertEqual(result["snapshot"]["exitMode"], "MANUAL_ONLY_NO_TP_SL")
+
+    def test_independent_signal_api_returns_candidate_list(self):
+        now = 10**12
+        c30, c15, c5, c1 = [], [], [], []
+        for i in range(100):
+            v = 90000 + i * 0.4
+            c30.append(candle(i * 1800000, v - 0.1, v + 0.5, v - 0.3, v, 1800000))
+            c15.append(candle(i * 900000, v - 0.1, v + 0.5, v - 0.3, v, 900000))
+            c5.append(candle(i * 300000, v - 0.1, v + 0.3, v - 0.2, v, 300000))
+            c1.append(candle(i * 60000, v - 0.1, v + 0.8, v - 0.2, v + 0.5, 60000))
+        found = signals(c30, c15, c5, c1, now_ms=now)
+        self.assertIsInstance(found, list)
+        self.assertTrue(all(x["side"] in ("BUY", "SELL") for x in found))
+        self.assertEqual(len({x["side"] for x in found}), len(found))
+        self.assertEqual(signal(c30, c15, c5, c1, now_ms=now)["side"], "BUY")
 
     def test_one_minute_rejects_flat_non_directional_market(self):
         rows = [candle(i * 60000, 90000, 90001, 89999, 90000, 60000)

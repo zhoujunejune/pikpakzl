@@ -584,7 +584,7 @@ def main():
                 exchange_algos.extend(api.algo_open(symbol))
             recovered=reconstruct_owned_position(exchange_positions,exchange_algos,SYMBOLS)
             if recovered:
-                state["live_positions"][recovered["symbol"]]=recovered
+                state["live_positions"][position_key(recovered["symbol"],recovered.get("positionSide","BOTH"))]=recovered
                 pending=state.get("pending")
                 if (isinstance(pending,dict) and pending.get("symbol")==recovered.get("symbol")
                         and pending.get("positionSide")==recovered.get("positionSide")):

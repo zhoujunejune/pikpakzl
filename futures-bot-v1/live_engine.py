@@ -27,6 +27,7 @@ from mtf_strategy import (signal as user_strategy, diagnose as strategy_diagnose
                           STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 MARKET_STREAM=None
+HEDGE_MODE=False
 
 def market_stream_status():
     return MARKET_STREAM.snapshot() if MARKET_STREAM else {"provider":"Binance USD-M WebSocket","connected":False,"fresh":False,"reason":"not_started"}
@@ -572,7 +573,9 @@ def main():
                 bot.log("futures_live_startup_pending_requires_review",
                         clientOrderId=state["pending"].get("clientId"),
                         decision=resolution["decision"],reason=resolution.get("reason"))
+    global HEDGE_MODE
     hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
+    HEDGE_MODE=hedge
     # Read-only startup recovery. Restore only when both bot-owned protective
     # orders match exactly; always remain disarmed for manual review.
     if not state["live_positions"]:
@@ -674,7 +677,8 @@ def snapshot(worker,quotes):
       "dailyStopLossLimit":None if MANUAL_EXIT_MODE else 10,
       "exitMode":"MANUAL_ONLY_NO_TP_SL",
       "perSymbolPositionLimit":2,"perDirectionPositionLimit":1,
-      "requiredPositionMode":"HEDGE","marginMode":"CROSSED","postCloseCooldownSeconds":0,
+      "requiredPositionMode":"HEDGE","positionMode":"HEDGE" if HEDGE_MODE else "ONE_WAY",
+      "marginMode":"CROSSED","postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}
 
 # Keep this exact source revision paired with the entry-only UI regression tests.

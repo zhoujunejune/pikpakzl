@@ -35,12 +35,27 @@ def blank():
     return {"halt":False,"pending":None,"live_positions":{},"last_signals":{},"last_scan":{},
             "day":None,"daily_stop_losses":0,"halt_reason":None,"history":[]}
 
+def position_key(symbol, position_side):
+    """One owned slot per symbol and hedge direction."""
+    return str(symbol)+":"+str(position_side or "BOTH")
+
 def load():
     if not STATE_FILE.exists():
         return blank()
     s=json.loads(STATE_FILE.read_text(encoding="utf-8"))
     if not isinstance(s,dict) or not isinstance(s.get("live_positions"),dict) or not isinstance(s.get("last_signals"),dict):
         raise RuntimeError("Live ledger schema mismatch; orders disabled")
+    # Migrate the legacy symbol-only slot without discarding an existing trade.
+    migrated={}
+    for key,trade in s["live_positions"].items():
+        if not isinstance(trade,dict) or not trade.get("symbol"):
+            raise RuntimeError("Live position record invalid; orders disabled")
+        side=trade.get("positionSide") or "BOTH"
+        slot=position_key(trade["symbol"],side)
+        if slot in migrated:
+            raise RuntimeError("Duplicate live position direction in ledger; orders disabled")
+        migrated[slot]=trade
+    s["live_positions"]=migrated
     return s
 
 def persist(state):
@@ -93,7 +108,8 @@ def flatten(api,exchange_position,hedge):
 def reconcile(api,state,hedge):
     actual=api.positions()
     owned=state["live_positions"]
-    for sym,trade in list(owned.items()):
+    for slot,trade in list(owned.items()):
+        sym=trade["symbol"]
         p=matching_position(actual,trade)
         open_algos=api.algo_open(sym)
         current_ids={str(x.get("algoId")) for x in open_algos}
@@ -132,13 +148,13 @@ def reconcile(api,state,hedge):
                      "reason":"MANUAL_EXIT" if MANUAL_EXIT_MODE else ("STOP_LOSS" if is_stop_loss else "EXCHANGE_POSITION_CLOSED"),
                      "at":int(time.time())})
             state["history"]=state["history"][-300:]
-            del owned[sym]
+            del owned[slot]
             if should_latch_daily_loss_lock(is_stop_loss,state["daily_stop_losses"]):
                 state["halt"]=True
                 state["halt_reason"]="daily_ten_consecutive_losses"
                 live_control.save_enabled(False)
             persist(state)
-            bot.log("futures_exchange_position_closed",symbol=sym)
+            bot.log("futures_exchange_position_closed",symbol=sym,positionSide=trade.get("positionSide","BOTH"))
             continue
         if MANUAL_EXIT_MODE or trade.get("exit_mode")=="MANUAL":
             # Owner manages all exits manually. Preserve any existing exchange
@@ -313,7 +329,8 @@ def dynamic_execution_levels(side, entry, reference_entry, reference_stop, targe
 def enter(api,state,s,qty,info,hedge,leverage):
     sym=s["symbol"]
     pos_side=position_side(s["side"],hedge)
-    if sym in state["live_positions"]:return False
+    slot=position_key(sym,pos_side)
+    if slot in state["live_positions"]:return False
     if api.positions():
         # Since account is currently flat before first order, only allow previously
         # tracked positions. Manual or foreign positions never become bot-owned.
@@ -323,7 +340,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
             raise RuntimeError("Untracked exchange position found; refusing entry")
     api.call("POST","/fapi/v1/leverage",{"symbol":sym,"leverage":leverage},signed=True)
     try:
-        api.call("POST","/fapi/v1/marginType",{"symbol":sym,"marginType":"ISOLATED"},signed=True)
+        api.call("POST","/fapi/v1/marginType",{"symbol":sym,"marginType":"CROSSED"},signed=True)
     except Exception as exc:
         if "-4046" not in str(exc):raise
     cid="ZLF_"+uuid.uuid4().hex[:22]
@@ -375,7 +392,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
             "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":None,"tp":None,
             "at":int(time.time()),"opened_at_ms":int(time.time()*1000),"paper":False,
             "algo_ids":[],"profit_plan":None,"exit_mode":"MANUAL"}
-        state["live_positions"][sym]=trade;state["pending"]=None;persist(state)
+        state["live_positions"][slot]=trade;state["pending"]=None;persist(state)
         bot.log("futures_live_entry_manual_exit_mode",symbol=sym,side=s["side"],
             qty=trade["qty"],entry=entry,automaticExits=False)
         return True
@@ -446,6 +463,8 @@ def tick(api,state,hedge):
         block_reason="账户存在未归属的真实持仓，停止新增开仓并等待核对"
     if state.get("halt"):
         block_reason="运维锁定："+str(state.get("halt_reason") or "需人工检查")
+    elif not hedge:
+        block_reason="需要先在币安账户启用双向持仓模式，才能同时持有一笔多单和一笔空单"
     elif not active:
         block_reason="实盘下单开关关闭，仅展示信号，不会提交订单"
     margin_usdc=live_settings.read()["margin_usdc"]
@@ -654,7 +673,8 @@ def snapshot(worker,quotes):
       "dailyStopLosses":int(state.get("daily_stop_losses",0)),
       "dailyStopLossLimit":None if MANUAL_EXIT_MODE else 10,
       "exitMode":"MANUAL_ONLY_NO_TP_SL",
-      "perSymbolPositionLimit":1,"postCloseCooldownSeconds":0,
+      "perSymbolPositionLimit":2,"perDirectionPositionLimit":1,
+      "requiredPositionMode":"HEDGE","marginMode":"CROSSED","postCloseCooldownSeconds":0,
       "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}
 
 # Keep this exact source revision paired with the entry-only UI regression tests.

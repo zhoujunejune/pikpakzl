@@ -14,6 +14,7 @@ import uuid
 
 import bot
 import live_control
+import live_settings
 from controls import read_control
 from position_view import view as position_view
 from profit_manager import build_plan, install_targets, manage_profit
@@ -447,6 +448,9 @@ def tick(api,state,hedge):
         block_reason="运维锁定："+str(state.get("halt_reason") or "需人工检查")
     elif not active:
         block_reason="实盘下单开关关闭，仅展示信号，不会提交订单"
+    margin_usdc=live_settings.read()["margin_usdc"]
+    if not block_reason and (margin_usdc is None or margin_usdc<=0):
+        block_reason="请先在前台设置每笔投入保证金（USDC）"
     markets=api.info()
     candidates=[]
     for sym in SYMBOLS:
@@ -495,12 +499,15 @@ def tick(api,state,hedge):
         state["last_scan"]["executionLevels"]={"valid":True,"entryPrice":price,"exitMode":"MANUAL"}
         asset=bot.margin_asset(sym)
         wallet=available[asset]
-        # Entry-only sizing: available USDC × configured 30x leverage.
-        # No stop-distance, reward-risk, TP or SL is used by the entry strategy.
-        notional=wallet*float(controls["leverage"])
-        q=entry_quantity(wallet,price,market,controls["leverage"])
+        # The user-entered amount is isolated margin in USDC. Keep the
+        # existing server-side leverage unchanged; size notional = margin × leverage.
+        if margin_usdc>wallet:
+            state["last_scan"].update({"status":"BLOCKED","reason":"设置的单笔保证金超过当前 USDC 可用余额"})
+            persist(state);continue
+        notional=margin_usdc*float(controls["leverage"])
+        q=entry_quantity(margin_usdc,price,market,controls["leverage"])
         if q<=0:
-            state["last_scan"].update({"status":"BLOCKED","reason":"可用 USDC 保证金或交易所最小下单量不足"})
+            state["last_scan"].update({"status":"BLOCKED","reason":"该保证金对应的下单数量未达到币安最小下单量或精度要求"})
             persist(state);continue
         state["last_scan"].update({"status":"ORDERING","reason":"信号与风控检查通过，正在提交订单"})
         persist(state)

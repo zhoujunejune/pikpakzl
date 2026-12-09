@@ -68,7 +68,7 @@ def worker():
             live_control.disarm_at_startup()  # A restart must never auto-enable real money orders.
         # No outbound requests during Binance 418 cooldown. After expiry, allow a
         # one-off test order permission check (does not enter matching engine).
-        check=assess(allow_trade_test=bot.MODE=="paper")
+        check=assess(allow_trade_test=bot.MODE in ("paper","live"))
         WORKER["wallet"]=check.get("wallet")
         WORKER["preflight"]={
             "outboundAllowed":check.get("outboundAllowed",False),

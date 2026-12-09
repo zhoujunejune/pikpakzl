@@ -199,6 +199,43 @@ class HedgePositionSlotTests(unittest.TestCase):
         self.assertEqual(live_engine.position_key("BTCUSDC",
                          live_engine.position_side("BUY",False)),"BTCUSDC:BOTH")
 
+
+class DirectionalMultiPositionEntryTests(unittest.TestCase):
+    def test_opposite_direction_can_open_while_one_side_is_owned_and_uses_cross_margin(self):
+        state=live_engine.blank()
+        state["live_positions"]["BTCUSDC:LONG"]={
+            "symbol":"BTCUSDC","side":"BUY","positionSide":"LONG","entry":100.0,
+            "qty":0.01,"exit_mode":"MANUAL","algo_ids":[]}
+        existing={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"0.01","entryPrice":"100"}
+        short={"symbol":"BTCUSDC","positionSide":"SHORT","positionAmt":"-0.01","entryPrice":"99"}
+        class Fake:
+            def __init__(self):
+                self.rows=[existing];self.margin_modes=[];self.order_params=None
+            def positions(self):return list(self.rows)
+            def call(self,method,path,params=None,signed=False):
+                if path=="/fapi/v1/marginType":
+                    self.margin_modes.append(params["marginType"]);return {}
+                if method=="POST" and path=="/fapi/v1/order":
+                    self.order_params=params;self.rows.append(short);return {"status":"FILLED"}
+                return {}
+        api=Fake()
+        with patch.object(live_engine,"persist",return_value=None):
+            entered=live_engine.enter(api,state,{"symbol":"BTCUSDC","side":"SELL","price":99},0.01,{},True,30)
+        self.assertTrue(entered)
+        self.assertIn("BTCUSDC:LONG",state["live_positions"])
+        self.assertIn("BTCUSDC:SHORT",state["live_positions"])
+        self.assertEqual(api.margin_modes,["CROSSED"])
+        self.assertEqual(api.order_params["positionSide"],"SHORT")
+
+    def test_same_direction_second_entry_is_rejected(self):
+        state=live_engine.blank()
+        state["live_positions"]["BTCUSDC:LONG"]={
+            "symbol":"BTCUSDC","side":"BUY","positionSide":"LONG","entry":100.0}
+        api=MagicMock()
+        entered=live_engine.enter(api,state,{"symbol":"BTCUSDC","side":"BUY"},0.01,{},True,30)
+        self.assertFalse(entered)
+        api.call.assert_not_called()
+
 if __name__=="__main__":unittest.main()
 
 

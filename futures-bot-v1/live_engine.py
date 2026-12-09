@@ -74,6 +74,36 @@ def persist(state):
 def position_side(side,hedge):
     return ("LONG" if side=="BUY" else "SHORT") if hedge else "BOTH"
 
+def adopt_exchange_positions(exchange_positions,state,hedge):
+    """Register existing owner positions as occupied direction slots; never manage their exits."""
+    adopted=[]
+    for p in exchange_positions:
+        if p.get("symbol") not in SYMBOLS:
+            continue
+        amount=float(p.get("positionAmt",0) or 0)
+        if abs(amount)<=1e-10:
+            continue
+        side=str(p.get("positionSide","BOTH"))
+        if hedge and side not in ("LONG","SHORT"):
+            raise RuntimeError("Hedge-mode position has invalid positionSide; refusing entry")
+        if not hedge:
+            side="BOTH"
+        direction=("BUY" if (side=="LONG" or (side=="BOTH" and amount>0)) else "SELL")
+        slot=position_key(p["symbol"],side)
+        if slot in state["live_positions"]:
+            continue
+        trade={"symbol":p["symbol"],"side":direction,"positionSide":side,
+               "qty":abs(amount),"entry":float(p.get("entryPrice",0) or 0),
+               "at":int(time.time()),"paper":False,"external":True,
+               "exit_mode":"MANUAL","algo_ids":[]}
+        state["live_positions"][slot]=trade
+        adopted.append({"symbol":p["symbol"],"positionSide":side,"qty":abs(amount)})
+    if adopted:
+        persist(state)
+        bot.log("futures_external_positions_registered",positions=adopted)
+    return adopted
+
+
 def matching_position(exchange_positions,trade):
     return next((p for p in exchange_positions
         if p.get("symbol")==trade["symbol"] and
@@ -458,10 +488,12 @@ def tick(api,state,hedge):
         persist(state)
     # Owner-selected execution mode: no bot-managed exit or risk latch.
     # Preserve durable position/pending records for display and audit only.
+    # Existing owner positions occupy their own direction slots; they are never a reason to block live mode.
+    adopt_exchange_positions(api.positions(),state,hedge)
     unknown=reconcile(api,state,hedge)
     block_reason=None
     if unknown:
-        block_reason="账户存在未归属的真实持仓，停止新增开仓并等待核对"
+        block_reason="检测到非 BTCUSDC 仓位，当前机器人不管理该交易对"
     if state.get("halt"):
         block_reason="运维锁定："+str(state.get("halt_reason") or "需人工检查")
     elif not hedge:
@@ -583,31 +615,8 @@ def main():
     global HEDGE_MODE
     hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
     HEDGE_MODE=hedge
-    # Read-only startup recovery. Restore only when both bot-owned protective
-    # orders match exactly; always remain disarmed for manual review.
-    if not state["live_positions"]:
-        from recovery import reconstruct_owned_position, ManualReviewRequired
-        try:
-            exchange_positions=api.positions()
-            exchange_algos=[]
-            for symbol in SYMBOLS:
-                exchange_algos.extend(api.algo_open(symbol))
-            recovered=reconstruct_owned_position(exchange_positions,exchange_algos,SYMBOLS)
-            if recovered:
-                state["live_positions"][position_key(recovered["symbol"],recovered.get("positionSide","BOTH"))]=recovered
-                pending=state.get("pending")
-                if (isinstance(pending,dict) and pending.get("symbol")==recovered.get("symbol")
-                        and pending.get("positionSide")==recovered.get("positionSide")):
-                    state["pending"]=None
-                state["halt"]=True
-                state["halt_reason"]="Recovered executed entry and protection; manual review required"
-                persist(state)
-                live_control.save_enabled(False)
-                bot.log("live_position_recovered_disarmed",symbol=recovered["symbol"],
-                        positionSide=recovered["positionSide"])
-        except ManualReviewRequired as exc:
-            halt(state,"Crash recovery requires manual review: "+str(exc))
-            bot.log("live_recovery_manual_review",reason=str(exc)[:120])
+    # Register current BTCUSDC positions as occupied slots without requiring bot-owned TP/SL.
+    adopt_exchange_positions(api.positions(),state,hedge)
     # Clear only the legacy staged-TP manager's RuntimeError latch, and only
     # after proving the local ledger and Binance BTCUSDC account are completely flat.
     stale_exit_lock_reasons = {

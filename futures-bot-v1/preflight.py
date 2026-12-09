@@ -68,15 +68,19 @@ def assess(api=None, allow_trade_test=False):
         result["authenticated"]=True
         result["accountPositionCount"]=len(positions)
         result["hedgeMode"]=str(hedge.get("dualSidePosition","")).lower()=="true"
-        if positions:
-            result["blocker"]="existing_positions_manual_review"
-            return result
+        result["registeredPositionSlots"]=[
+            {"symbol":p.get("symbol"),"positionSide":p.get("positionSide","BOTH"),
+             "positionAmt":str(p.get("positionAmt","0"))}
+            for p in positions if p.get("symbol") in SYMBOLS and abs(float(p.get("positionAmt",0) or 0))>1e-10
+        ]
+        # Existing positions and owner-managed algo orders are accounted for as occupied slots,
+        # not treated as a live-trading preflight failure.
         orders=[]
         for symbol in SYMBOLS:
             orders.extend(client.algo_open(symbol))
         result["protectiveOrderCount"]=len(orders)
-        if orders:
-            result["blocker"]="existing_algo_orders_manual_review"
+        if not result["hedgeMode"]:
+            result["blocker"]="hedge_mode_required"
             return result
         if allow_trade_test:
             test_order={"symbol":"BTCUSDC","side":"BUY","type":"MARKET","quantity":"0.002"}

@@ -431,7 +431,7 @@ def enter(api,state,s,qty,info,hedge,leverage):
        "opened_at_ms":int(time.time()*1000),"paper":False,
        "algo_ids":[protective["algoId"]],"profit_plan":plan}
     plan["activeStopAlgoId"]=protective["algoId"]
-    state["live_positions"][sym]=trade;state["pending"]=None;persist(state)
+    state["live_positions"][slot]=trade;state["pending"]=None;persist(state)
     try:install_targets(api,state,trade,hedge,persist)
     except Exception:
         halt(state,"Staged take-profit orders incomplete; protective STOP retained")

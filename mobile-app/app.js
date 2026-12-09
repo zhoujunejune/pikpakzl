@@ -655,7 +655,7 @@ function renderFuturesStatus(s){
  put("futuresPnL",futuresMoney(s.liveRealizedPnL));
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||30)+"x / 上限30x");
  put("futuresMarginMode",s.marginMode==="CROSSED"?"全仓（CROSSED）":"等待全仓模式确认");
- put("futuresPositionLimit",String(s.perDirectionPositionLimit||1)+"笔多单 + "+String(s.perDirectionPositionLimit||1)+"笔空单");
+ put("futuresPositionLimit",s.positionMode==="HEDGE"?"多单1笔 + 空单1笔":"需先切换币安双向持仓模式");
  put("futuresRisk","不设策略止损");
  put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??"—"));
  const lossCount=s.liveConsecutiveLosses??s.dailyStopLosses??s.consecutiveLosses;

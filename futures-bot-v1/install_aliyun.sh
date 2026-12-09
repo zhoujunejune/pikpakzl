@@ -118,7 +118,10 @@ import json,sys
 s=json.load(sys.stdin)
 assert s.get("liveTradingEnabled") is False
 assert s.get("mode")=="live"
-assert s.get("perSymbolPositionLimit")==1
+assert s.get("perSymbolPositionLimit")==2
+assert s.get("perDirectionPositionLimit")==1
+assert s.get("requiredPositionMode")=="HEDGE"
+assert s.get("marginMode")=="CROSSED"
 assert s.get("postCloseCooldownSeconds")==0
 # Owner has not armed live yet
 assert isinstance(s.get("positions"),list)

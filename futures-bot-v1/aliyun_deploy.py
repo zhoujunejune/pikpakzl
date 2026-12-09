@@ -45,6 +45,8 @@ else
   if [ -e "$RELEASE" ]; then echo "DEPLOY_ABORT: release path exists but is not a git checkout"; exit 44; fi
   git clone --depth 1 --branch {BRANCH} {REPO} "$RELEASE"
 fi
+# The branch may advance while older workflow runs are queued; fetch the exact immutable commit.
+git -C "$RELEASE" fetch --depth=1 origin {sha}
 git -C "$RELEASE" checkout --force --detach {sha}
 test "$(git -C "$RELEASE" rev-parse HEAD)" = "{sha}"
 cd "$RELEASE"

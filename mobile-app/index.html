@@ -120,6 +120,17 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
 .strategy-info{font-size:12px;color:#3d617d;line-height:1.8;margin-top:9px}
 .strategy-info>div{padding:5px 0;border-bottom:1px solid #edf4f9}.strategy-info>div:last-child{border-bottom:0}
 .strategy-raw{font-size:10px;color:#7a94a8;overflow-wrap:anywhere;margin-top:8px}
+
+.wallet-total{margin-top:13px;padding:17px 13px;border-radius:17px;background:linear-gradient(140deg,#e2f2ff,#cfe9ff);border:1px solid #b9dcf6;text-align:center;min-width:0}
+.wallet-total>span{display:block;color:#426b8b;font-size:12px;font-weight:700;line-height:1.5}
+.wallet-total>strong{display:block;margin-top:6px;color:#104f80;font-size:clamp(34px,10vw,46px);font-weight:900;line-height:1.18;letter-spacing:-.7px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wallet-assets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:11px}
+.wallet-asset{min-width:0;padding:13px 11px;border:1px solid #dceaf5;border-radius:14px;background:#f8fcff}
+.wallet-asset>span{display:block;color:#617d97;font-size:12px;font-weight:700}
+.wallet-asset>strong{display:block;margin-top:5px;color:#164d75;font-size:clamp(21px,6vw,27px);font-weight:850;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wallet-asset>small{display:block;margin-top:8px;color:#708aa1;font-size:11px;line-height:1.5}
+.wallet-asset>small b{color:#244f70;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:355px){.wallet-assets{grid-template-columns:1fr}.wallet-total{padding:14px 9px}.wallet-total>strong{font-size:34px}}
 </style>
 </head>
 <body>
@@ -242,13 +253,22 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
   <button class="btn primary full" id="futuresMarginSave" type="button" style="margin-top:10px">保存每笔投入金额</button>
   <div class="message" id="futuresMarginMessage" role="status" aria-live="polite"></div>
  </div>
- <div class="card" id="futuresRealWalletCard">
+ <div class="card wallet-card" id="futuresRealWalletCard">
   <div class="card-top"><div class="card-title">币安真实账户余额</div><span class="pill" id="futuresWalletState">读取中</span></div>
-  <div class="kvline"><span class="label">USDT 钱包余额</span><span class="value" id="futuresRealUsdt">—</span></div>
-  <div class="kvline"><span class="label">USDT 可用余额</span><span class="value" id="futuresFreeUsdt">—</span></div>
-  <div class="kvline"><span class="label">USDC 钱包余额</span><span class="value" id="futuresRealUsdc">—</span></div>
-  <div class="kvline"><span class="label">USDC 可用余额</span><span class="value" id="futuresFreeUsdc">—</span></div>
-  <div class="kvline"><strong class="label">合计参考（按1:1估算）</strong><strong class="value" id="futuresRealTotal">—</strong></div>
+  <div class="wallet-total">
+   <span>账户余额合计参考 · USDT/USDC 按 1:1 估算</span>
+   <strong id="futuresRealTotal">—</strong>
+  </div>
+  <div class="wallet-assets">
+   <div class="wallet-asset">
+    <span>USDT 钱包余额</span><strong id="futuresRealUsdt">—</strong>
+    <small>可用余额：<b id="futuresFreeUsdt">—</b></small>
+   </div>
+   <div class="wallet-asset">
+    <span>USDC 钱包余额</span><strong id="futuresRealUsdc">—</strong>
+    <small>可用余额：<b id="futuresFreeUsdc">—</b></small>
+   </div>
+  </div>
   <p class="site-footnote" id="futuresWalletAsOf">币安 U 本位合约账户余额，不包含现货钱包；与模拟资金分开显示。</p>
  </div>
  <div class="stat-row">

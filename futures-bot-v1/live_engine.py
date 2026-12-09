@@ -405,10 +405,10 @@ def enter(api,state,s,qty,info,hedge,leverage):
                for p in positions):
             raise RuntimeError("Untracked exchange position found; refusing entry")
     api.call("POST","/fapi/v1/leverage",{"symbol":sym,"leverage":leverage},signed=True)
-    try:
-        api.call("POST","/fapi/v1/marginType",{"symbol":sym,"marginType":"CROSSED"},signed=True)
-    except Exception as exc:
-        if "-4046" not in str(exc):raise
+    # The account's CROSSED margin mode is configured outside the entry cycle.
+    # Never mutate marginType on every order: Binance can reject that mutation
+    # with -4067 while open orders exist, which used to latch the whole engine.
+    # Keep the owner's current margin configuration untouched during entry.
     cid="ZLF_"+uuid.uuid4().hex[:22]
     state["pending"]={"symbol":sym,"positionSide":pos_side,"clientId":cid,"at":int(time.time())}
     persist(state)

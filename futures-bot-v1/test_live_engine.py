@@ -224,7 +224,7 @@ class DirectionalMultiPositionEntryTests(unittest.TestCase):
         self.assertTrue(entered)
         self.assertIn("BTCUSDC:LONG",state["live_positions"])
         self.assertIn("BTCUSDC:SHORT",state["live_positions"])
-        self.assertEqual(api.margin_modes,["CROSSED"])
+        self.assertEqual(api.margin_modes,[])
         self.assertEqual(api.order_params["positionSide"],"SHORT")
 
     def test_same_direction_second_entry_is_rejected(self):

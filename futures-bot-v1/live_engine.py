@@ -136,8 +136,8 @@ def flatten(api,exchange_position,hedge):
     api.call("POST","/fapi/v1/order",params,signed=True)
     bot.log("futures_emergency_close_sent",symbol=sym)
 
-def reconcile(api,state,hedge):
-    actual=api.positions()
+def reconcile(api,state,hedge,exchange_positions=None):
+    actual=api.positions() if exchange_positions is None else exchange_positions
     owned=state["live_positions"]
     for slot,trade in list(owned.items()):
         sym=trade["symbol"]
@@ -489,8 +489,9 @@ def tick(api,state,hedge):
     # Owner-selected execution mode: no bot-managed exit or risk latch.
     # Preserve durable position/pending records for display and audit only.
     # Existing owner positions occupy their own direction slots; they are never a reason to block live mode.
-    adopt_exchange_positions(api.positions(),state,hedge)
-    unknown=reconcile(api,state,hedge)
+    exchange_positions=api.positions()
+    adopt_exchange_positions(exchange_positions,state,hedge)
+    unknown=reconcile(api,state,hedge,exchange_positions)
     block_reason=None
     if unknown:
         block_reason="检测到非 BTCUSDC 仓位，当前机器人不管理该交易对"

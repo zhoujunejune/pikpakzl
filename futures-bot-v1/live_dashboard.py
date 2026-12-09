@@ -27,22 +27,16 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <div id="message" aria-live="polite"></div>
 <small>仅 BTCUSDC 永续。手动出场模式：机器人只提交开仓单，不创建或管理止盈、止损委托；平仓由你自行在交易所处理。服务重启后实盘开关自动关闭。</small>
 </section>
-<section class="card" id="live-params" style="display:none">
-<h2>实盘参数</h2><p class="muted">BTCUSDC · 30倍杠杆。当前纯开仓模式不设置策略止盈止损。</p>
-<div class="formgrid">
-<div><label for="lev">杠杆倍数</label><select id="lev" onchange="markParamsEdited()">
-<option value="1">1×</option><option value="2">2×</option><option value="3">3×</option>
-<option value="5">5×</option><option value="10">10×</option>
-<option value="15">15×</option><option value="20">20×</option></select></div>
-<div><label for="marginPct">投资比例 · 每单最多使用可用保证金 (%)</label>
-<input id="marginPct" type="number" min="2" max="20" step="0.5" inputmode="decimal" oninput="markParamsEdited()"></div>
-<div><label for="riskPct">单笔计划风险上限 (%)</label>
-<input id="riskPct" type="number" min="0.1" max="2" step="0.1" inputmode="decimal" oninput="markParamsEdited()"></div>
+<section class="card" id="live-params">
+<h2>每笔开仓投入金额</h2><p class="muted">仅填写每笔投入的保证金，单位 USDC。系统按当前服务器已有杠杆配置计算下单数量；这里不提供也不修改杠杆。</p>
+<div class="formgrid" style="grid-template-columns:1fr">
+<div><label for="marginUsdc">每笔保证金（USDC）</label>
+<input id="marginUsdc" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="例如：20" oninput="markParamsEdited()"></div>
 </div>
-<div style="margin:12px 0" class="muted" id="savedParams">正在读取服务器已保存参数…</div>
-<button id="saveParams" onclick="saveParams()" disabled>保存实盘参数</button>
+<div style="margin:12px 0" class="muted" id="savedParams">正在读取服务器已保存金额…</div>
+<button id="saveParams" onclick="saveParams()" disabled>保存每笔投入金额</button>
 <div id="paramMessage" role="status" aria-live="polite"></div>
-<small>仅 BTCUSDC 使用 USDC 可用余额。策略不使用止盈价、止损价或盈亏比过滤开仓信号。交易所合约数量精度、最小下单量、账户余额及订单状态校验仍然有效。</small>
+<small>金额仅影响后续新开仓，不改变已有持仓；金额超过当前 USDC 可用余额时不会下单。币安合约数量精度和最小下单量仍然有效。</small>
 </section>
 <section class="card"><h2>引擎和账户</h2>
 <div class="grid"><div class="box"><small>引擎状态</small><b id="engine">—</b></div>
@@ -64,17 +58,15 @@ async function refresh(){
  try{
   const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);
   const d=await r.json();const on=d.liveTradingEnabled===true;liveActive=on;
-  const cfg=d.control||{};
-  paramsAvailable=Number.isInteger(cfg.leverage)&&Number.isFinite(cfg.risk_fraction)&&Number.isFinite(cfg.max_margin_fraction);
-  if(paramsAvailable){
-   if(!paramsDirty){
-    $("lev").value=String(cfg.leverage);
-    $("marginPct").value=String(Number((cfg.max_margin_fraction*100).toFixed(3)));
-    $("riskPct").value=String(Number((cfg.risk_fraction*100).toFixed(3)));
-   }
-   $("savedParams").textContent="服务器已保存：杠杆 "+cfg.leverage+"× · 投资比例 "+(cfg.max_margin_fraction*100).toFixed(2)+"% · 计划风险 "+(cfg.risk_fraction*100).toFixed(2)+"%";
-  }else $("savedParams").textContent="后台尚未返回实盘仓位参数，暂不允许保存";
-  $("saveParams").disabled=busy||!paramsAvailable||!paramsDirty;
+  const sizing=d.liveSizing||{};
+  paramsAvailable=true;
+  if(!paramsDirty){
+   $("marginUsdc").value=sizing.margin_usdc===null||sizing.margin_usdc===undefined?"":String(sizing.margin_usdc);
+  }
+  $("savedParams").textContent=sizing.margin_usdc===null||sizing.margin_usdc===undefined?
+   "尚未设置。保存金额后，机器人才能按该金额计算新仓数量。":
+   "服务器已保存：每笔保证金 "+Number(sizing.margin_usdc).toFixed(2)+" USDC";
+  $("saveParams").disabled=busy||!paramsDirty;
   $("mode").textContent=d.mode==="live"?"真实账户 / 实盘模式":"尚未部署实盘引擎";
   $("switch").textContent=on?"● 实盘新开仓已开启":"● 实盘新开仓已关闭";
   $("switch").className=on?"good":"bad";$("start").disabled=busy||on||d.mode!=="live"||d.halted||!d.workerRunning;
@@ -111,26 +103,21 @@ function markParamsEdited(){
 }
 async function saveParams(){
  if(busy||!paramsAvailable)return;
- const leverage=Number($("lev").value),margin=Number($("marginPct").value),risk=Number($("riskPct").value);
- if(![1,2,3,5,10,15,20].includes(leverage)||
-    !Number.isFinite(margin)||margin<2||margin>20||
-    !Number.isFinite(risk)||risk<0.1||risk>2){
-  $("paramMessage").textContent="参数不合法：杠杆 1/2/3/5/10/15/20×，投资比例 2%–20%，计划风险 0.1%–2%。";return;
+ const margin=Number($("marginUsdc").value);
+ if(!Number.isFinite(margin)||margin<=0||margin>1000000000){
+  $("paramMessage").textContent="请输入大于 0 的有效 USDC 金额。";return;
  }
- if(liveActive&&!confirm("实盘已经开启。确认更新以后新仓的杠杆、保证金和风险比例？现有持仓不会变化。"))return;
+ if(liveActive&&!confirm("实盘已经开启。确认将后续每笔新仓保证金改为 "+margin.toFixed(2)+" USDC？现有持仓不会变化。"))return;
  busy=true;$("saveParams").disabled=true;
- $("paramMessage").textContent="正在保存到阿里云实盘后台…";
+ $("paramMessage").textContent="正在保存每笔保证金…";
  try{
   const res=await fetch("/api/control",{method:"POST",credentials:"same-origin",
    headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
-   body:JSON.stringify({action:"set_params",payload:{
-    leverage:leverage,max_margin_fraction:Number((margin/100).toFixed(6)),
-    risk_fraction:Number((risk/100).toFixed(6))
-   }})});
+   body:JSON.stringify({action:"set_margin",payload:{margin_usdc:margin}})});
   const answer=await res.json();
   if(!res.ok||!answer.ok)throw Error(answer.error||"保存失败");
   paramsDirty=false;
-  $("paramMessage").textContent="保存成功！下一笔符合条件的新仓按这些参数计算。";
+  $("paramMessage").textContent="保存成功！下一笔符合条件的新仓将按该保证金金额计算数量。";
  }catch(e){$("paramMessage").textContent="保存失败："+e.message}
  finally{busy=false;await refresh()}
 }

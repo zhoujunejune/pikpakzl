@@ -625,6 +625,15 @@ function renderFuturesStatus(s){
  const candleCounts=scan.klineCount||{}, required=scan.requiredKlines||{};
  const countText=["30m","15m","5m","1m"].map(tf=>tf+" "+(candleCounts[tf]??0)+"/"+(required[tf]??"—")+"根").join(" · ");
  put("futuresSignalReason",(scan.reason||"等待策略条件")+" · "+countText+(scanTime==="尚无扫描时间"?"":" · 更新于 "+scanTime));
+ const sizing=s.liveSizing||{};
+ const marginInput=$("futuresMarginUsdc");
+ if(marginInput&&document.activeElement!==marginInput){
+  marginInput.value=sizing.margin_usdc==null?"":String(sizing.margin_usdc);
+ }
+ put("futuresMarginSaved",sizing.margin_usdc==null?
+  "尚未设置金额。保存后才会按该金额计算新仓数量。":
+  "服务器已保存：每笔 "+Number(sizing.margin_usdc).toFixed(2)+" USDC");
+ put("futuresMarginState",sizing.margin_usdc==null?"未设置":"已保存");
  const wallet=s.futuresWallet||{},assets=wallet.assets||{};
  const realWallet=wallet.status==="ok"||wallet.status==="stale";
  const fmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:4});
@@ -669,6 +678,28 @@ function renderFuturesStatus(s){
  else if(blocker) notice="实盘尚未满足开启条件："+blocker;
  else notice=live?"实盘下单开关已开启，请持续监控真实账户。":"实盘下单开关当前关闭；策略与行情状态继续读取。";
  futuresNotice(notice);
+}
+let futuresMarginBusy=false;
+async function saveFuturesMargin(){
+ if(futuresMarginBusy)return;
+ const input=$("futuresMarginUsdc");
+ const amount=Number(input?.value);
+ if(!Number.isFinite(amount)||amount<=0||amount>1000000000){
+  put("futuresMarginMessage","请输入大于 0 的有效 USDC 金额。");return;
+ }
+ futuresMarginBusy=true;
+ $("futuresMarginSave").disabled=true;
+ put("futuresMarginMessage","正在保存…");
+ try{
+  const r=await fetch("/futures/api/control",{method:"POST",credentials:"same-origin",
+   headers:{"Content-Type":"application/json","X-ZL-Control":"v1"},
+   body:JSON.stringify({action:"set_margin",payload:{margin_usdc:amount}})});
+  const data=await r.json();
+  if(!r.ok||data.ok!==true)throw Error(data.error||"HTTP "+r.status);
+  put("futuresMarginMessage","保存成功！后续新开仓将使用 "+amount.toFixed(2)+" USDC 保证金。");
+  await refreshFutures();
+ }catch(e){put("futuresMarginMessage","保存失败："+String(e).slice(0,140));}
+ finally{futuresMarginBusy=false;$("futuresMarginSave").disabled=false;}
 }
 async function futuresLiveControl(enabled){
  if(futuresBusy)return;
@@ -843,6 +874,7 @@ for(const btn of document.querySelectorAll("[data-go]"))btn.addEventListener("cl
 $("futuresRefresh").addEventListener("click",()=>void refreshFutures());
 
 
+$("futuresMarginSave").addEventListener("click",()=>void saveFuturesMargin());
 $("futuresLiveOn").addEventListener("click",()=>void futuresLiveControl(true));
 $("futuresLiveOff").addEventListener("click",()=>void futuresLiveControl(false));
 setInterval(()=>{if(location.hash==="#futures"&&!document.hidden)void refreshFutures();},10000);

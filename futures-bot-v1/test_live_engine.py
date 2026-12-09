@@ -79,7 +79,7 @@ class DynamicExecutionLevelTests(unittest.TestCase):
 class ManualExitReconciliationTests(unittest.TestCase):
     def test_manual_close_does_not_request_income_or_latch_a_stop_loss(self):
         state=live_engine.blank()
-        state["live_positions"]["BTCUSDC"]={
+        state["live_positions"]["BTCUSDC:BOTH"]={
             "symbol":"BTCUSDC","side":"BUY","positionSide":"BOTH","entry":100.0,
             "qty":1.0,"at":1,"opened_at_ms":1000,"algo_ids":[],"exit_mode":"MANUAL"
         }
@@ -93,7 +93,7 @@ class ManualExitReconciliationTests(unittest.TestCase):
         with patch.object(live_engine,"persist",return_value=None):
             unknown=live_engine.reconcile(Fake(),state,False)
         self.assertEqual(unknown,[])
-        self.assertNotIn("BTCUSDC",state["live_positions"])
+        self.assertNotIn("BTCUSDC:BOTH",state["live_positions"])
         self.assertFalse(state["halt"])
         self.assertEqual(state["history"][-1]["reason"],"MANUAL_EXIT")
 
@@ -152,7 +152,7 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         fake=Fake()
         with patch.object(live_engine,"persist",return_value=None):
             live_engine.enter(fake,state,s,1.0,{},True,10)
-        trade=state["live_positions"]["BTCUSDC"]
+        trade=state["live_positions"]["BTCUSDC:LONG"]
         self.assertIsNone(state["pending"])
         self.assertEqual(trade["exit_mode"],"MANUAL")
         self.assertIsNone(trade["stop"])
@@ -174,6 +174,30 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             live_engine.enter(Fake(),state,s,1,{},True,10)
         self.assertIsNone(state["pending"])
+
+
+class HedgePositionSlotTests(unittest.TestCase):
+    def test_long_and_short_have_independent_slots(self):
+        self.assertEqual(live_engine.position_key("BTCUSDC","LONG"),"BTCUSDC:LONG")
+        self.assertEqual(live_engine.position_key("BTCUSDC","SHORT"),"BTCUSDC:SHORT")
+        self.assertNotEqual(live_engine.position_key("BTCUSDC","LONG"),
+                            live_engine.position_key("BTCUSDC","SHORT"))
+
+    def test_legacy_symbol_slot_migrates_without_losing_position(self):
+        state={"halt":False,"pending":None,"live_positions":{
+            "BTCUSDC":{"symbol":"BTCUSDC","side":"BUY","positionSide":"LONG","entry":100}
+        },"last_signals":{},"last_scan":{},"history":[]}
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d)/"state.json"
+            p.write_text(__import__("json").dumps(state))
+            with patch.object(live_engine,"STATE_FILE",p):
+                loaded=live_engine.load()
+        self.assertIn("BTCUSDC:LONG",loaded["live_positions"])
+        self.assertEqual(loaded["live_positions"]["BTCUSDC:LONG"]["entry"],100)
+
+    def test_one_way_mode_has_a_single_both_slot(self):
+        self.assertEqual(live_engine.position_key("BTCUSDC",
+                         live_engine.position_side("BUY",False)),"BTCUSDC:BOTH")
 
 if __name__=="__main__":unittest.main()
 

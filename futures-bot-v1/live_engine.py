@@ -184,7 +184,7 @@ def reconcile(api,state,hedge):
     return unknown
 
 def entry_quantity(wallet, price, market, leverage=30):
-    """Size an entry-only order to available quote balance × leverage.
+    """Size each entry from the owner-configured margin amount × leverage.
 
     There is intentionally no strategy stop-distance/risk-budget input in this
     mode. Exchange quantity filters and min-notional remain mandatory.
@@ -524,7 +524,6 @@ def tick(api,state,hedge):
         if margin_usdc>wallet:
             state["last_scan"].update({"status":"BLOCKED","reason":"设置的单笔保证金超过当前 USDC 可用余额"})
             persist(state);continue
-        notional=margin_usdc*float(controls["leverage"])
         q=entry_quantity(margin_usdc,price,market,controls["leverage"])
         if q<=0:
             state["last_scan"].update({"status":"BLOCKED","reason":"该保证金对应的下单数量未达到币安最小下单量或精度要求"})

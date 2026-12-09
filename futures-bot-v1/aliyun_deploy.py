@@ -59,7 +59,7 @@ for p in paths:
     if p.exists():
         state=json.loads(p.read_text())
         if state.get('live_positions'):
-            print('EXISTING_LIVE_POSITIONS_PRESERVED:',p.name,','.join(state.get('live_positions',{}).keys()))
+            print('EXISTING_LIVE_POSITIONS_PRESERVED:',p.name,','.join(state.get('live_positions',{{}}).keys()))
 p=Path('/var/lib/zl-futures-bot/btcusdc-live-state.json')
 if p.exists():
     state=json.loads(p.read_text())

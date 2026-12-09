@@ -344,3 +344,49 @@ class UncertainMarketOrderReconciliationTests(unittest.TestCase):
         exc=RuntimeError('HTTP 400: {"code":-2013,"msg":"Order does not exist."}')
         self.assertEqual(live_engine._binance_error_code(exc),-2013)
 
+
+
+class StaleManualExitLockRecoveryTests(unittest.TestCase):
+    def test_clears_stale_runtime_lock_while_preserving_existing_position(self):
+        state=live_engine.blank()
+        state["halt"]=True
+        state["halt_reason"]="Live cycle failure: RuntimeError"
+        state["live_positions"]["BTCUSDC:LONG"]={
+            "symbol":"BTCUSDC","side":"BUY","positionSide":"LONG",
+            "qty":0.003,"entry":48979.9,"exit_mode":"MANUAL","algo_ids":[]
+        }
+        before=dict(state["live_positions"])
+        with patch.object(live_engine,"persist") as save, \
+             patch.object(live_engine.live_control,"save_enabled") as disarm:
+            recovered=live_engine.recover_stale_manual_exit_lock(state)
+        self.assertTrue(recovered)
+        self.assertFalse(state["halt"])
+        self.assertIsNone(state["halt_reason"])
+        self.assertEqual(state["live_positions"],before)
+        self.assertEqual(state["halt_recovery_audit"][-1]["preservedPositionSlots"],["BTCUSDC:LONG"])
+        save.assert_called_once_with(state)
+        disarm.assert_called_once_with(False)
+
+    def test_unresolved_pending_order_keeps_runtime_lock(self):
+        state=live_engine.blank()
+        state["halt"]=True
+        state["halt_reason"]="Live cycle failure: RuntimeError: timeout"
+        state["pending"]={"symbol":"BTCUSDC","clientId":"ZLF_PENDING","at":1}
+        with patch.object(live_engine,"persist") as save, \
+             patch.object(live_engine.live_control,"save_enabled") as disarm:
+            recovered=live_engine.recover_stale_manual_exit_lock(state)
+        self.assertFalse(recovered)
+        self.assertTrue(state["halt"])
+        self.assertEqual(state["halt_reason"],"Live cycle failure: RuntimeError: timeout")
+        save.assert_not_called()
+        disarm.assert_not_called()
+
+    def test_unrelated_lock_reason_is_not_cleared(self):
+        state=live_engine.blank()
+        state["halt"]=True
+        state["halt_reason"]="Kill file present"
+        with patch.object(live_engine,"persist") as save:
+            recovered=live_engine.recover_stale_manual_exit_lock(state)
+        self.assertFalse(recovered)
+        self.assertTrue(state["halt"])
+        save.assert_not_called()

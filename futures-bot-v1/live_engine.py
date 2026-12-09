@@ -10,6 +10,7 @@ import pathlib
 import re
 import tempfile
 import time
+import traceback
 import uuid
 
 import bot
@@ -115,6 +116,40 @@ def should_latch_daily_loss_lock(is_stop_loss,daily_stop_losses):
     if MANUAL_EXIT_MODE:
         return False
     return bool(is_stop_loss) and int(daily_stop_losses)>=10
+
+
+def recover_stale_manual_exit_lock(state):
+    """Clear a stale generic runtime latch after exchange positions are registered.
+
+    Manual-exit positions and owner-managed exchange orders are intentionally
+    preserved. Only an unresolved market-order intent prevents recovery.
+    """
+    reason=str(state.get("halt_reason") or "")
+    stale=(reason.startswith("Live cycle failure: RuntimeError")
+           or reason.startswith("Staged profit management failed: RuntimeError"))
+    if not (MANUAL_EXIT_MODE and state.get("halt") and stale and not state.get("pending")):
+        return False
+    previous=reason
+    preserved_slots=sorted(state.get("live_positions",{}).keys())
+    state["halt"]=False
+    state["halt_reason"]=None
+    audit=list(state.get("halt_recovery_audit") or [])
+    audit.append({
+        "at":dt.datetime.now(dt.timezone.utc).isoformat(),
+        "action":"clear_stale_manual_exit_runtime_lock",
+        "previousReason":previous,
+        "preservedPositionSlots":preserved_slots,
+        "pendingOrder":False,
+        "exchangeOrdersUntouched":True,
+        "liveTradingSwitchRemainsOff":True,
+    })
+    state["halt_recovery_audit"]=audit[-20:]
+    persist(state)
+    live_control.save_enabled(False)
+    bot.log("stale_manual_exit_runtime_lock_cleared",
+            previousReason=previous,preservedPositionSlots=preserved_slots,
+            liveTradingSwitch=False)
+    return True
 
 
 def halt(state,reason):
@@ -618,42 +653,9 @@ def main():
     HEDGE_MODE=hedge
     # Register current BTCUSDC positions as occupied slots without requiring bot-owned TP/SL.
     adopt_exchange_positions(api.positions(),state,hedge)
-    # Clear only the legacy staged-TP manager's RuntimeError latch, and only
-    # after proving the local ledger and Binance BTCUSDC account are completely flat.
-    stale_exit_lock_reasons = {
-        "Live cycle failure: RuntimeError",
-        "Staged profit management failed: RuntimeError",
-    }
-    if (MANUAL_EXIT_MODE and state.get("halt")
-            and state.get("halt_reason") in stale_exit_lock_reasons
-            and not state.get("pending") and not state.get("live_positions")):
-        exchange_positions = [p for p in api.positions() if p.get("symbol") in SYMBOLS]
-        exchange_orders = api.call("GET", "/fapi/v1/openOrders", {"symbol": "BTCUSDC"}, signed=True)
-        exchange_algos = api.algo_open("BTCUSDC")
-        if not exchange_positions and not exchange_orders and not exchange_algos:
-            old_reason = state.get("halt_reason")
-            state["halt"] = False
-            state["halt_reason"] = None
-            audit = list(state.get("halt_recovery_audit") or [])
-            audit.append({
-                "at": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "action": "clear_legacy_tp_sl_manager_lock_after_exchange_flat_check",
-                "previousReason": old_reason,
-                "exchangePositions": 0,
-                "openOrders": 0,
-                "openAlgoOrders": 0,
-                "pendingIntent": False,
-                "liveTradingSwitchRemainsOff": True,
-            })
-            state["halt_recovery_audit"] = audit[-20:]
-            persist(state)
-            live_control.save_enabled(False)
-            bot.log("legacy_exit_manager_lock_cleared_after_flat_reconciliation",
-                    previousReason=old_reason, liveTradingSwitch=False)
-        else:
-            bot.log("legacy_exit_manager_lock_retained_account_not_flat",
-                    positions=len(exchange_positions), openOrders=len(exchange_orders),
-                    openAlgoOrders=len(exchange_algos))
+    # Existing positions were already registered above; recover stale generic locks
+    # without requiring a flat account or touching any exchange-side orders.
+    recover_stale_manual_exit_lock(state)
     global MARKET_STREAM
     from market_stream import MarketStream
     MARKET_STREAM=MarketStream()
@@ -664,8 +666,10 @@ def main():
     while True:
         try:tick(api,state,hedge)
         except Exception as exc:
-            halt(state,"Live cycle failure: "+type(exc).__name__)
-            bot.log("futures_live_cycle_error",errorClass=type(exc).__name__,error=str(exc)[:240])
+            reason="Live cycle failure: "+type(exc).__name__+": "+str(exc)[:120]
+            halt(state,reason)
+            bot.log("futures_live_cycle_error",errorClass=type(exc).__name__,
+                    error=str(exc)[:240],traceback=traceback.format_exc()[-3500:])
         time.sleep(bot.LOOP_SECONDS)
 
 def snapshot(worker,quotes):

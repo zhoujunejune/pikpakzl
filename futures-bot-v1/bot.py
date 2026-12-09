@@ -124,7 +124,7 @@ class API:
         if not r.ok:
             if market_request:
                 record_market_error(r.status_code)
-            raise RuntimeError(f"Exchange error HTTP {r.status_code}: {r.text[:250]}")
+            raise RuntimeError(f"Exchange request {method} {path} failed HTTP {r.status_code}: {r.text[:250]}")
         payload=r.json()
         if market_request:
             if not record_market_response(path,params,payload):

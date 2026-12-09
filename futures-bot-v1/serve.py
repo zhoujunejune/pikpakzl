@@ -13,6 +13,7 @@ from controls import read_control, change
 from dashboard import PAGE
 from live_dashboard import PAGE as LIVE_PAGE
 import live_control
+import live_settings
 import live_engine
 from market_health import snapshot as market_snapshot
 from position_view import view as paper_position_view
@@ -199,6 +200,7 @@ def public_snapshot():
             "workerError":WORKER["error"],
             "preflight":WORKER["preflight"],
             "control":read_control(),
+            "liveSizing":live_settings.read(),
             "marketHealth":market,
             "exchangeAccess":market["status"],
             "leverageConfigured":bot.LEVERAGE,
@@ -281,12 +283,12 @@ class Handler(BaseHTTPRequestHandler):
                         live_engine.persist(live_engine.blank())
                     result=live_control.save_enabled(True)
             elif bot.MODE=="live":
-                if action=="set_params":
-                    # Adjust sizing of FUTURE positions only; do not change
-                    # existing exchange orders or enable the live switch.
-                    result=change("set_params",obj.get("payload"))
+                if action=="set_margin":
+                    # Set only the user-entered per-entry USDC margin.
+                    # Leverage remains the existing server-side setting.
+                    result=live_settings.save_margin(obj.get("payload"))
                 else:
-                    raise ValueError("实盘页面只支持开关和调整未来新仓参数")
+                    raise ValueError("实盘页面只支持开关和设置每笔投入保证金")
             else:
                 result=change(action,obj.get("payload"))
             self.send_json({"ok":True,"control":result})

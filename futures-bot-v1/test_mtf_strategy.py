@@ -63,8 +63,8 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4_ENTRY_ONLY")
-        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_4_ENTRY_ONLY")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_5_ENTRY_CONFIRM_TP_ONLY")
+        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_5_ENTRY_CONFIRM_TP_ONLY")
 
     def test_flat_market_does_not_force_trade(self):
         rows = flat(100, 60000)
@@ -168,7 +168,7 @@ class MtfStrategyTests(unittest.TestCase):
         for i in range(100):
             v = 90000 + i * 0.4
             c30.append(candle(i * 1800000, v - 0.1, v + 0.5, v - 0.3, v, 1800000))
-            c15.append(candle(i * 900000, v - 0.1, v + 0.5, v - 0.3, v, 900000))
+            c15.append(candle(i * 900000, v - 0.1, v + 200.0, v - 0.3, v, 900000))
             c5.append(candle(i * 300000, v - 0.1, v + 0.3, v - 0.2, v, 300000))
             c1.append(candle(i * 60000, v - 0.1, v + 0.8, v - 0.2, v + 0.5, 60000))
         result = signal(c30, c15, c5, c1, now_ms=now)
@@ -176,7 +176,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertEqual(result["side"], "BUY")
         self.assertNotIn("stop", result)
         self.assertNotIn("tp", result)
-        self.assertEqual(result["snapshot"]["exitMode"], "MANUAL_ONLY_NO_TP_SL")
+        self.assertEqual(result["snapshot"]["exitMode"], "TP_ONLY_NO_SL")\n        self.assertGreater(result["tp"], result["price"])
 
     def test_independent_signal_api_returns_candidate_list(self):
         now = 10**12

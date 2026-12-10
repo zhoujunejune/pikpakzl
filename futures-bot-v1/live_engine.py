@@ -172,18 +172,101 @@ def flatten(api,exchange_position,hedge):
     api.call("POST","/fapi/v1/order",params,signed=True)
     bot.log("futures_emergency_close_sent",symbol=sym)
 
+def minimum_net_profit_target(side, entry, quantity, fee_rate=None, slippage_rate=None,
+                               minimum_net_profit=0.5):
+    """Price needed for estimated net PnL >= minimum_net_profit USDC.
+
+    Fees and slippage are modeled on both entry and exit notionals. This is an
+    estimate; actual fills and the account's fee tier remain authoritative.
+    """
+    entry=float(entry); quantity=float(quantity)
+    fee_rate=bot.TAKER_FEE if fee_rate is None else float(fee_rate)
+    slippage_rate=bot.PAPER_SLIPPAGE if slippage_rate is None else float(slippage_rate)
+    minimum_net_profit=float(minimum_net_profit)
+    cost=fee_rate+slippage_rate
+    if entry<=0 or quantity<=0 or minimum_net_profit<=0 or cost<0 or cost>=1:
+        raise ValueError("Invalid net-profit target inputs")
+    if side=="BUY":
+        target=(minimum_net_profit/quantity+entry*(1+cost))/(1-cost)
+        if target<=entry: raise ValueError("Long net-profit target is not above entry")
+    elif side=="SELL":
+        target=(entry*(1-cost)-minimum_net_profit/quantity)/(1+cost)
+        if target<=0 or target>=entry: raise ValueError("Short net-profit target is not below entry")
+    else:
+        raise ValueError("Invalid position side")
+    return target
+
+
+def estimated_net_profit(side, entry, target, quantity, fee_rate=None, slippage_rate=None):
+    entry=float(entry); target=float(target); quantity=float(quantity)
+    fee_rate=bot.TAKER_FEE if fee_rate is None else float(fee_rate)
+    slippage_rate=bot.PAPER_SLIPPAGE if slippage_rate is None else float(slippage_rate)
+    direction=1.0 if side=="BUY" else -1.0
+    gross=(target-entry)*quantity*direction
+    costs=(entry+target)*quantity*(fee_rate+slippage_rate)
+    return gross-costs
+
+
+def _tp_round_to_profit(side,target,info):
+    from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+    filters={x["filterType"]:x for x in info["filters"]}
+    tick=Decimal(str(filters["PRICE_FILTER"]["tickSize"]))
+    value=Decimal(str(target))
+    rounding=ROUND_CEILING if side=="BUY" else ROUND_FLOOR
+    rounded=(value/tick).to_integral_value(rounding=rounding)*tick
+    return format(rounded,"f")
+
+
+def _matching_open_take_profit(api,trade):
+    expected_side="SELL" if trade["side"]=="BUY" else "BUY"
+    expected_position=trade.get("positionSide","BOTH")
+    matches=[]
+    for order in api.algo_open(trade["symbol"]):
+        order_type=str(order.get("orderType") or order.get("type") or "").upper()
+        close_position=str(order.get("closePosition",False)).lower()=="true"
+        if (order.get("symbol")==trade["symbol"]
+                and order.get("side")==expected_side
+                and str(order.get("positionSide","BOTH"))==str(expected_position)
+                and order_type=="TAKE_PROFIT_MARKET"
+                and close_position
+                and str(order.get("algoStatus","NEW")).upper() in ("NEW","WORKING")):
+            matches.append(order)
+    return matches
+
+
 def install_tp_only(api,trade,info,hedge):
     target=float(trade["tp"]); entry=float(trade["entry"])
     if target<=0 or (trade["side"]=="BUY" and target<=entry) or (trade["side"]=="SELL" and target>=entry):
         raise RuntimeError("TP target invalid relative to fill")
     params={"algoType":"CONDITIONAL","symbol":trade["symbol"],
         "side":"SELL" if trade["side"]=="BUY" else "BUY","type":"TAKE_PROFIT_MARKET",
-        "triggerPrice":bot.price_tick(target,info),"closePosition":"true","workingType":"MARK_PRICE",
+        "triggerPrice":_tp_round_to_profit(trade["side"],target,info),"closePosition":"true","workingType":"MARK_PRICE",
         "clientAlgoId":"ZLTP_"+uuid.uuid4().hex[:22]}
     if hedge:params["positionSide"]=trade["positionSide"]
-    result=api.call("POST","/fapi/v1/algoOrder",params,signed=True)
-    aid=result.get("algoId")
-    if not aid:raise RuntimeError("TP-only response has no algoId")
+    try:
+        result=api.call("POST","/fapi/v1/algoOrder",params,signed=True)
+        aid=result.get("algoId")
+        if not aid:raise RuntimeError("TP-only response has no algoId")
+    except Exception as exc:
+        if _binance_error_code(exc)!=-4130:
+            raise
+        matches=_matching_open_take_profit(api,trade)
+        if not matches:
+            raise
+        if len(matches)>1:
+            raise RuntimeError("Multiple matching exchange take-profit orders; manual review required") from exc
+        existing=matches[0]
+        aid=existing.get("algoId")
+        existing_target=float(existing.get("triggerPrice") or 0)
+        if not aid or existing_target<=0:
+            raise RuntimeError("Existing take-profit order cannot be safely identified") from exc
+        # Reuse the already-open same-side TP; never cancel or replace exchange orders.
+        trade["tp"]=existing_target
+        trade["tp_reused_existing"]=True
+        trade["tp_existing_client_algo_id"]=existing.get("clientAlgoId")
+        bot.log("futures_tp_only_reused_existing_after_minus_4130",
+                symbol=trade["symbol"],positionSide=expected_position if False else trade.get("positionSide","BOTH"),
+                algoId=aid,triggerPrice=existing_target)
     trade["algo_ids"]=[aid];trade["tp_algo_id"]=aid;trade["exit_mode"]="TP_ONLY"
     return aid
 
@@ -483,14 +566,20 @@ def enter(api,state,s,qty,info,hedge,leverage):
         dist=(ref_tp-ref_price) if s["side"]=="BUY" else (ref_price-ref_tp)
         if dist<=0 or ref_price<=0:
             halt(state,"TP-only structural target invalid after fill");raise RuntimeError("TP target missing")
-        target=entry+dist if s["side"]=="BUY" else entry-dist
-        # Signal TP already includes the round-trip fee/slippage buffer.
-        # Preserve its distance from the signal price when rebasing to actual fill.
+        structural_target=entry+dist if s["side"]=="BUY" else entry-dist
+        qty=abs(float(p["positionAmt"]))
+        min_profit_target=minimum_net_profit_target(s["side"],entry,qty)
+        target=(max(structural_target,min_profit_target) if s["side"]=="BUY"
+                else min(structural_target,min_profit_target))
+        if target<=entry if s["side"]=="BUY" else target>=entry:
+            halt(state,"TP-only net-profit target invalid after fill")
+            raise RuntimeError("TP target cannot meet the configured net-profit floor")
         trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
-            "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":None,"tp":target,
-            "target_structure":s.get("targetStructure"),"at":int(time.time()),
-            "opened_at_ms":int(time.time()*1000),"paper":False,"algo_ids":[],
-            "tp_algo_id":None,"profit_plan":None,"exit_mode":"TP_ONLY"}
+            "qty":qty,"entry":entry,"stop":None,"tp":target,
+            "target_structure":s.get("targetStructure"),"minimumNetProfitUSDC":0.5,
+            "estimatedNetProfitAtTP":estimated_net_profit(s["side"],entry,target,qty),
+            "at":int(time.time()),"opened_at_ms":int(time.time()*1000),"paper":False,
+            "algo_ids":[],"tp_algo_id":None,"profit_plan":None,"exit_mode":"TP_ONLY"}
         state["live_positions"][slot]=trade;state["pending"]=None;persist(state)
         try:aid=install_tp_only(api,trade,info,hedge);persist(state)
         except Exception as exc:

@@ -209,7 +209,9 @@ def estimated_net_profit(side, entry, target, quantity, fee_rate=None, slippage_
 
 def _tp_round_to_profit(side,target,info):
     from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
-    filters={x["filterType"]:x for x in info["filters"]}
+    filters={x["filterType"]:x for x in info.get("filters",[])}
+    if "PRICE_FILTER" not in filters:
+        return bot.price_tick(target,info)
     tick=Decimal(str(filters["PRICE_FILTER"]["tickSize"]))
     value=Decimal(str(target))
     rounding=ROUND_CEILING if side=="BUY" else ROUND_FLOOR

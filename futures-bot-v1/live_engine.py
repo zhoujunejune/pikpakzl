@@ -629,7 +629,7 @@ def tick(api,state,hedge):
         sym=s["symbol"]
         state["last_scan"]={"status":"CANDIDATE","reason":"纯开仓信号已形成，正在核验交易所数量规则",
                             "side":s["side"],"signalPrice":s["price"],
-                            "setup":s.get("setup"),"exitMode":"MANUAL_ONLY_NO_TP_SL","updatedAt":int(time.time())}
+                            "setup":s.get("setup"),"exitMode":"TP_ONLY_FOR_NEW_ENTRIES_NO_SL","updatedAt":int(time.time())}
         persist(state)
         price=api.mark(sym)
         state["last_scan"]["lastPrice"]=price
@@ -739,7 +739,9 @@ def snapshot(worker,quotes):
       "leverageConfigured":30,"riskPerTradePercent":None if MANUAL_EXIT_MODE else 25.0,
       "dailyStopLosses":int(state.get("daily_stop_losses",0)),
       "dailyStopLossLimit":None if MANUAL_EXIT_MODE else 10,
-      "exitMode":"MANUAL_ONLY_NO_TP_SL",
+      "exitMode":"TP_ONLY_FOR_NEW_ENTRIES_NO_SL",
+      "newEntryExitMode":"TP_ONLY_NO_SL",
+      "existingPositionExitMode":"MANUAL_UNCHANGED",
       "perSymbolPositionLimit":2,"perDirectionPositionLimit":1,
       "requiredPositionMode":"HEDGE","positionMode":"HEDGE" if HEDGE_MODE else "ONE_WAY",
       "marginMode":"CROSSED","postCloseCooldownSeconds":0,

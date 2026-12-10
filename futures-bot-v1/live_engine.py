@@ -119,17 +119,42 @@ def should_latch_daily_loss_lock(is_stop_loss,daily_stop_losses):
     return bool(is_stop_loss) and int(daily_stop_losses)>=10
 
 
-def recover_stale_manual_exit_lock(state):
-    """Clear a stale generic runtime latch after exchange positions are registered.
+def recover_stale_manual_exit_lock(state, api=None, exchange_positions=None, hedge=False):
+    """Clear only known stale locks after verifying every live position is protected.
 
-    Manual-exit positions and owner-managed exchange orders are intentionally
-    preserved. Only an unresolved market-order intent prevents recovery.
+    Existing exchange positions and orders are read-only here. A TP-placement
+    failure lock is recoverable only when each nonzero BTCUSDC position has
+    exactly one matching, correctly directed open TAKE_PROFIT_MARKET order.
     """
     reason=str(state.get("halt_reason") or "")
     stale=(reason.startswith("Live cycle failure: RuntimeError")
            or reason.startswith("Staged profit management failed: RuntimeError"))
-    if not (MANUAL_EXIT_MODE and state.get("halt") and stale and not state.get("pending")):
+    tp_failure=reason.startswith("TP-only placement failed:")
+    if not (MANUAL_EXIT_MODE and state.get("halt") and not state.get("pending")
+            and (stale or tp_failure)):
         return False
+    if tp_failure:
+        if api is None or exchange_positions is None:
+            return False
+        for position in exchange_positions:
+            if position.get("symbol")!="BTCUSDC":
+                continue
+            amount=float(position.get("positionAmt") or 0)
+            if amount==0:
+                continue
+            pos_side=str(position.get("positionSide") or ("LONG" if amount>0 else "SHORT"))
+            side="BUY" if pos_side=="LONG" or (pos_side=="BOTH" and amount>0) else "SELL"
+            entry=float(position.get("entryPrice") or 0)
+            if entry<=0:
+                return False
+            matches=_matching_open_take_profit(api,{
+                "symbol":"BTCUSDC","side":side,
+                "positionSide":pos_side if hedge else "BOTH"})
+            if len(matches)!=1:
+                return False
+            trigger=float(matches[0].get("triggerPrice") or 0)
+            if trigger<=0 or (side=="BUY" and trigger<=entry) or (side=="SELL" and trigger>=entry):
+                return False
     previous=reason
     preserved_slots=sorted(state.get("live_positions",{}).keys())
     state["halt"]=False
@@ -142,6 +167,7 @@ def recover_stale_manual_exit_lock(state):
         "preservedPositionSlots":preserved_slots,
         "pendingOrder":False,
         "exchangeOrdersUntouched":True,
+        "allLivePositionsHaveMatchingTakeProfit":True if tp_failure else None,
         "liveTradingSwitchRemainsOff":True,
     })
     state["halt_recovery_audit"]=audit[-20:]
@@ -794,10 +820,11 @@ def main():
     hedge=str(api.call("GET","/fapi/v1/positionSide/dual",signed=True).get("dualSidePosition")).lower()=="true"
     HEDGE_MODE=hedge
     # Register current BTCUSDC positions as occupied slots without requiring bot-owned TP/SL.
-    adopt_exchange_positions(api.positions(),state,hedge)
-    # Existing positions were already registered above; recover stale generic locks
-    # without requiring a flat account or touching any exchange-side orders.
-    recover_stale_manual_exit_lock(state)
+    exchange_positions=api.positions()
+    adopt_exchange_positions(exchange_positions,state,hedge)
+    # Recover known stale locks only after registering positions and verifying
+    # that every live position already has its own matching TP order.
+    recover_stale_manual_exit_lock(state,api,exchange_positions,hedge)
     global MARKET_STREAM
     from market_stream import MarketStream
     MARKET_STREAM=MarketStream()

@@ -604,7 +604,7 @@ function renderFuturesStatus(s){
  put("futuresSignalSide",scan.side==="BUY"?"做多":scan.side==="SELL"?"做空":"—");
  const priceFmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
  put("futuresSignalPrices",priceFmt(scan.signalPrice??scan.triggerPrice)+" / "+priceFmt(scan.lastPrice));
- put("futuresSignalStops","不设置（手动管理出场）");
+ put("futuresSignalStops","新开仓：结构位自动止盈；不设置止损");
  const checks=scan.checks||{};
  const checkRows=[
   ["futuresCheck30m",checks["30m趋势"]],
@@ -656,14 +656,14 @@ function renderFuturesStatus(s){
  put("futuresLeverage",String(ctl.leverage||s.leverageConfigured||30)+"x / 上限30x");
  put("futuresMarginMode",s.marginMode==="CROSSED"?"全仓（CROSSED）":"等待全仓模式确认");
  put("futuresPositionLimit",s.positionMode==="HEDGE"?"多单1笔 + 空单1笔":"需先切换币安双向持仓模式");
- put("futuresRisk","不设策略止损");
+ put("futuresRisk","新开仓自动止盈 · 不设止损");
  put("futuresDailyEntries",String(s.liveEntriesToday??s.entriesToday??"—"));
  const lossCount=s.liveConsecutiveLosses??s.dailyStopLosses??s.consecutiveLosses;
  const lossLimit=s.dailyStopLossLimit==null?null:Number(s.dailyStopLossLimit);
  put("futuresLossStreak",lossLimit===null?"不启用自动止损次数锁定":(lossCount==null?"暂无记录":String(lossCount)+" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）"));
  futuresSnapshot=s;syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
- for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));pos.append(row);}
+ for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));row.append(node("span","", "止盈价 "+(p.tp??p.takeProfit??"未记录（旧仓手动管理）")+" · 不设止损"));pos.append(row);}
  if(!pos.childNodes.length)pos.append(node("div","mini","当前没有实盘持仓"));
  const hist=$("futuresHistory");hist.replaceChildren();
  for(const t of liveTrades.slice(-8).reverse()){const row=node("div","record-row");row.append(node("strong","",String(t.symbol||"BTCUSDC")+" · "+String(t.side||"实盘交易")));row.append(node("span","",futuresMoney(t.net)+" · "+String(t.reason||"已平仓")));hist.append(row);}
@@ -705,7 +705,7 @@ async function saveFuturesMargin(){
 }
 async function futuresLiveControl(enabled){
  if(futuresBusy)return;
- if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 永续开仓？固定30倍杠杆，不设置自动止盈止损，平仓由你自行管理；可能损失全部投入保证金。"))return;
+ if(enabled&&!confirm("确认使用真实币安账户开启 BTCUSDC 永续开仓？固定30倍杠杆，自动设置结构位止盈、不设置止损；可能损失全部投入保证金。"))return;
  if(!enabled&&!confirm("确认关闭新的实盘开仓？已有仓位不会被自动平仓，请自行在币安管理出场。"))return;
  futuresBusy=true;
  $("futuresLiveOn").disabled=true;$("futuresLiveOff").disabled=true;

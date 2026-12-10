@@ -22,7 +22,7 @@ from position_view import view as position_view
 
 SYMBOLS=("BTCUSDC",)
 # Owner-requested entry-only mode: the bot opens positions but never installs or manages exits.
-# Order reconciliation, duplicate-submit prevention, and emergency operational guards remain enabled.
+# New bot entries use one structural TP only; existing manual positions remain untouched.
 MANUAL_EXIT_MODE=True
 TP_ONLY_MODE=True
 from mtf_strategy import (signals as user_strategy_signals, signal as user_strategy, diagnose as strategy_diagnose,
@@ -484,8 +484,8 @@ def enter(api,state,s,qty,info,hedge,leverage):
         if dist<=0 or ref_price<=0:
             halt(state,"TP-only structural target invalid after fill");raise RuntimeError("TP target missing")
         target=entry+dist if s["side"]=="BUY" else entry-dist
-        buf=entry*(2*bot.TAKER_FEE+bot.PAPER_SLIPPAGE)
-        target=target+buf if s["side"]=="BUY" else target-buf
+        # Signal TP already includes the round-trip fee/slippage buffer.
+        # Preserve its distance from the signal price when rebasing to actual fill.
         trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
             "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":None,"tp":target,
             "target_structure":s.get("targetStructure"),"at":int(time.time()),

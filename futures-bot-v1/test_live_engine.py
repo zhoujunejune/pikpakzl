@@ -7,6 +7,55 @@ from unittest.mock import patch,MagicMock
 import live_control
 import live_engine
 
+class NetProfitTargetTests(unittest.TestCase):
+    def test_long_and_short_targets_estimate_at_least_half_usdc_net(self):
+        for side,entry,qty in (("BUY",50000,0.01),("SELL",50000,0.01)):
+            target=live_engine.minimum_net_profit_target(side,entry,qty)
+            net=live_engine.estimated_net_profit(side,entry,target,qty)
+            self.assertGreaterEqual(net,0.5-1e-9)
+
+    def test_invalid_quantity_is_rejected(self):
+        with self.assertRaises(ValueError):
+            live_engine.minimum_net_profit_target("BUY",50000,0)
+
+
+class ExistingTakeProfitRecoveryTests(unittest.TestCase):
+    def test_minus_4130_reuses_matching_open_take_profit_without_cancel(self):
+        trade={"symbol":"BTCUSDC","side":"BUY","positionSide":"LONG",
+               "entry":50000.0,"qty":0.01,"tp":50100.0,"algo_ids":[]}
+        existing={"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG",
+                  "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+                  "triggerPrice":"50200.0","algoId":789,"clientAlgoId":"ZLTP_previous",
+                  "algoStatus":"NEW"}
+        class Fake:
+            def __init__(self): self.posts=0; self.cancels=0
+            def call(self,method,path,params=None,signed=False):
+                if method=="POST" and path=="/fapi/v1/algoOrder":
+                    self.posts+=1
+                    raise RuntimeError('HTTP 400: {"code":-4130,"msg":"An open stop or take profit order with GT"}')
+                if method=="DELETE": self.cancels+=1
+                return {}
+            def algo_open(self,symbol): return [existing]
+        api=Fake()
+        info={"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.1"}]}
+        aid=live_engine.install_tp_only(api,trade,info,True)
+        self.assertEqual(aid,789)
+        self.assertEqual(trade["tp"],50200.0)
+        self.assertTrue(trade["tp_reused_existing"])
+        self.assertEqual(trade["algo_ids"],[789])
+        self.assertEqual(api.posts,1)
+        self.assertEqual(api.cancels,0)
+
+    def test_unrelated_position_side_algo_is_not_adopted(self):
+        trade={"symbol":"BTCUSDC","side":"BUY","positionSide":"LONG"}
+        wrong={"symbol":"BTCUSDC","side":"SELL","positionSide":"SHORT",
+               "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+               "triggerPrice":"50200","algoId":1,"algoStatus":"NEW"}
+        class Fake:
+            def algo_open(self,symbol): return [wrong]
+        self.assertEqual(live_engine._matching_open_take_profit(Fake(),trade),[])
+
+
 class LiveSwitchTests(unittest.TestCase):
     def test_entry_only_mode_never_arms_daily_stop_loss_lock(self):
         self.assertFalse(live_engine.should_latch_daily_loss_lock(False,10))

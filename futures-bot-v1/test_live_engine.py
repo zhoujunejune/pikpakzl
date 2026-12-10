@@ -133,34 +133,35 @@ class LiveExecutionSafetyTests(unittest.TestCase):
         self.assertIn("等待",state["last_scan"]["reason"])
         api.call.assert_not_called()
         api.positions.assert_called_once_with()
-    def test_entry_only_mode_places_market_entry_without_automatic_exit_algos(self):
+    def test_tp_only_entry_places_one_take_profit_and_never_a_stop(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","price":100.0,
-            "distance":1.5,"stop":97.5,"tp":103.0,"candle_close":10,"strength":1}
-        p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1",
-           "entryPrice":"100"}
+            "targetStructure":103.0,"tp":102.9,"candle_close":10,"strength":1}
+        p={"symbol":"BTCUSDC","positionSide":"LONG","positionAmt":"1","entryPrice":"100"}
         class Fake:
             def __init__(self):self.orders=[];self.placed=False
             def positions(self):return [p] if self.placed else []
             def call(self,method,path,params=None,signed=False):
                 if method=="POST" and path=="/fapi/v1/order":
-                    self.placed=True;self.orders.append(("entry",params))
-                    return {"orderId":100,"status":"FILLED"}
-                if path=="/fapi/v1/algoOrder":
-                    raise AssertionError("entry-only mode must not submit TP/SL algos")
+                    self.placed=True;self.orders.append(("entry",params));return {"orderId":100,"status":"FILLED"}
+                if method=="POST" and path=="/fapi/v1/algoOrder":
+                    self.orders.append(("algo",params));return {"algoId":501}
                 return {}
         fake=Fake()
-        with patch.object(live_engine,"persist",return_value=None):
-            live_engine.enter(fake,state,s,1.0,{},True,10)
+        with patch.object(live_engine,"persist",return_value=None), patch.object(live_engine.bot,"price_tick",side_effect=lambda x,info:str(x)):
+            live_engine.enter(fake,state,s,1.0,{"filters":[]},True,30)
         trade=state["live_positions"]["BTCUSDC:LONG"]
         self.assertIsNone(state["pending"])
-        self.assertEqual(trade["exit_mode"],"MANUAL")
+        self.assertEqual(trade["exit_mode"],"TP_ONLY")
         self.assertIsNone(trade["stop"])
-        self.assertIsNone(trade["tp"])
-        self.assertIsNone(trade["profit_plan"])
-        self.assertEqual(trade["algo_ids"],[])
-        self.assertEqual([x[0] for x in fake.orders],["entry"])
-        self.assertEqual(fake.orders[0][1]["positionSide"],"LONG")
+        self.assertGreater(trade["tp"],trade["entry"])
+        self.assertEqual(trade["algo_ids"],[501])
+        self.assertEqual([x[0] for x in fake.orders],["entry","algo"])
+        tp=fake.orders[1][1]
+        self.assertEqual(tp["type"],"TAKE_PROFIT_MARKET")
+        self.assertEqual(tp["positionSide"],"LONG")
+        self.assertEqual(tp["closePosition"],"true")
+        self.assertFalse(any("STOP" in str(x[1].get("type","")) for x in fake.orders if x[0]=="algo"))
     def test_reject_foreign_positions_before_market_order(self):
         state=live_engine.blank()
         s={"symbol":"BTCUSDC","side":"BUY","distance":1.5,"stop":98.5,"tp":102.0}

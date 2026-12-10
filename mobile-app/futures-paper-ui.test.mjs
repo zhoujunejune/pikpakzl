@@ -83,10 +83,21 @@ test("futures check cards never pass an empty CSS class token",()=>{
   assert.ok(!js.includes('card.classList.add(/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":"")'));
 });
 
-test("live panel diagnostics are wired to V5.3 four timeframes, not legacy 3m",()=>{
+test("live panel diagnostics are wired to V5.6 four timeframes, not legacy 3m",()=>{
   for(const id of ["futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m"]) assert.ok(html.includes(`id="${id}"`),id);
   assert.ok(!html.includes("futuresCheck3m"));
   assert.ok(js.includes('["30m","15m","5m","1m"].map(tf=>tf+'));
   for(const key of ["30m趋势","15m趋势确认","5m入场形态","1m入场确认"]) assert.ok(js.includes(key),key);
   assert.ok(js.includes("scan.klineCount") && js.includes("scan.requiredKlines"));
+});
+
+test("front-end V5.6 labels match the production entry gates and do not invent a fallback version",()=>{
+  assert.ok(html.includes('aria-label="V5.6入场策略判断"'));
+  assert.ok(html.includes("15分钟辅助方向（不作硬性否决）"));
+  assert.ok(html.includes("5分钟入场形态（必须通过）"));
+  assert.ok(html.includes("1分钟入场确认（必须通过）"));
+  assert.ok(html.includes("布林带低位（≤35%）做多或高位（≥65%）做空"));
+  assert.ok(js.includes('scan.strategyVersion||s.strategyVersion||"版本待核验"'));
+  assert.ok(!js.includes('scan.strategyVersion||s.strategyVersion||"V5.3"'));
+  assert.ok(js.includes('const APP_VERSION="1.5.1"'));
 });

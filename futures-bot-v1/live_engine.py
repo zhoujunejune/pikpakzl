@@ -242,6 +242,9 @@ def install_tp_only(api,trade,info,hedge):
         "side":"SELL" if trade["side"]=="BUY" else "BUY","type":"TAKE_PROFIT_MARKET",
         "triggerPrice":_tp_round_to_profit(trade["side"],target,info),"closePosition":"true","workingType":"MARK_PRICE",
         "clientAlgoId":"ZLTP_"+uuid.uuid4().hex[:22]}
+    rounded_target=float(params["triggerPrice"])
+    trade["tp"]=rounded_target
+    trade["estimatedNetProfitAtTP"]=estimated_net_profit(trade["side"],entry,rounded_target,trade["qty"])
     if hedge:params["positionSide"]=trade["positionSide"]
     try:
         result=api.call("POST","/fapi/v1/algoOrder",params,signed=True)
@@ -265,7 +268,7 @@ def install_tp_only(api,trade,info,hedge):
         trade["tp_reused_existing"]=True
         trade["tp_existing_client_algo_id"]=existing.get("clientAlgoId")
         bot.log("futures_tp_only_reused_existing_after_minus_4130",
-                symbol=trade["symbol"],positionSide=expected_position if False else trade.get("positionSide","BOTH"),
+                symbol=trade["symbol"],positionSide=trade.get("positionSide","BOTH"),
                 algoId=aid,triggerPrice=existing_target)
     trade["algo_ids"]=[aid];trade["tp_algo_id"]=aid;trade["exit_mode"]="TP_ONLY"
     return aid

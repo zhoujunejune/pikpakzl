@@ -1,4 +1,4 @@
-name: BTCUSDC controlled production risk operations # read-only state verification; collect latest RuntimeError diagnostics; production journal and lock recovery verification
+name: BTCUSDC controlled production risk operations # read-only post-deploy status verification for BTCUSDC TP-only release
 on:
   push:
     branches: [feature/haipai-btcusdc-futures-integration-20261206]

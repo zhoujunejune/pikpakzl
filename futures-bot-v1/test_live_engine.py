@@ -56,6 +56,56 @@ class ExistingTakeProfitRecoveryTests(unittest.TestCase):
         self.assertEqual(live_engine._matching_open_take_profit(Fake(),trade),[])
 
 
+class StaleTakeProfitLockRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.state={"halt":True,"halt_reason":"TP-only placement failed: RuntimeError",
+                    "pending":None,"live_positions":{"BTCUSDC:LONG":{}}}
+        self.position={"symbol":"BTCUSDC","positionAmt":"0.01",
+                       "positionSide":"LONG","entryPrice":"50000"}
+
+    def test_recovers_only_when_exact_matching_tp_exists_and_keeps_switch_off(self):
+        tp={"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG",
+            "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+            "triggerPrice":"50100","algoId":99,"algoStatus":"NEW"}
+        class Fake:
+            def algo_open(self,symbol): return [tp]
+        with patch.object(live_engine,"persist") as save, \
+             patch.object(live_control,"save_enabled") as switch:
+            recovered=live_engine.recover_stale_manual_exit_lock(
+                self.state,Fake(),[self.position],True)
+        self.assertTrue(recovered)
+        self.assertFalse(self.state["halt"])
+        self.assertIsNone(self.state["halt_reason"])
+        save.assert_called_once()
+        switch.assert_called_once_with(False)
+        self.assertTrue(self.state["halt_recovery_audit"][-1]["exchangeOrdersUntouched"])
+
+    def test_does_not_clear_lock_when_position_has_no_tp(self):
+        class Fake:
+            def algo_open(self,symbol): return []
+        with patch.object(live_engine,"persist") as save, \
+             patch.object(live_control,"save_enabled") as switch:
+            recovered=live_engine.recover_stale_manual_exit_lock(
+                self.state,Fake(),[self.position],True)
+        self.assertFalse(recovered)
+        self.assertTrue(self.state["halt"])
+        save.assert_not_called()
+        switch.assert_not_called()
+
+    def test_does_not_clear_lock_when_tp_is_wrong_direction(self):
+        tp={"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG",
+            "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+            "triggerPrice":"49900","algoId":99,"algoStatus":"NEW"}
+        class Fake:
+            def algo_open(self,symbol): return [tp]
+        with patch.object(live_engine,"persist") as save:
+            recovered=live_engine.recover_stale_manual_exit_lock(
+                self.state,Fake(),[self.position],True)
+        self.assertFalse(recovered)
+        self.assertTrue(self.state["halt"])
+        save.assert_not_called()
+
+
 class LiveSwitchTests(unittest.TestCase):
     def test_entry_only_mode_never_arms_daily_stop_loss_lock(self):
         self.assertFalse(live_engine.should_latch_daily_loss_lock(False,10))

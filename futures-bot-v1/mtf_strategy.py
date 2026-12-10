@@ -5,7 +5,7 @@ is preserved; targets use support/resistance from the latest five 15m candles.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_4_ENTRY_ONLY"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_5_ENTRY_CONFIRM_TP_ONLY"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
@@ -152,47 +152,28 @@ def _strong_band_walk(rows, side):
             hits += 1
     return hits >= 3
 
-def _five_minute_setup(rows, side):
-    """Scalp entry: accept reversal, pullback continuation, or local breakout."""
-    closes = _series(rows)
-    ema9 = _ema(closes, 9)
-    ema21 = _ema(closes, 21)
-    volatility = _atr(rows, 14)
-    if None in (ema9, ema21, volatility) or volatility <= 0 or len(rows) < 13:
-        return None, ema9, ema21, volatility
-    last = rows[-1]
-    open_, high, low, close = map(float, (last[1], last[2], last[3], last[4]))
-    previous_close = float(rows[-2][4])
-    prior = rows[-13:-1]
-    local_high = max(float(row[2]) for row in prior)
-    local_low = min(float(row[3]) for row in prior)
-    candle_range = max(high - low, 1e-12)
-    close_position = (close - low) / candle_range
-    lower_wick = (min(open_, close) - low) / candle_range
-    upper_wick = (high - max(open_, close)) / candle_range
-    if side == "BUY":
-        if low < local_low and close > local_low and close >= previous_close:
-            setup = "5M_FALSE_BREAKDOWN_RECLAIM"
-        elif lower_wick >= 0.18 and close_position >= 0.50 and close >= previous_close:
-            setup = "5M_LOWER_WICK_REVERSAL"
-        elif close > local_high and close_position >= 0.50:
-            setup = "5M_LOCAL_HIGH_BREAK"
-        elif close > ema9 and close >= previous_close and ema9 >= ema21:
-            setup = "5M_PULLBACK_CONTINUATION"
-        else:
-            setup = None
+def _five_minute_setup(rows,side):
+    """Require a completed 5m reversal, pullback, or later-candle breakout retest."""
+    closes=_series(rows); e9=_ema(closes,9); e21=_ema(closes,21); atr=_atr(rows,14)
+    if None in (e9,e21,atr) or atr<=0 or len(rows)<14:return None,e9,e21,atr
+    x=rows[-1]; op,hi,lo,cl=map(float,(x[1],x[2],x[3],x[4])); prev=float(rows[-2][4])
+    prior=rows[-14:-2]; rh=max(float(z[2]) for z in prior); rl=min(float(z[3]) for z in prior)
+    span=max(hi-lo,1e-12); cp=(cl-lo)/span; lw=(min(op,cl)-lo)/span; uw=(hi-max(op,cl))/span
+    if side=="BUY":
+        ret=float(rows[-2][4])>rh and lo<=rh*1.0015 and cl>rh and cl>=op
+        if lo<rl and cl>rl and cl>=prev: setup="5M_FALSE_BREAKDOWN_RECLAIM"
+        elif ret: setup="5M_BREAKOUT_RETEST"
+        elif lw>=.22 and cp>=.58 and cl>op: setup="5M_LOWER_WICK_REVERSAL"
+        elif cl>e9 and e9>=e21 and cl>=prev: setup="5M_PULLBACK_CONTINUATION"
+        else: setup=None
     else:
-        if high > local_high and close < local_high and close <= previous_close:
-            setup = "5M_FALSE_BREAKOUT_REJECTION"
-        elif upper_wick >= 0.18 and close_position <= 0.50 and close <= previous_close:
-            setup = "5M_UPPER_WICK_REVERSAL"
-        elif close < local_low and close_position <= 0.50:
-            setup = "5M_LOCAL_LOW_BREAK"
-        elif close < ema9 and close <= previous_close and ema9 <= ema21:
-            setup = "5M_PULLBACK_CONTINUATION"
-        else:
-            setup = None
-    return setup, ema9, ema21, volatility
+        ret=float(rows[-2][4])<rl and hi>=rl*.9985 and cl<rl and cl<=op
+        if hi>rh and cl<rh and cl<=prev: setup="5M_FALSE_BREAKOUT_REJECTION"
+        elif ret: setup="5M_BREAKOUT_RETEST"
+        elif uw>=.22 and cp<=.42 and cl<op: setup="5M_UPPER_WICK_REVERSAL"
+        elif cl<e9 and e9<=e21 and cl<=prev: setup="5M_PULLBACK_CONTINUATION"
+        else: setup=None
+    return setup,e9,e21,atr
 
 def _one_minute_confirm(rows, side):
     """Entry-only 1m momentum confirmation; no ATR stop-distance or TP/RR checks."""
@@ -316,7 +297,7 @@ def _evaluate(c30, c15, c5, c1):
                 "bbPosition30m": bands30["position"] if bands30 else None,
                 "bbPosition15m": bands15["position"] if bands15 else None,
                 "setup5m": setup, "entryTrigger1m": True,
-                "exitMode": "MANUAL_ONLY_NO_TP_SL",
+                "exitMode": "TP_ONLY_NO_SL",
             }
         }
         checks["开仓条件"] = "通过：只判断方向和1分钟触发，不计算止盈、止损或盈亏比"
@@ -328,51 +309,37 @@ def _evaluate(c30, c15, c5, c1):
             "range_position_15m": None,
             "bb_position_30m": bands30["position"] if bands30 else None,
             "bb_position_15m": bands15["position"] if bands15 else None,
-            "target": None, "execution_levels": None,
+            "target": _structural_target_15m(c15, side, price) if side and len(c15)>=5 else None, "execution_levels": None,
             "ema9_5m": ema9_5, "ema21_5m": ema21_5,
             "ema9_1m": ema9_1, "ema21_1m": ema21_1}
 
-def signals(c30, c15, c5, c1, now_ms=None):
-    """Independently evaluate each direction; return zero, one, or two candidates."""
-    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    rows = [_closed_klines(x, now_ms)[0] for x in (c30, c15, c5, c1)]
-    c30, c15, c5, c1 = rows
-    required = (55, 23, 22, 22)
-    if any(len(x) < n for x, n in zip(rows, required)):
-        return []
-    price = float(c1[-1][4])
-    trend30, e20_30, e50_30 = _trend_direction(c30, 20, 50)
-    trend15, e20_15, e50_15 = _trend_direction(c15, 20, 50)
-    bb30, bb15 = _bollinger(c30, price=price), _bollinger(c15)
-    pos30 = bb30["position"] if bb30 else None
-    out = []
-    for side in ("BUY", "SELL"):
-        # Trend-following is preferred; counter-trend entries are allowed only
-        # at the corresponding 30m Bollinger extreme.
-        if side == "BUY":
-            eligible = trend30 != "SELL" or (pos30 is not None and pos30 <= LOW_ZONE_MAX)
-        else:
-            eligible = trend30 != "BUY" or (pos30 is not None and pos30 >= HIGH_ZONE_MIN)
-        if not eligible:
-            continue
-        setup, _, _, _ = _five_minute_setup(c5, side)
-        confirmed, _, _, _ = _one_minute_confirm(c1, side)
-        if not confirmed:
-            continue
-        close_at = int(c1[-1][0])
-        out.append({"symbol":"BTCUSDC","side":side,"price":price,
-            "candle_close":close_at,"setup":setup or "1M_DIRECTIONAL_TRIGGER",
-            "setup_id":f"{STRATEGY_VERSION}-{side}-{close_at}",
-            "strategy_version":STRATEGY_VERSION,
-            "snapshot":{"ema20_30m":e20_30,"ema50_30m":e50_30,
-                "ema20_15m":e20_15,"ema50_15m":e50_15,
-                "trend30":trend30,"trend15":trend15,
-                "bbPosition30m":pos30,
-                "bbPosition15m":bb15["position"] if bb15 else None,
-                "setup5m":setup,"entryTrigger1m":True,
-                "exitMode":"MANUAL_ONLY_NO_TP_SL"}})
-    return out
-
+def signals(c30,c15,c5,c1,now_ms=None):
+    """30m bias, 15m confirmation, 5m setup, 1m timing; attach structural TP."""
+    now_ms=int(time.time()*1000) if now_ms is None else int(now_ms)
+    c30,c15,c5,c1=[_closed_klines(x,now_ms)[0] for x in (c30,c15,c5,c1)]
+    if any(len(x)<n for x,n in zip((c30,c15,c5,c1),(55,23,22,22))):return []
+    price=float(c1[-1][4]); t30,e20_30,e50_30=_trend_direction(c30,20,50)
+    t15,e20_15,e50_15=_trend_direction(c15,20,50); bb30,bb15=_bollinger(c30,price=price),_bollinger(c15)
+    side=t30 if t30 in ("BUY","SELL") else t15
+    if side not in ("BUY","SELL"):return []
+    if t15!=side and not _fifteen_minute_rejection(c15,side,bb15):return []
+    setup,_,_,_=_five_minute_setup(c5,side)
+    if not setup:return []
+    ok,_,_,_=_one_minute_confirm(c1,side)
+    if not ok:return []
+    structure=_structural_target_15m(c15,side,price)
+    if structure is None:return []
+    fee_slip=price*(2*.0005+.0002)
+    tp=structure-fee_slip if side=="BUY" else structure+fee_slip
+    if (side=="BUY" and tp<=price) or (side=="SELL" and tp>=price):return []
+    ts=int(c1[-1][0])
+    return [{"symbol":"BTCUSDC","side":side,"price":price,"tp":tp,"targetStructure":structure,
+        "candle_close":ts,"setup":setup,"setup_id":f"{STRATEGY_VERSION}-{side}-{ts}",
+        "strategy_version":STRATEGY_VERSION,
+        "snapshot":{"ema20_30m":e20_30,"ema50_30m":e50_30,"ema20_15m":e20_15,"ema50_15m":e50_15,
+        "trend30":t30,"trend15":t15,"bbPosition30m":bb30["position"] if bb30 else None,
+        "bbPosition15m":bb15["position"] if bb15 else None,"setup5m":setup,"entryTrigger1m":True,
+        "tpMode":"SINGLE_STRUCTURAL_TP_ONLY","exitMode":"TP_ONLY_NO_SL"}}]
 
 def signal(c30, c15, c5, c1, now_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
@@ -415,7 +382,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
             "executionLevels": evaluation.get("execution_levels"),
             "ema20_30m": evaluation.get("ema20_30m"),
             "bollingerModel": "BB(20,2) soft context on 30m + 15m",
-            "entryModel": "ENTRY_ONLY_30M_15M_CONTEXT_5M_OPTIONAL_1M_TRIGGER",
+            "entryModel": "30M_BIAS_15M_CONFIRM_5M_SETUP_1M_TIMING",
             "exitMode": "MANUAL_ONLY_NO_TP_SL",
             "ema50_30m": evaluation.get("ema50_30m"),
             "ema20_15m": evaluation.get("ema20_15m"),

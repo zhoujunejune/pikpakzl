@@ -1,11 +1,11 @@
-"""BTCUSDC SCALP V5.1: price-location-first entries with 15m structural targets.
+"""BTCUSDC SCALP V5.6: multi-timeframe entry confirmation with structural TP-only exits.
 
-Uses live Binance kline snapshots. Existing 30x / 25%-of-margin stop rule
-is preserved; targets use support/resistance from the latest five 15m candles.
+Keeps the existing four timeframes and 5m setup / 1m trigger. The 15m trend
+becomes context rather than a hard veto; neutral 30m conditions may use BB location.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_5_ENTRY_CONFIRM_TP_ONLY"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_6_ENTRY_QUALITY_TP_ONLY"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
@@ -320,9 +320,20 @@ def signals(c30,c15,c5,c1,now_ms=None):
     if any(len(x)<n for x,n in zip((c30,c15,c5,c1),(55,23,22,22))):return []
     price=float(c1[-1][4]); t30,e20_30,e50_30=_trend_direction(c30,20,50)
     t15,e20_15,e50_15=_trend_direction(c15,20,50); bb30,bb15=_bollinger(c30,price=price),_bollinger(c15)
-    side=t30 if t30 in ("BUY","SELL") else t15
-    if side not in ("BUY","SELL"):return []
-    if t15!=side and not _fifteen_minute_rejection(c15,side,bb15):return []
+    # 30m trend remains primary. If it is neutral, use 15m trend; if both are
+    # neutral, only take an extreme 30m BB location (<=35% long, >=65% short).
+    if t30 in ("BUY","SELL"):
+        side=t30
+    elif t15 in ("BUY","SELL"):
+        side=t15
+    elif bb30 is not None and bb30["position"]<=0.35:
+        side="BUY"
+    elif bb30 is not None and bb30["position"]>=0.65:
+        side="SELL"
+    else:
+        return []
+    # 15m trend disagreement is recorded as context, not an unconditional veto.
+    # The 5m completed setup and 1m directional trigger remain mandatory.
     setup,_,_,_=_five_minute_setup(c5,side)
     if not setup:return []
     ok,_,_,_=_one_minute_confirm(c1,side)
@@ -338,7 +349,8 @@ def signals(c30,c15,c5,c1,now_ms=None):
         "strategy_version":STRATEGY_VERSION,
         "snapshot":{"ema20_30m":e20_30,"ema50_30m":e50_30,"ema20_15m":e20_15,"ema50_15m":e50_15,
         "trend30":t30,"trend15":t15,"bbPosition30m":bb30["position"] if bb30 else None,
-        "bbPosition15m":bb15["position"] if bb15 else None,"setup5m":setup,"entryTrigger1m":True,
+        "bbPosition15m":bb15["position"] if bb15 else None,"setup5m":setup,"entryTrigger1m":True,"trend30":t30,"trend15":t15,
+        "setupGrade":("STRONG" if setup in ("5M_FALSE_BREAKDOWN_RECLAIM","5M_FALSE_BREAKOUT_REJECTION","5M_BREAKOUT_RETEST") else "STANDARD"),
         "tpMode":"SINGLE_STRUCTURAL_TP_ONLY","exitMode":"TP_ONLY_NO_SL"}}]
 
 def signal(c30,c15,c5,c1,now_ms=None):
@@ -381,7 +393,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
             "executionLevels": evaluation.get("execution_levels"),
             "ema20_30m": evaluation.get("ema20_30m"),
             "bollingerModel": "BB(20,2) soft context on 30m + 15m",
-            "entryModel": "30M_BIAS_15M_CONFIRM_5M_SETUP_1M_TIMING",
+            "entryModel": "30M_BIAS_15M_CONTEXT_5M_SETUP_1M_TIMING",
             "exitMode": "MANUAL_ONLY_NO_TP_SL",
             "ema50_30m": evaluation.get("ema50_30m"),
             "ema20_15m": evaluation.get("ema20_15m"),

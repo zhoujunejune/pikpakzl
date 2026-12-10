@@ -147,9 +147,14 @@ def recover_stale_manual_exit_lock(state, api=None, exchange_positions=None, hed
             entry=float(position.get("entryPrice") or 0)
             if entry<=0:
                 return False
-            matches=_matching_open_take_profit(api,{
-                "symbol":"BTCUSDC","side":side,
-                "positionSide":pos_side if hedge else "BOTH"})
+            try:
+                matches=_matching_open_take_profit(api,{
+                    "symbol":"BTCUSDC","side":side,
+                    "positionSide":pos_side if hedge else "BOTH"})
+            except Exception as exc:
+                bot.log("stale_tp_lock_recovery_exchange_check_failed",
+                        symbol="BTCUSDC",errorClass=type(exc).__name__)
+                return False
             if len(matches)!=1:
                 return False
             trigger=float(matches[0].get("triggerPrice") or 0)

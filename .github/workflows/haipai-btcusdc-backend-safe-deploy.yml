@@ -1,4 +1,4 @@
-name: Haipai BTCUSDC backend safe deployment
+name: Haipai BTCUSDC backend safe deployment # TP-only entry and exit release
 on:
   push:
     branches: [feature/haipai-btcusdc-futures-integration-20261206]

@@ -213,20 +213,26 @@ class DirectionalMultiPositionEntryTests(unittest.TestCase):
             def __init__(self):
                 self.rows=[existing];self.margin_modes=[];self.order_params=None
             def positions(self):return list(self.rows)
+            def info(self):return {"BTCUSDC":{"filters":[]}}
             def call(self,method,path,params=None,signed=False):
                 if path=="/fapi/v1/marginType":
                     self.margin_modes.append(params["marginType"]);return {}
                 if method=="POST" and path=="/fapi/v1/order":
                     self.order_params=params;self.rows.append(short);return {"status":"FILLED"}
+                if method=="POST" and path=="/fapi/v1/algoOrder":
+                    self.tp_params=params;return {"algoId":778}
                 return {}
         api=Fake()
-        with patch.object(live_engine,"persist",return_value=None):
-            entered=live_engine.enter(api,state,{"symbol":"BTCUSDC","side":"SELL","price":99},0.01,{},True,30)
+        with patch.object(live_engine,"persist",return_value=None), patch.object(live_engine.bot,"price_tick",side_effect=lambda x,info:str(x)):
+            entered=live_engine.enter(api,state,{"symbol":"BTCUSDC","side":"SELL","price":99,"tp":98.5,"targetStructure":98.4},0.01,{},True,30)
         self.assertTrue(entered)
         self.assertIn("BTCUSDC:LONG",state["live_positions"])
         self.assertIn("BTCUSDC:SHORT",state["live_positions"])
         self.assertEqual(api.margin_modes,[])
         self.assertEqual(api.order_params["positionSide"],"SHORT")
+        self.assertEqual(state["live_positions"]["BTCUSDC:SHORT"]["exit_mode"],"TP_ONLY")
+        self.assertEqual(api.tp_params["type"],"TAKE_PROFIT_MARKET")
+        self.assertEqual(api.tp_params["positionSide"],"SHORT")
 
     def test_same_direction_second_entry_is_rejected(self):
         state=live_engine.blank()

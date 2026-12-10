@@ -160,17 +160,17 @@ def _five_minute_setup(rows,side):
     prior=rows[-14:-2]; rh=max(float(z[2]) for z in prior); rl=min(float(z[3]) for z in prior)
     span=max(hi-lo,1e-12); cp=(cl-lo)/span; lw=(min(op,cl)-lo)/span; uw=(hi-max(op,cl))/span
     if side=="BUY":
-        ret=float(rows[-2][4])>rh and lo<=rh*1.0015 and cl>rh and cl>=op
+        ret=float(rows[-2][4])>rh and lo<=rh+0.25*atr and cl>rh and cl>=op
         if lo<rl and cl>rl and cl>=prev: setup="5M_FALSE_BREAKDOWN_RECLAIM"
         elif ret: setup="5M_BREAKOUT_RETEST"
-        elif lw>=.22 and cp>=.58 and cl>op: setup="5M_LOWER_WICK_REVERSAL"
+        elif lw>=.18 and cp>=.50 and cl>op: setup="5M_LOWER_WICK_REVERSAL"
         elif cl>e9 and e9>=e21 and cl>=prev: setup="5M_PULLBACK_CONTINUATION"
         else: setup=None
     else:
-        ret=float(rows[-2][4])<rl and hi>=rl*.9985 and cl<rl and cl<=op
+        ret=float(rows[-2][4])<rl and hi>=rl-0.25*atr and cl<rl and cl<=op
         if hi>rh and cl<rh and cl<=prev: setup="5M_FALSE_BREAKOUT_REJECTION"
         elif ret: setup="5M_BREAKOUT_RETEST"
-        elif uw>=.22 and cp<=.42 and cl<op: setup="5M_UPPER_WICK_REVERSAL"
+        elif uw>=.18 and cp<=.50 and cl<op: setup="5M_UPPER_WICK_REVERSAL"
         elif cl<e9 and e9<=e21 and cl<=prev: setup="5M_PULLBACK_CONTINUATION"
         else: setup=None
     return setup,e9,e21,atr
@@ -341,10 +341,9 @@ def signals(c30,c15,c5,c1,now_ms=None):
         "bbPosition15m":bb15["position"] if bb15 else None,"setup5m":setup,"entryTrigger1m":True,
         "tpMode":"SINGLE_STRUCTURAL_TP_ONLY","exitMode":"TP_ONLY_NO_SL"}}]
 
-def signal(c30, c15, c5, c1, now_ms=None):
-    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    closed = [_closed_klines(rows, now_ms)[0] for rows in (c30, c15, c5, c1)]
-    return _evaluate(*closed)["signal"]
+def signal(c30,c15,c5,c1,now_ms=None):
+    found=signals(c30,c15,c5,c1,now_ms=now_ms)
+    return found[0] if found else None
 
 
 def diagnose(c30, c15, c5, c1, now_ms=None):

@@ -18,12 +18,13 @@ import live_control
 import live_settings
 from controls import read_control
 from position_view import view as position_view
-from profit_manager import build_plan, install_targets, manage_profit
+
 
 SYMBOLS=("BTCUSDC",)
 # Owner-requested entry-only mode: the bot opens positions but never installs or manages exits.
 # Order reconciliation, duplicate-submit prevention, and emergency operational guards remain enabled.
 MANUAL_EXIT_MODE=True
+TP_ONLY_MODE=True
 from mtf_strategy import (signals as user_strategy_signals, signal as user_strategy, diagnose as strategy_diagnose,
                           STRATEGY_VERSION)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
@@ -171,6 +172,22 @@ def flatten(api,exchange_position,hedge):
     api.call("POST","/fapi/v1/order",params,signed=True)
     bot.log("futures_emergency_close_sent",symbol=sym)
 
+def install_tp_only(api,trade,info,hedge):
+    target=float(trade["tp"]); entry=float(trade["entry"])
+    if target<=0 or (trade["side"]=="BUY" and target<=entry) or (trade["side"]=="SELL" and target>=entry):
+        raise RuntimeError("TP target invalid relative to fill")
+    params={"algoType":"CONDITIONAL","symbol":trade["symbol"],
+        "side":"SELL" if trade["side"]=="BUY" else "BUY","type":"TAKE_PROFIT_MARKET",
+        "triggerPrice":bot.price_tick(target,info),"closePosition":"true","workingType":"MARK_PRICE",
+        "clientAlgoId":"ZLTP_"+uuid.uuid4().hex[:22]}
+    if hedge:params["positionSide"]=trade["positionSide"]
+    result=api.call("POST","/fapi/v1/algoOrder",params,signed=True)
+    aid=result.get("algoId")
+    if not aid:raise RuntimeError("TP-only response has no algoId")
+    trade["algo_ids"]=[aid];trade["tp_algo_id"]=aid;trade["exit_mode"]="TP_ONLY"
+    return aid
+
+
 def reconcile(api,state,hedge,exchange_positions=None):
     actual=api.positions() if exchange_positions is None else exchange_positions
     owned=state["live_positions"]
@@ -222,10 +239,20 @@ def reconcile(api,state,hedge,exchange_positions=None):
             persist(state)
             bot.log("futures_exchange_position_closed",symbol=sym,positionSide=trade.get("positionSide","BOTH"))
             continue
-        if MANUAL_EXIT_MODE or trade.get("exit_mode")=="MANUAL":
-            # Owner manages all exits manually. Preserve any existing exchange
-            # orders untouched; do not create, replace, cancel, or require TP/SL.
+        if trade.get("exit_mode")=="TP_ONLY":
+            aid=trade.get("tp_algo_id")
+            if not aid or str(aid) not in current_ids:
+                try:
+                    market_info=api.info().get(sym)
+                    if not market_info:raise RuntimeError("Market filters unavailable for TP")
+                    install_tp_only(api,trade,market_info,hedge);persist(state)
+                except Exception as exc:
+                    halt(state,"TP-only order missing: "+type(exc).__name__);raise
             continue
+        if MANUAL_EXIT_MODE or trade.get("exit_mode")=="MANUAL":
+            # Existing manual positions and their orders remain untouched.
+            continue
+        raise RuntimeError("Unsupported legacy automated-exit position; manual review required")
         profit_plan=trade.get("profit_plan")
         required_stop=profit_plan.get("activeStopAlgoId") if profit_plan else (trade.get("algo_ids") or [None])[0]
         if not required_stop or str(required_stop) not in current_ids:
@@ -451,17 +478,33 @@ def enter(api,state,s,qty,info,hedge,leverage):
         halt(state,"Exchange did not confirm filled position")
         raise RuntimeError("Entry status uncertain; manual reconciliation required")
     entry=float(p["entryPrice"])
+    if TP_ONLY_MODE:
+        ref_tp=float(s.get("tp") or 0); ref_price=float(s.get("price") or 0)
+        dist=(ref_tp-ref_price) if s["side"]=="BUY" else (ref_price-ref_tp)
+        if dist<=0 or ref_price<=0:
+            halt(state,"TP-only structural target invalid after fill");raise RuntimeError("TP target missing")
+        target=entry+dist if s["side"]=="BUY" else entry-dist
+        buf=entry*(2*bot.TAKER_FEE+bot.PAPER_SLIPPAGE)
+        target=target+buf if s["side"]=="BUY" else target-buf
+        trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
+            "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":None,"tp":target,
+            "target_structure":s.get("targetStructure"),"at":int(time.time()),
+            "opened_at_ms":int(time.time()*1000),"paper":False,"algo_ids":[],
+            "tp_algo_id":None,"profit_plan":None,"exit_mode":"TP_ONLY"}
+        state["live_positions"][slot]=trade;state["pending"]=None;persist(state)
+        try:aid=install_tp_only(api,trade,info,hedge);persist(state)
+        except Exception as exc:
+            halt(state,"TP-only placement failed; position preserved without stop: "+type(exc).__name__)
+            bot.log("futures_tp_only_install_failed",symbol=sym,side=s["side"],errorClass=type(exc).__name__);raise
+        bot.log("futures_live_entry_tp_only",symbol=sym,side=s["side"],qty=trade["qty"],
+            entry=entry,tp=target,tpAlgoId=aid,stopOrderCreated=False)
+        return True
     if MANUAL_EXIT_MODE:
-        # Entry-only mode: no automatic stop, take-profit, trailing, or exit algo.
-        # The owner will configure exits manually after the entry.
         trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
             "qty":abs(float(p["positionAmt"])),"entry":entry,"stop":None,"tp":None,
             "at":int(time.time()),"opened_at_ms":int(time.time()*1000),"paper":False,
             "algo_ids":[],"profit_plan":None,"exit_mode":"MANUAL"}
-        state["live_positions"][slot]=trade;state["pending"]=None;persist(state)
-        bot.log("futures_live_entry_manual_exit_mode",symbol=sym,side=s["side"],
-            qty=trade["qty"],entry=entry,automaticExits=False)
-        return True
+        state["live_positions"][slot]=trade;state["pending"]=None;persist(state);return True
     tp=float(s["tp"])
     filled_levels=dynamic_execution_levels(s["side"],entry,s["price"],s["stop"],tp,leverage,0.25)
     if not filled_levels["valid"]:
@@ -572,8 +615,8 @@ def tick(api,state,hedge):
         state["last_scan"]={**state["last_scan"],"status":"SIGNAL",
             "side":first["side"],"candidateSides":candidate_sides,
             "signalPrice":first["price"],
-            "reason":block_reason or "多空方向独立评估；止盈止损由用户自行管理",
-            "setup":first.get("setup"),"exitMode":"MANUAL_ONLY_NO_TP_SL"}
+            "reason":block_reason or "多周期确认通过；新仓仅设置结构止盈",
+            "setup":first.get("setup"),"exitMode":"TP_ONLY_NO_SL"}
         persist(state)
         if block_reason:
             continue
@@ -612,7 +655,7 @@ def tick(api,state,hedge):
             state["last_scan"].update({"status":"BLOCKED","reason":"交易所已确认本次订单未被接受；本根1分钟信号不重复提交"})
             persist(state)
             continue
-        state["last_scan"].update({"status":"POSITION_OPEN","reason":"开仓订单已执行；止盈止损由用户自行管理"})
+        state["last_scan"].update({"status":"POSITION_OPEN","reason":"开仓已执行；独立止盈委托已提交，不设置止损"})
         persist(state)
         available,_=wallet_assets(api)
 

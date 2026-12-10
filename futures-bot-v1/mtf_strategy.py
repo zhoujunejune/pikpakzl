@@ -340,8 +340,9 @@ def signals(c30,c15,c5,c1,now_ms=None):
     if not ok:return []
     structure=_structural_target_15m(c15,side,price)
     if structure is None:return []
-    fee_slip=price*(2*.0005+.0002)
-    tp=structure-fee_slip if side=="BUY" else structure+fee_slip
+    # Keep the raw 15m structure here; the live engine applies actual fill size,
+    # taker-fee and slippage estimates to enforce the minimum net-profit target.
+    tp=structure
     if (side=="BUY" and tp<=price) or (side=="SELL" and tp>=price):return []
     ts=int(c1[-1][0])
     return [{"symbol":"BTCUSDC","side":side,"price":price,"tp":tp,"targetStructure":structure,

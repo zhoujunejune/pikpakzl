@@ -265,11 +265,16 @@ def install_tp_only(api,trade,info,hedge):
             raise RuntimeError("Existing take-profit order cannot be safely identified") from exc
         # Reuse the already-open same-side TP; never cancel or replace exchange orders.
         trade["tp"]=existing_target
+        trade["estimatedNetProfitAtTP"]=estimated_net_profit(
+            trade["side"],entry,existing_target,trade["qty"])
+        trade["minimumNetProfitMet"]=trade["estimatedNetProfitAtTP"]>=0.5
         trade["tp_reused_existing"]=True
         trade["tp_existing_client_algo_id"]=existing.get("clientAlgoId")
         bot.log("futures_tp_only_reused_existing_after_minus_4130",
                 symbol=trade["symbol"],positionSide=trade.get("positionSide","BOTH"),
-                algoId=aid,triggerPrice=existing_target)
+                algoId=aid,triggerPrice=existing_target,
+                estimatedNetProfit=trade["estimatedNetProfitAtTP"],
+                minimumNetProfitMet=trade["minimumNetProfitMet"])
     trade["algo_ids"]=[aid];trade["tp_algo_id"]=aid;trade["exit_mode"]="TP_ONLY"
     return aid
 

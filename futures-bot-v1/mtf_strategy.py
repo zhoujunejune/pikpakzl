@@ -256,7 +256,7 @@ def _evaluate(c30, c15, c5, c1):
         checks30 = "未满足：30分钟方向和布林带数据均不可用"
 
     if bands15 is None:
-        checks15 = "15分钟布林带暂不可用（背景参考，不阻断1分钟入场）"
+        checks15 = "背景参考：15分钟布林带暂不可用，不单独阻断入场"
     else:
         pos15 = bands15["position"]
         checks15 = f"背景参考：15分钟布林带位置 {pos15:.0%}，不作为硬性开仓门槛"
@@ -273,10 +273,10 @@ def _evaluate(c30, c15, c5, c1):
 
     if setup:
         setup_label = setup
-        checks5 = "辅助形态：" + setup
+        checks5 = "通过：5分钟入场形态 " + setup
     else:
         setup_label = "1M_DIRECTIONAL_TRIGGER"
-        checks5 = "5分钟未出现独立形态（仅辅助，不拦截1分钟触发）"
+        checks5 = "未满足：5分钟入场形态未成立"
     checks1 = ("通过：1分钟方向动能触发" if confirmed else
                "未满足：等待1分钟收盘方向与EMA9确认")
     checks = {"30m趋势": checks30, "15m趋势确认": checks15,
@@ -394,7 +394,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
             "ema20_30m": evaluation.get("ema20_30m"),
             "bollingerModel": "BB(20,2) soft context on 30m + 15m",
             "entryModel": "30M_BIAS_15M_CONTEXT_5M_SETUP_1M_TIMING",
-            "exitMode": "MANUAL_ONLY_NO_TP_SL",
+            "exitMode": "TP_ONLY_NO_SL",
             "ema50_30m": evaluation.get("ema50_30m"),
             "ema20_15m": evaluation.get("ema20_15m"),
             "ema9_5m": evaluation.get("ema9_5m"),

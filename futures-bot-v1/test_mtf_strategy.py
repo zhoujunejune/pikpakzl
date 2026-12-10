@@ -159,7 +159,7 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertAlmostEqual(small_target["stop"], 99.1666666667)
 
 
-    def test_entry_signal_does_not_require_stop_tp_target_or_reward_risk(self):
+    def test_entry_signal_has_structural_tp_and_never_has_stop(self):
         now = 10**12
         c30 = []
         c15 = []
@@ -175,8 +175,9 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result["side"], "BUY")
         self.assertNotIn("stop", result)
-        self.assertNotIn("tp", result)
-        self.assertEqual(result["snapshot"]["exitMode"], "TP_ONLY_NO_SL")\n        self.assertGreater(result["tp"], result["price"])
+        self.assertIn("tp", result)
+        self.assertEqual(result["snapshot"]["exitMode"], "TP_ONLY_NO_SL")
+        self.assertGreater(result["tp"], result["price"])
 
     def test_independent_signal_api_returns_candidate_list(self):
         now = 10**12
@@ -184,7 +185,7 @@ class MtfStrategyTests(unittest.TestCase):
         for i in range(100):
             v = 90000 + i * 0.4
             c30.append(candle(i * 1800000, v - 0.1, v + 0.5, v - 0.3, v, 1800000))
-            c15.append(candle(i * 900000, v - 0.1, v + 0.5, v - 0.3, v, 900000))
+            c15.append(candle(i * 900000, v - 0.1, v + 200.0, v - 0.3, v, 900000))
             c5.append(candle(i * 300000, v - 0.1, v + 0.3, v - 0.2, v, 300000))
             c1.append(candle(i * 60000, v - 0.1, v + 0.8, v - 0.2, v + 0.5, 60000))
         found = signals(c30, c15, c5, c1, now_ms=now)

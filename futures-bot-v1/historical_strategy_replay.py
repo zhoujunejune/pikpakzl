@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 import mtf_strategy as strategy
 
 BASE = "https://fapi.binance.com/fapi/v1/klines"
-DAYS = 21
+DAYS = 28
 LIMIT = 1500
 FEE_RATE = 0.0005
 SLIPPAGE_RATE = 0.0002

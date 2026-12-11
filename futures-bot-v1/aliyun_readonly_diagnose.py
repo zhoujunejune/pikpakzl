@@ -191,3 +191,4 @@ fi
     except Exception as e:
         print("DIAG_API_ERROR:",type(e).__name__,str(getattr(e,"code","unknown"))[:70]); return 16
 if __name__=="__main__": sys.exit(main())
+# Manual status verification trigger only; diagnostic logic remains unchanged.

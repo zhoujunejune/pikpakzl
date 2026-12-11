@@ -935,8 +935,15 @@ def summarize_closed_trades(history, limit=100):
             continue
         if not math.isfinite(net):
             continue
-        rows.append({"symbol":"BTCUSDC","side":item.get("side"),
-                     "net":net,"at":at,"reason":item.get("reason")})
+        row={"symbol":"BTCUSDC","side":item.get("side"),
+             "net":net,"at":at,"reason":item.get("reason")}
+        for field in ("maxFavorableExcursionPct","maxAdverseExcursionPct","holdingSeconds"):
+            try:
+                value=float(item[field]) if item.get(field) is not None else None
+            except (TypeError,ValueError):
+                value=None
+            row[field]=value if value is not None and math.isfinite(value) else None
+        rows.append(row)
     rows.sort(key=lambda item:item["at"])
     selected=rows[-max(1,int(limit)):]
     count=len(selected)

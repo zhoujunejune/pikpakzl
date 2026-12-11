@@ -37,6 +37,22 @@ class LiveTradeStatisticsTests(unittest.TestCase):
         self.assertEqual(result["lastTradeAt"],104)
         self.assertAlmostEqual(result["winRatePct"],100.0)
 
+    def test_mfe_mae_and_holding_time_are_averaged_only_when_recorded(self):
+        history=[
+            {"symbol":"BTCUSDC","net":1.0,"at":1,"maxFavorableExcursionPct":0.8,
+             "maxAdverseExcursionPct":0.2,"holdingSeconds":60},
+            {"symbol":"BTCUSDC","net":-0.5,"at":2,"maxFavorableExcursionPct":0.1,
+             "maxAdverseExcursionPct":0.9,"holdingSeconds":120},
+            {"symbol":"BTCUSDC","net":0.2,"at":3},
+        ]
+        result=live_engine.summarize_closed_trades(history)
+        self.assertEqual(result["mfeSampleSize"],2)
+        self.assertAlmostEqual(result["averageMfePct"],0.45)
+        self.assertEqual(result["maeSampleSize"],2)
+        self.assertAlmostEqual(result["averageMaePct"],0.55)
+        self.assertEqual(result["holdingTimeSampleSize"],2)
+        self.assertAlmostEqual(result["averageHoldingSeconds"],90.0)
+
     def test_empty_history_has_null_rate_and_zero_net(self):
         result=live_engine.summarize_closed_trades([])
         self.assertEqual(result["sampleSize"],0)

@@ -7,6 +7,43 @@ from unittest.mock import patch,MagicMock
 import live_control
 import live_engine
 
+class LiveTradeStatisticsTests(unittest.TestCase):
+    def test_recent_100_btcusdc_closed_trades_stats(self):
+        history=[
+            {"symbol":"BTCUSDC","side":"BUY","net":2.0,"at":1},
+            {"symbol":"BTCUSDC","side":"SELL","net":-1.0,"at":2},
+            {"symbol":"BTCUSDC","side":"BUY","net":0.0,"at":3},
+            {"symbol":"ETHUSDT","side":"BUY","net":99.0,"at":4},
+            {"symbol":"BTCUSDC","side":"SELL","net":-2.0,"at":5},
+        ]
+        result=live_engine.summarize_closed_trades(history)
+        self.assertEqual(result["sampleSize"],4)
+        self.assertEqual(result["wins"],1)
+        self.assertEqual(result["losses"],2)
+        self.assertEqual(result["breakeven"],1)
+        self.assertAlmostEqual(result["winRatePct"],25.0)
+        self.assertAlmostEqual(result["netPnlUSDC"],-1.0)
+        self.assertAlmostEqual(result["averageWinUSDC"],2.0)
+        self.assertAlmostEqual(result["averageLossUSDC"],-1.5)
+        self.assertAlmostEqual(result["maxDrawdownUSDC"],3.0)
+        self.assertEqual(result["maxConsecutiveLosses"],2)
+
+    def test_statistics_limit_to_latest_100_and_ignore_invalid_records(self):
+        history=[{"symbol":"BTCUSDC","net":1.0,"at":i} for i in range(105)]
+        history.append({"symbol":"BTCUSDC","net":"bad","at":106})
+        result=live_engine.summarize_closed_trades(history,100)
+        self.assertEqual(result["sampleSize"],100)
+        self.assertEqual(result["firstTradeAt"],5)
+        self.assertEqual(result["lastTradeAt"],104)
+        self.assertAlmostEqual(result["winRatePct"],100.0)
+
+    def test_empty_history_has_null_rate_and_zero_net(self):
+        result=live_engine.summarize_closed_trades([])
+        self.assertEqual(result["sampleSize"],0)
+        self.assertIsNone(result["winRatePct"])
+        self.assertEqual(result["netPnlUSDC"],0.0)
+
+
 class NetProfitTargetTests(unittest.TestCase):
     def test_long_and_short_targets_estimate_at_least_half_usdc_net(self):
         for side,entry,qty in (("BUY",50000,0.01),("SELL",50000,0.01)):

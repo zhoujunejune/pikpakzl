@@ -1,11 +1,5 @@
 name: Deploy 海派 BTCUSDC app to current Alibaba production
 on:
-  push:
-    branches: [feature/haipai-btcusdc-futures-integration-20261206]
-    paths:
-      - 'mobile-app/**'
-      - 'futures-bot-v1/**'
-      - '.github/workflows/zl-unified-mobile-app.yml'
   workflow_dispatch:
 permissions:
   contents: read

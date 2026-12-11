@@ -126,7 +126,7 @@ def collect_candidates(frames):
     return candidates
 
 
-def replay(candidates, one, use_chase_gate, margin_usdc):
+def replay(candidates, one, use_chase_gate, margin_usdc, minimum_net_profit):
     trades = []
     chase_rejected = 0
     occupied_until = -1
@@ -156,10 +156,10 @@ def replay(candidates, one, use_chase_gate, margin_usdc):
                              else entry - distance)
         cost = COST_RATE
         if candidate["side"] == "BUY":
-            min_target = (0.5 / quantity + entry * (1 + cost)) / (1 - cost)
+            min_target = (minimum_net_profit / quantity + entry * (1 + cost)) / (1 - cost)
             target = max(structural_target, min_target)
         else:
-            min_target = (entry * (1 - cost) - 0.5 / quantity) / (1 + cost)
+            min_target = (entry * (1 - cost) - minimum_net_profit / quantity) / (1 + cost)
             target = min(structural_target, min_target)
         if target <= 0 or (candidate["side"] == "BUY" and target <= entry) or (
                 candidate["side"] == "SELL" and target >= entry):
@@ -206,6 +206,7 @@ def replay(candidates, one, use_chase_gate, margin_usdc):
     return {
         "version": "V5.8" if use_chase_gate else "V5.6",
         "scenarioMarginUSDC": margin_usdc,
+        "minimumNetProfitFloorUSDC": minimum_net_profit,
         "candidateSignalsAcrossSample": len(candidates),
         "chaseRejectedWhileFlat": chase_rejected,
         "executedEntries": len(trades),
@@ -241,13 +242,15 @@ def main():
     candidates = collect_candidates(frames)
     scenarios = []
     for margin in (1.0, 5.0, 10.0):
-        v56 = replay(candidates, rows, False, margin)
-        v58 = replay(candidates, rows, True, margin)
-        scenarios.append({
-            "marginUSDC_assumption_not_account_setting": margin,
-            "V5.6": {k: v for k, v in v56.items() if k != "trades"},
-            "V5.8": {k: v for k, v in v58.items() if k != "trades"},
-        })
+        for profit_floor in (0.10, 0.25, 0.50):
+            v56 = replay(candidates, rows, False, margin, profit_floor)
+            v58 = replay(candidates, rows, True, margin, profit_floor)
+            scenarios.append({
+                "marginUSDC_assumption_not_account_setting": margin,
+                "minimumNetProfitFloorUSDC": profit_floor,
+                "V5.6": {k: v for k, v in v56.items() if k != "trades"},
+                "V5.8": {k: v for k, v in v58.items() if k != "trades"},
+            })
     report = {
         "symbol": "BTCUSDC", "market": "Binance USD-M perpetual",
         "sampleDaysRequested": DAYS, "oneMinuteCandles": len(rows),
@@ -257,7 +260,7 @@ def main():
         "leverageAssumption": 30,
         "exitModel": "TP_ONLY_NO_SL; no forced exit; unresolved positions stay open",
         "entryModel": "next 1m open; V5.8 applies production ATR chase gate",
-        "targetModel": "structural target rebased to fill; extended to live_engine $0.50 estimated net-profit floor",
+        "targetModel": "structural target rebased to fill; sensitivity-tested against $0.10/$0.25/$0.50 estimated net-profit floors",
         "limitations": [
             "margin scenarios are sensitivities, not a read of the user's current app setting",
             "next 1m open is a proxy for live mark-price execution",

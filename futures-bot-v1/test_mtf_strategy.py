@@ -63,11 +63,11 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_6_ENTRY_QUALITY_TP_ONLY")
-        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_6_ENTRY_QUALITY_TP_ONLY")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY")
+        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY")
 
     def test_v56_strategy_version_and_entry_model(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_6_ENTRY_QUALITY_TP_ONLY")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY")
         rows = flat(100, 60000)
         result = diagnose(rows, rows, rows, rows, now_ms=10**12)
         self.assertEqual(result["entryModel"], "30M_BIAS_15M_CONTEXT_5M_SETUP_1M_TIMING")
@@ -185,6 +185,10 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("tp", result)
         self.assertEqual(result["snapshot"]["exitMode"], "TP_ONLY_NO_SL")
         self.assertGreater(result["tp"], result["price"])
+        diagnostic = diagnose(c30, c15, c5, c1, now_ms=now)
+        self.assertEqual(diagnostic["status"], "SIGNAL")
+        self.assertTrue(diagnostic["signalCandidate"])
+        self.assertEqual(diagnostic["signalId"], result["setup_id"])
 
     def test_independent_signal_api_returns_candidate_list(self):
         now = 10**12

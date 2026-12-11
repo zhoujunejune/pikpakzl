@@ -686,6 +686,42 @@ def enter(api,state,s,qty,info,hedge,leverage):
         tp1=plan["tp1"]["triggerPrice"],tp2=plan["tp2"]["triggerPrice"],profitPlan=plan["version"])
     return True
 
+def update_position_excursions(state,symbol,mark_price,now_ms=None):
+    """Persist read-only MFE/MAE and holding-time telemetry; never manages orders."""
+    try:
+        price=float(mark_price)
+    except (TypeError,ValueError,OverflowError):
+        return False
+    if not math.isfinite(price) or price<=0:
+        return False
+    now_ms=int(time.time()*1000) if now_ms is None else int(now_ms)
+    changed=False
+    for trade in (state.get("live_positions") or {}).values():
+        if trade.get("symbol")!=symbol:
+            continue
+        try:
+            entry=float(trade.get("entry") or 0)
+            side=str(trade.get("side") or "")
+        except (TypeError,ValueError,OverflowError):
+            continue
+        if not math.isfinite(entry) or entry<=0 or side not in ("BUY","SELL"):
+            continue
+        signed_move=((price-entry)/entry*100.0)*(1.0 if side=="BUY" else -1.0)
+        favorable=max(0.0,signed_move)
+        adverse=max(0.0,-signed_move)
+        trade["currentMovePct"]=round(signed_move,6)
+        trade["maxFavorableExcursionPct"]=round(max(
+            float(trade.get("maxFavorableExcursionPct") or 0.0),favorable),6)
+        trade["maxAdverseExcursionPct"]=round(max(
+            float(trade.get("maxAdverseExcursionPct") or 0.0),adverse),6)
+        trade["lastMarkPrice"]=price
+        trade["lastMarkAtMs"]=now_ms
+        opened=int(trade.get("opened_at_ms") or (int(trade.get("at") or 0)*1000))
+        trade["holdingSeconds"]=max(0,int((now_ms-opened)/1000)) if opened else None
+        changed=True
+    return changed
+
+
 def tick(api,state,hedge):
     controls=read_control()
     active=live_control.read()["enabled"]
@@ -732,6 +768,8 @@ def tick(api,state,hedge):
         diag=strategy_diagnose(c30,c15,c5,c1)
         stream_quote=MARKET_STREAM.snapshot() if MARKET_STREAM else {}
         latest_mark=MARKET_STREAM.latest_mark(max_age=3.0) if MARKET_STREAM else None
+        if latest_mark is not None and update_position_excursions(state,sym,latest_mark):
+            persist(state)
         state["last_scan"]={**diag,"status":"WAIT","reason":diag.get("reason") or diag.get("note") or "等待纯开仓策略入场触发",
                             "updatedAt":int(time.time()),"symbol":sym,
                             "lastPrice":float(latest_mark if latest_mark is not None else (c1[-1][4] if c1 else 0)) or None,

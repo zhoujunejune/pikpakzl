@@ -91,12 +91,18 @@ test("live panel diagnostics are wired to V5.6 four timeframes, not legacy 3m",(
   assert.ok(js.includes("scan.klineCount") && js.includes("scan.requiredKlines"));
 });
 
-test("front-end V5.6 labels match the production entry gates and do not invent a fallback version",()=>{
-  assert.ok(html.includes('aria-label="V5.6入场策略判断"'));
+test("front-end entry rules follow the live backend version and never retain stale hardcoded versions",()=>{
+  assert.ok(html.includes('id="futuresChecks" aria-label="当前策略入场判断"'));
+  assert.ok(html.includes('id="futuresEntryRules"'));
   assert.ok(html.includes("15分钟辅助方向（不作硬性否决）"));
   assert.ok(html.includes("5分钟入场形态（必须通过）"));
   assert.ok(html.includes("1分钟入场确认（必须通过）"));
-  assert.ok(html.includes("布林带低位（≤35%）做多或高位（≥65%）做空"));
+  assert.ok(js.includes('const activeStrategyVersion=scan.strategyVersion||s.strategyVersion||null;'));
+  assert.ok(js.includes('const versionLabel=activeStrategyVersion||"版本待核验";'));
+  assert.ok(js.includes('put("futuresEntryRules",activeStrategyVersion'));
+  assert.ok(js.includes("策略版本待核验：服务端尚未返回有效版本，暂不展示具体版本规则。"));
+  assert.ok(!html.includes("V5.6入场规则"));
+  assert.ok(!html.includes('aria-label="V5.6入场策略判断"'));
   assert.ok(js.includes('scan.strategyVersion||s.strategyVersion||"版本待核验"'));
   assert.ok(!js.includes('scan.strategyVersion||s.strategyVersion||"V5.3"'));
   assert.ok(js.includes('const APP_VERSION="1.5.1"'));

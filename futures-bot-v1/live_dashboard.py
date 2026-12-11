@@ -48,6 +48,7 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <small>只监控 BTCUSDC 一个交易品种；最多一笔机器人记录的实盘持仓。关闭开关只停止新的开仓，不会替你平仓。</small></section>
 <section class="card"><h2>交易所实盘持仓（手动出场）</h2><div id="positions">加载中…</div>
 <small>仅显示机器人已记录并核对的持仓。显示价格和浮动盈亏为估算，订单成交以币安记录为准。</small></section>
+<section class="card"><h2>实盘交易统计（最近100笔）</h2><div class="grid"><div class="box"><small>样本笔数</small><b id="statCount">—</b></div><div class="box"><small>胜率</small><b id="statWinRate">—</b></div><div class="box"><small>累计净盈亏（USDC）</small><b id="statNet">—</b></div><div class="box"><small>盈利因子</small><b id="statPF">—</b></div><div class="box"><small>最大回撤（USDC）</small><b id="statDD">—</b></div><div class="box"><small>最大连续亏损</small><b id="statLossStreak">—</b></div></div><p class="muted" id="statScope">统计仅包含已平仓实盘记录，不含未平仓浮动盈亏。</p></section>
 <section class="card"><h2>近期实盘平仓记录</h2><div id="trades">加载中…</div>
 <small>历史模拟交易不计入实盘盈亏。遇到订单结果不明、未归属真实持仓或交易所 API 异常时暂停新开仓，防止重复下单。</small></section>
 </main><script>
@@ -91,9 +92,17 @@ async function refresh(){
    '<div class="grid"><div><small>实际开仓价</small><b>'+fmt(p.entryPrice)+'</b></div><div><small>实时标记价</small><b>'+fmt(p.markPrice)+'</b></div>'+
    '<div><small>出场方式</small><b>手动管理</b></div>'+
    '<div><small>持仓数量</small><b>'+fmt(p.quantity)+'</b></div><div><small>估算浮盈亏</small><b>'+fmt(p.estimatedNetPnl)+'</b></div></div></div>').join(""):"当前没有机器人确认持有的实盘仓位";
-  const hist=d.history||[];
-  $("trades").innerHTML=hist.length?hist.slice().reverse().map(t=>
-    '<div class="row"><span>'+esc(t.symbol)+'</span><small>'+esc(t.reason)+' · '+new Date(t.at*1000).toLocaleString()+'</small></div>').join(""):"暂无实盘平仓";
+  const st=d.liveTradeStats||{};
+  $("statCount").textContent=String(st.sampleSize??0);
+  $("statWinRate").textContent=st.winRatePct===null||st.winRatePct===undefined?"—":Number(st.winRatePct).toFixed(2)+"%";
+  $("statNet").textContent=Number(st.netPnlUSDC||0).toFixed(4);
+  $("statPF").textContent=st.profitFactor===null||st.profitFactor===undefined?"—":String(st.profitFactor);
+  $("statDD").textContent=Number(st.maxDrawdownUSDC||0).toFixed(4);
+  $("statLossStreak").textContent=String(st.maxConsecutiveLosses??0);
+  $("statScope").textContent=st.scope||"仅统计已平仓实盘记录，不含未平仓浮动盈亏。";
+  const hist=d.lastClosedTrades||[];
+  $("trades").innerHTML=hist.length?hist.slice().reverse().slice(0,15).map(t=>
+    '<div class="row"><span>'+esc(t.symbol)+' '+esc(t.side||"")+' <b>'+Number(t.net||0).toFixed(4)+' USDC</b></span><small>'+esc(t.reason)+' · '+new Date(t.at*1000).toLocaleString()+'</small></div>').join(""):"暂无实盘平仓";
  }catch(e){$("engine").textContent="无法连接";$("message").textContent="获取状态失败："+e.message}
 }
 function markParamsEdited(){

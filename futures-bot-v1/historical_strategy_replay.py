@@ -222,7 +222,6 @@ def main():
         ],
         "V5.6": {k: v for k, v in v56.items() if k != "trades"},
         "V5.8": {k: v for k, v in v58.items() if k != "trades"},
-        "tradeDetails": {"V5.6": v56["trades"], "V5.8": v58["trades"]},
     }
     print("HAIPAI_REPLAY_REPORT_BEGIN")
     print(json.dumps(report, ensure_ascii=False, indent=2))

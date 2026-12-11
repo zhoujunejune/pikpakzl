@@ -663,7 +663,18 @@ function renderFuturesStatus(s){
  put("futuresLossStreak",lossLimit===null?"不启用自动止损次数锁定":(lossCount==null?"暂无记录":String(lossCount)+" / "+String(lossLimit)+"（达到"+String(lossLimit)+"次锁定）"));
  futuresSnapshot=s;syncFuturesButtons();
  const pos=$("futuresPositionList");pos.replaceChildren();
- for(const p of livePositions){const row=node("div","record-row");const side=String(p.side||p.positionSide||"—").toUpperCase();row.append(node("strong","",side+" · BTCUSDC"));row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));row.append(node("span","", "止盈价 "+(p.tp??p.takeProfit??"未记录（旧仓手动管理）")+" · 不设止损"));pos.append(row);}
+ for(const p of livePositions){
+  const row=node("div","record-row");
+  const side=String(p.side||p.positionSide||"—").toUpperCase();
+  const pctLabel=value=>{const n=Number(value);return Number.isFinite(n)?(n>0?"+":"")+n.toFixed(2)+"%":"—";};
+  const held=Number(p.holdingSeconds);
+  const heldLabel=Number.isFinite(held)?(held>=3600?(held/3600).toFixed(1)+"小时":Math.floor(held/60)+"分钟"):"—";
+  row.append(node("strong","",side+" · BTCUSDC"));
+  row.append(node("span","", "入场 "+(p.entryPrice??p.entry??"—")+" · 数量 "+(p.quantity??p.qty??"—")));
+  row.append(node("span","", "止盈价 "+(p.tp??p.takeProfit??"未记录（旧仓手动管理）")+" · 不设止损"));
+  row.append(node("span","", "当前波动 "+pctLabel(p.currentMovePct)+" · MFE "+pctLabel(p.maxFavorableExcursionPct)+" · MAE "+pctLabel(p.maxAdverseExcursionPct)+" · 持仓 "+heldLabel));
+  pos.append(row);
+ }
  if(!pos.childNodes.length)pos.append(node("div","mini","当前没有实盘持仓"));
  const hist=$("futuresHistory");hist.replaceChildren();
  for(const t of liveTrades.slice(-8).reverse()){const row=node("div","record-row");row.append(node("strong","",String(t.symbol||"BTCUSDC")+" · "+String(t.side||"实盘交易")));row.append(node("span","",futuresMoney(t.net)+" · "+String(t.reason||"已平仓")));hist.append(row);}

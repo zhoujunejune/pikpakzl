@@ -325,6 +325,7 @@ def _evaluate(c30, c15, c5, c1):
                 "bbPosition30m": bands30["position"] if bands30 else None,
                 "bbPosition15m": bands15["position"] if bands15 else None,
                 "setup5m": setup, "entryTrigger1m": True,
+                "atr5_5m": atr5, "trendContext": _trend_context(trend30, side15),
                 "setupGrade": ("STRONG" if setup in (
                     "5M_FALSE_BREAKDOWN_RECLAIM", "5M_FALSE_BREAKOUT_REJECTION",
                     "5M_BREAKOUT_RETEST") else "STANDARD"),

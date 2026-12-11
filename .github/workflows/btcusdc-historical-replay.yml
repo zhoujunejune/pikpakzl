@@ -1,0 +1,26 @@
+name: BTCUSDC historical strategy replay
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/haipai-btcusdc-futures-integration-20261206
+    paths:
+      - "futures-bot-v1/historical_strategy_replay.py"
+      - "futures-bot-v1/mtf_strategy.py"
+      - ".github/workflows/btcusdc-historical-replay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run read-only Binance historical replay
+        run: python futures-bot-v1/historical_strategy_replay.py

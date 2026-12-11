@@ -69,6 +69,14 @@ test("live panel accurately displays structural TP-only for new entries and pres
   assert.ok(js.includes('put("futuresSignalStops","新开仓：结构位自动止盈；不设置止损")'));
 });
 
+test("BTCUSDC page connection badge follows futures status, not EVENT10, and polling has a timeout",()=>{
+  assert.ok(js.includes('if(location.hash==="#futures")return;'));
+  assert.ok(js.includes('setHeaderConnection(true,"永续服务已连接")'));
+  assert.ok(js.includes('setHeaderConnection(false,"永续连接异常")'));
+  assert.ok(js.includes('setTimeout(()=>controller.abort(),8000)'));
+  assert.ok(js.includes('e?.name==="AbortError"?"状态接口请求超时（8秒）"'));
+});
+
 test("live panel exposes current signal scan and concrete no-entry diagnostics",()=>{
   for(const id of ["futuresSignalStatus","futuresSignalSide","futuresSignalPrices","futuresSignalStops",
     "futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m","futuresSignalReason"])

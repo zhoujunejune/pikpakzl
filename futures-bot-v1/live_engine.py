@@ -354,6 +354,9 @@ def reconcile(api,state,hedge,exchange_positions=None):
             state["history"].append({"symbol":sym,"side":trade["side"],
                      "entry":trade["entry"],"exit":None,"net":net,
                      "reason":"MANUAL_EXIT" if MANUAL_EXIT_MODE else ("STOP_LOSS" if is_stop_loss else "EXCHANGE_POSITION_CLOSED"),
+                     "maxFavorableExcursionPct":trade.get("maxFavorableExcursionPct"),
+                     "maxAdverseExcursionPct":trade.get("maxAdverseExcursionPct"),
+                     "holdingSeconds":trade.get("holdingSeconds"),
                      "at":int(time.time())})
             state["history"]=state["history"][-300:]
             del owned[slot]
@@ -968,6 +971,12 @@ def summarize_closed_trades(history, limit=100):
         "profitFactor":round(gross_profit/gross_loss,8) if gross_loss else (None if not gross_profit else "infinity"),
         "maxDrawdownUSDC":round(max_drawdown,8),
         "maxConsecutiveLosses":max_loss_streak,
+        "mfeSampleSize":sum(1 for x in selected if x.get("maxFavorableExcursionPct") is not None),
+        "averageMfePct":round(sum(float(x["maxFavorableExcursionPct"]) for x in selected if x.get("maxFavorableExcursionPct") is not None)/sum(1 for x in selected if x.get("maxFavorableExcursionPct") is not None),6) if any(x.get("maxFavorableExcursionPct") is not None for x in selected) else None,
+        "maeSampleSize":sum(1 for x in selected if x.get("maxAdverseExcursionPct") is not None),
+        "averageMaePct":round(sum(float(x["maxAdverseExcursionPct"]) for x in selected if x.get("maxAdverseExcursionPct") is not None)/sum(1 for x in selected if x.get("maxAdverseExcursionPct") is not None),6) if any(x.get("maxAdverseExcursionPct") is not None for x in selected) else None,
+        "holdingTimeSampleSize":sum(1 for x in selected if x.get("holdingSeconds") is not None),
+        "averageHoldingSeconds":round(sum(float(x["holdingSeconds"]) for x in selected if x.get("holdingSeconds") is not None)/sum(1 for x in selected if x.get("holdingSeconds") is not None),2) if any(x.get("holdingSeconds") is not None for x in selected) else None,
         "firstTradeAt":selected[0]["at"] if selected else None,
         "lastTradeAt":selected[-1]["at"] if selected else None,
         "scope":"最近100笔BTCUSDC实盘已平仓记录；不含未平仓浮盈亏"

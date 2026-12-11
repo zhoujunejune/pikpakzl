@@ -527,3 +527,45 @@ class StaleManualExitLockRecoveryTests(unittest.TestCase):
         self.assertFalse(recovered)
         self.assertTrue(state["halt"])
         save.assert_not_called()
+
+
+class LiveExcursionTelemetryTests(unittest.TestCase):
+    def test_long_position_tracks_current_move_mfe_mae_and_hold_time(self):
+        state=live_engine.blank()
+        state["live_positions"]["BTCUSDC:LONG"]={
+            "symbol":"BTCUSDC","side":"BUY","entry":100.0,"opened_at_ms":100000
+        }
+        self.assertTrue(live_engine.update_position_excursions(state,"BTCUSDC",101.0,now_ms=160000))
+        trade=state["live_positions"]["BTCUSDC:LONG"]
+        self.assertAlmostEqual(trade["currentMovePct"],1.0)
+        self.assertAlmostEqual(trade["maxFavorableExcursionPct"],1.0)
+        self.assertAlmostEqual(trade["maxAdverseExcursionPct"],0.0)
+        self.assertEqual(trade["holdingSeconds"],60)
+        live_engine.update_position_excursions(state,"BTCUSDC",98.0,now_ms=220000)
+        self.assertAlmostEqual(trade["currentMovePct"],-2.0)
+        self.assertAlmostEqual(trade["maxFavorableExcursionPct"],1.0)
+        self.assertAlmostEqual(trade["maxAdverseExcursionPct"],2.0)
+        live_engine.update_position_excursions(state,"BTCUSDC",100.5,now_ms=280000)
+        self.assertAlmostEqual(trade["maxFavorableExcursionPct"],1.0)
+        self.assertAlmostEqual(trade["maxAdverseExcursionPct"],2.0)
+
+    def test_short_position_tracks_opposite_direction_excursions(self):
+        state=live_engine.blank()
+        state["live_positions"]["BTCUSDC:SHORT"]={
+            "symbol":"BTCUSDC","side":"SELL","entry":100.0,"at":100
+        }
+        live_engine.update_position_excursions(state,"BTCUSDC",99.0,now_ms=160000)
+        trade=state["live_positions"]["BTCUSDC:SHORT"]
+        self.assertAlmostEqual(trade["currentMovePct"],1.0)
+        self.assertAlmostEqual(trade["maxFavorableExcursionPct"],1.0)
+        live_engine.update_position_excursions(state,"BTCUSDC",103.0,now_ms=220000)
+        self.assertAlmostEqual(trade["currentMovePct"],-3.0)
+        self.assertAlmostEqual(trade["maxAdverseExcursionPct"],3.0)
+
+    def test_invalid_or_other_symbol_price_does_not_mutate_positions(self):
+        state=live_engine.blank()
+        trade={"symbol":"BTCUSDC","side":"BUY","entry":100.0}
+        state["live_positions"]["BTCUSDC:LONG"]=trade
+        self.assertFalse(live_engine.update_position_excursions(state,"BTCUSDC",0,now_ms=1))
+        self.assertFalse(live_engine.update_position_excursions(state,"ETHUSDT",101,now_ms=1))
+        self.assertNotIn("currentMovePct",trade)

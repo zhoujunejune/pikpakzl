@@ -919,7 +919,96 @@ def main():
                     error=str(exc)[:240],traceback=traceback.format_exc()[-3500:])
         time.sleep(bot.LOOP_SECONDS)
 
+def summarize_closed_trades(history, limit=100):
+    """Read-only statistics for the most recent completed BTCUSDC live trades."""
+    rows=[]
+    for item in history or []:
+        if not isinstance(item,dict) or item.get("symbol")!="BTCUSDC":
+            continue
+        try:
+            net=float(item.get("net"))
+            at=int(item.get("at",0) or 0)
+        except (TypeError,ValueError):
+            continue
+        if not math.isfinite(net):
+            continue
+        rows.append({"symbol":"BTCUSDC","side":item.get("side"),
+                     "net":net,"at":at,"reason":item.get("reason")})
+    rows.sort(key=lambda item:item["at"])
+    selected=rows[-max(1,int(limit)):]
+    count=len(selected)
+    wins=[x["net"] for x in selected if x["net"]>0]
+    losses=[x["net"] for x in selected if x["net"]<0]
+    net=sum(x["net"] for x in selected)
+    gross_profit=sum(wins)
+    gross_loss=abs(sum(losses))
+    peak=0.0
+    equity=0.0
+    max_drawdown=0.0
+    streak=0
+    max_loss_streak=0
+    for item in selected:
+        equity+=item["net"]
+        peak=max(peak,equity)
+        max_drawdown=max(max_drawdown,peak-equity)
+        if item["net"]<0:
+            streak+=1
+            max_loss_streak=max(max_loss_streak,streak)
+        elif item["net"]>0:
+            streak=0
+    return {
+        "sampleSize":count,
+        "wins":len(wins),
+        "losses":len(losses),
+        "breakeven":count-len(wins)-len(losses),
+        "winRatePct":(len(wins)/count*100.0) if count else None,
+        "netPnlUSDC":round(net,8),
+        "averageWinUSDC":round(gross_profit/len(wins),8) if wins else None,
+        "averageLossUSDC":round(sum(losses)/len(losses),8) if losses else None,
+        "profitFactor":round(gross_profit/gross_loss,8) if gross_loss else (None if not gross_profit else "infinity"),
+        "maxDrawdownUSDC":round(max_drawdown,8),
+        "maxConsecutiveLosses":max_loss_streak,
+        "firstTradeAt":selected[0]["at"] if selected else None,
+        "lastTradeAt":selected[-1]["at"] if selected else None,
+        "scope":"最近100笔BTCUSDC实盘已平仓记录；不含未平仓浮盈亏"
+    }
+
+
 def snapshot(worker,quotes):
+    state=load()
+    control=live_control.read()
+    held=list(state["live_positions"].values())
+    positions=[position_view(t,quotes,bot.TAKER_FEE) for t in held]
+    from wallet_view import public_wallet
+    return {"app":"zl-futures-bot-v1","mode":"live","liveTradingEnabled":control["enabled"],
+      "liveControl":control,"control":read_control(),"workerRunning":worker["running"],"workerError":worker["error"],
+      "configuredSymbols":list(SYMBOLS),"positions":held,
+      "positionDetails":[x for x in positions if x is not None],
+      "latestPrices":quotes,"marketStream":market_stream_status(),"futuresWallet":public_wallet(worker.get("wallet")),
+      "preflight":worker.get("preflight"),
+      "exchangeAccess":("已认证连接" if (worker.get("preflight") or {}).get("authenticated") else
+                        "访问受限" if (worker.get("preflight") or {}).get("blocker") in ("exchange_cooldown","exchange_access_denied") else "未验证"),
+      "halted":state["halt"],
+      "haltReason":state.get("halt_reason"),
+      "pendingOrderUncertain":bool(state["pending"]),
+      "liveSignal":state.get("last_scan",{}),
+      "history":[{"symbol":r["symbol"],"at":r["at"],"reason":r["reason"]} for r in state["history"][-15:]],
+      "liveTradeStats":summarize_closed_trades(state.get("history",[]),100),
+      "lastClosedTrades":[{"symbol":r["symbol"],"side":r.get("side"),"at":r["at"],"net":r.get("net"),"reason":r.get("reason")} for r in sorted([x for x in state.get("history",[]) if x.get("symbol")=="BTCUSDC" and x.get("net") is not None],key=lambda x:int(x.get("at",0)))[-100:]],
+      "strategy":STRATEGY_VERSION,
+      "strategyVersion":STRATEGY_VERSION,
+      "leverageConfigured":30,"riskPerTradePercent":None if MANUAL_EXIT_MODE else 25.0,
+      "dailyStopLosses":int(state.get("daily_stop_losses",0)),
+      "dailyStopLossLimit":None if MANUAL_EXIT_MODE else 10,
+      "exitMode":"TP_ONLY_FOR_NEW_ENTRIES_NO_SL",
+      "newEntryExitMode":"TP_ONLY_NO_SL",
+      "existingPositionExitMode":"MANUAL_UNCHANGED",
+      "perSymbolPositionLimit":2,"perDirectionPositionLimit":1,
+      "requiredPositionMode":"HEDGE","positionMode":"HEDGE" if HEDGE_MODE else "ONE_WAY",
+      "marginMode":"CROSSED","postCloseCooldownSeconds":0,
+      "note":"Real trading: exchange fills and protection are authoritative; displayed PnL is estimated."}
+
+# Keep this exact source revision paired with the entry-only UI regression tests.
     state=load()
     control=live_control.read()
     held=list(state["live_positions"].values())

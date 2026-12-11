@@ -122,6 +122,8 @@ def collect_candidates(frames):
             "entry_index": i + 1, "signal_price": float(candidate["price"]),
             "entry": float(next_candle[1]), "structural_target": float(candidate["tp"]),
             "atr5": float((candidate.get("snapshot") or {}).get("atr5_5m") or 0),
+            # Preserve the strategy's entry-time snapshot for research attribution.
+            "snapshot": candidate.get("snapshot") or {},
         })
     return candidates
 

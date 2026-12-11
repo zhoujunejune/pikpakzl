@@ -8,9 +8,6 @@ An unhit TP remains open at the end of the sample and blocks later entries.
 """
 import json
 import sys
-import time
-import urllib.parse
-import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
@@ -27,34 +24,25 @@ COST_RATE = FEE_RATE + SLIPPAGE_RATE
 
 
 def fetch_1m(days=DAYS):
-    end_ms = int(time.time() * 1000)
-    start_ms = end_ms - days * 86400 * 1000
+    # Use the immutable seven-day fixture retrieved through the connected
+    # Binance market-data source. This avoids regional HTTP 451 restrictions
+    # in GitHub-hosted runners and makes each replay reproducible.
+    fixture = HERE / "replay_data" / "btcusdc_1m_7d.csv"
+    if not fixture.exists():
+        raise RuntimeError(f"missing replay fixture: {fixture}")
     rows = []
-    cursor = start_ms
-    while cursor < end_ms:
-        query = urllib.parse.urlencode({
-            "symbol": "BTCUSDC", "interval": "1m", "startTime": cursor,
-            "endTime": end_ms, "limit": LIMIT,
-        })
-        request = urllib.request.Request(
-            BASE + "?" + query,
-            headers={"User-Agent": "haipai-readonly-historical-replay/1.0"},
-        )
-        with urllib.request.urlopen(request, timeout=20) as response:
-            batch = json.loads(response.read().decode("utf-8"))
-        if not batch:
-            break
-        rows.extend(batch)
-        cursor = int(batch[-1][0]) + 60000
-        if len(batch) < LIMIT:
-            break
-        time.sleep(0.12)
-    unique = {int(row[0]): row for row in rows}
-    rows = [unique[key] for key in sorted(unique)]
-    # Exclude any currently forming candle and reject gaps rather than
-    # silently fabricating missing OHLC data.
-    now_ms = int(time.time() * 1000)
-    rows = [r for r in rows if int(r[6]) < now_ms]
+    with fixture.open("r", encoding="utf-8") as handle:
+        header = next(handle, "")
+        if header.strip() != "open_time,open,high,low,close,close_time":
+            raise RuntimeError("unexpected replay fixture schema")
+        for line in handle:
+            parts = line.strip().split(",")
+            if len(parts) != 6:
+                raise RuntimeError("malformed replay fixture row")
+            opened, op, hi, lo, close, close_time = parts
+            rows.append([int(opened), op, hi, lo, close, "0",
+                         int(close_time), "0", 0, "0", "0", "0"])
+    rows.sort(key=lambda row: int(row[0]))
     if len(rows) < 3000:
         raise RuntimeError(f"insufficient 1m history: {len(rows)} rows")
     gaps = sum(1 for a, b in zip(rows, rows[1:])
@@ -62,7 +50,6 @@ def fetch_1m(days=DAYS):
     if gaps:
         raise RuntimeError(f"market data has {gaps} missing 1m intervals; replay aborted")
     return rows
-
 
 def resample(rows, minutes):
     width = minutes * 60000

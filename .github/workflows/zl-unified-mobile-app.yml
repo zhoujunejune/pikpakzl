@@ -1,5 +1,10 @@
 name: Deploy 海派 BTCUSDC app to current Alibaba production
 on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - 'mobile-app/**'
+      - '.github/workflows/zl-unified-mobile-app.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,6 +62,8 @@ jobs:
           assert 'data-go="guardian"' not in html and 'data-go="overview"' not in html
           assert '/guardian/api/status' not in js and 'guardianOnline' not in js
           assert 'APP_VERSION="1.5.1"' in js
+          for metric in ('maxFavorableExcursionPct','maxAdverseExcursionPct','currentMovePct','holdingSeconds'):
+            assert metric in js
           assert m['name']=='海派 BTCUSDC' and m['short_name']=='海派 BTCUSDC'
           assert '<title>海派 BTCUSDC</title>' in html
           assert m['start_url']=='/app/#futures'
@@ -83,6 +90,7 @@ jobs:
           print('MOBILE_APP_CI_TESTS_PASS')
           PY
   deploy-static:
+    if: github.event_name == 'workflow_dispatch'
     needs: static-verify
     runs-on: ubuntu-latest
     timeout-minutes: 9
@@ -172,12 +180,18 @@ jobs:
           VERIFY_RESULT: ${{ needs.static-verify.result }}
           DEPLOY_RESULT: ${{ needs.deploy-static.result }}
         run: |
-          if [ "$VERIFY_RESULT" = success ] && [ "$DEPLOY_RESULT" = success ]; then
-            state=success
-            description="Current-branch PWA tests and new Alibaba production deployment confirmed"
-          else
+          if [ "$VERIFY_RESULT" != success ]; then
             state=failure
-            description="Mobile PWA not confirmed: tests=$VERIFY_RESULT deploy=$DEPLOY_RESULT"
+            description="Mobile PWA verification failed: tests=$VERIFY_RESULT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$DEPLOY_RESULT" = success ]; then
+            state=success
+            description="Current-branch PWA tests and Alibaba static deployment confirmed"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            state=failure
+            description="Mobile PWA deployment not confirmed: deploy=$DEPLOY_RESULT"
+          else
+            state=success
+            description="Current-branch PWA CI tests passed; production deployment was not run"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state="$state" -f context="zl-unified-mobile-app-deploy" \

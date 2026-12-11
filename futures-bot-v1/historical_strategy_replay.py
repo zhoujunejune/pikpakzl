@@ -8,6 +8,7 @@ An unhit TP remains open at the end of the sample and blocks later entries.
 """
 import json
 import sys
+from bisect import bisect_left
 from collections import defaultdict
 from pathlib import Path
 
@@ -85,16 +86,20 @@ def net_per_btc(side, entry, target):
     return gross - costs
 
 
-def replay(rows, frames, use_chase_gate, margin_usdc):
+def collect_candidates(frames):
     one = frames["1m"]
+    close_times = {
+        tf: [int(row[6]) for row in frames[tf]]
+        for tf in ("30m", "15m", "5m", "1m")
+    }
     candidates = []
     last_signal_candle = None
     for i, candle in enumerate(one[:-1]):
         decision_ms = int(candle[6]) + 1
         current = {}
         for tf in ("30m", "15m", "5m", "1m"):
-            eligible = [r for r in frames[tf] if int(r[6]) < decision_ms]
-            current[tf] = eligible[-100:]
+            end = bisect_left(close_times[tf], decision_ms)
+            current[tf] = frames[tf][max(0, end - 100):end]
         if any(len(current[tf]) < n for tf, n in
                (("30m", 55), ("15m", 23), ("5m", 22), ("1m", 22))):
             continue
@@ -116,7 +121,10 @@ def replay(rows, frames, use_chase_gate, margin_usdc):
             "entry": float(next_candle[1]), "structural_target": float(candidate["tp"]),
             "atr5": float((candidate.get("snapshot") or {}).get("atr5_5m") or 0),
         })
+    return candidates
 
+
+def replay(candidates, one, use_chase_gate, margin_usdc):
     trades = []
     chase_rejected = 0
     occupied_until = -1
@@ -127,10 +135,7 @@ def replay(rows, frames, use_chase_gate, margin_usdc):
         entry = candidate["entry"]
         signal_price = candidate["signal_price"]
         deviation = abs(entry - signal_price)
-        chase_limit = max(
-            candidate["atr5"] * 0.02,
-            signal_price * 0.00005,
-        )
+        chase_limit = max(candidate["atr5"] * 0.02, signal_price * 0.00005)
         if use_chase_gate and deviation > chase_limit:
             chase_rejected += 1
             continue
@@ -186,9 +191,7 @@ def replay(rows, frames, use_chase_gate, margin_usdc):
     closed = [t for t in trades if t["status"] == "TP_HIT"]
     unresolved = [t for t in trades if t["status"] == "OPEN_AT_SAMPLE_END"]
     pnl = sum(t["net_pnl_usdc"] for t in closed)
-    hold_minutes = [
-        (t["exit_time"] - t["entry_time"]) / 60000 for t in closed
-    ]
+    hold_minutes = [(t["exit_time"] - t["entry_time"]) / 60000 for t in closed]
     return {
         "version": "V5.8" if use_chase_gate else "V5.6",
         "scenarioMarginUSDC": margin_usdc,
@@ -215,10 +218,11 @@ def main():
         "15m": resample(rows, 15),
         "30m": resample(rows, 30),
     }
+    candidates = collect_candidates(frames)
     scenarios = []
     for margin in (1.0, 5.0, 10.0):
-        v56 = replay(rows, frames, False, margin)
-        v58 = replay(rows, frames, True, margin)
+        v56 = replay(candidates, rows, False, margin)
+        v58 = replay(candidates, rows, True, margin)
         scenarios.append({
             "marginUSDC_assumption_not_account_setting": margin,
             "V5.6": {k: v for k, v in v56.items() if k != "trades"},
@@ -227,6 +231,7 @@ def main():
     report = {
         "symbol": "BTCUSDC", "market": "Binance USD-M perpetual",
         "sampleDaysRequested": DAYS, "oneMinuteCandles": len(rows),
+        "eligibleSignalCandidates": len(candidates),
         "firstOpenTime": int(rows[0][0]), "lastCloseTime": int(rows[-1][6]),
         "feeRatePerSide": FEE_RATE, "slippageRatePerSide": SLIPPAGE_RATE,
         "leverageAssumption": 30,

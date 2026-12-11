@@ -109,11 +109,19 @@ def replay(candidates, one, chase, exit_mode):
             net = pnl(candidate["side"], entry, exit_px, qty)
             hold = (int(one[exit_idx][6]) - start_ms) / 60000.0
 
+        snapshot = candidate.get("snapshot") or {}
         trades.append({
             "side": candidate["side"], "entry_time": start_ms,
             "entry": entry, "tp": tp, "sl": sl, "outcome": outcome,
             "exit_time": int(one[exit_idx][6]) if exit_idx is not None else None,
             "exit_price": exit_px, "net_pnl": net, "hold_minutes": hold,
+            "setup": candidate.get("setup"),
+            "trend30": snapshot.get("trend30"),
+            "trend15": snapshot.get("trend15"),
+            "trendContext": snapshot.get("trendContext"),
+            "setupGrade": snapshot.get("setupGrade"),
+            "bbPosition30m": snapshot.get("bbPosition30m"),
+            "bbPosition15m": snapshot.get("bbPosition15m"),
         })
 
     closed = [t for t in trades if t["net_pnl"] is not None]
@@ -145,8 +153,59 @@ def replay(candidates, one, chase, exit_mode):
         "averageHoldingMinutes": round(sum(holds) / len(holds), 2) if holds else None,
         "maximumHoldingHours": round(max(holds) / 60, 2) if holds else None,
         "chaseRejected": rejected,
+        "tradeDiagnostics": trades,
     }
 
+
+
+def _bb_bucket(value):
+    if value is None:
+        return "NA"
+    value = float(value)
+    if value <= 0.20:
+        return "LOW_0_20"
+    if value <= 0.35:
+        return "LOW_MID_20_35"
+    if value < 0.65:
+        return "MID_35_65"
+    if value < 0.80:
+        return "HIGH_MID_65_80"
+    return "HIGH_80_100"
+
+
+def attribution(trades):
+    """Descriptive, one-variable-at-a-time groups; not a fitted model."""
+    closed = [t for t in trades if t["net_pnl"] is not None]
+    dimensions = {
+        "side": lambda t: t.get("side"),
+        "setup": lambda t: t.get("setup"),
+        "trend30": lambda t: t.get("trend30") or "NEUTRAL",
+        "trend15": lambda t: t.get("trend15") or "NEUTRAL",
+        "trendContext": lambda t: t.get("trendContext") or "UNKNOWN",
+        "setupGrade": lambda t: t.get("setupGrade") or "UNKNOWN",
+        "bbPosition30m": lambda t: _bb_bucket(t.get("bbPosition30m")),
+        "bbPosition15m": lambda t: _bb_bucket(t.get("bbPosition15m")),
+    }
+    result = {}
+    for dimension, getter in dimensions.items():
+        groups = {}
+        keys = sorted({getter(t) for t in closed}, key=str)
+        for key in keys:
+            subset = [t for t in closed if getter(t) == key]
+            wins = sum(t["net_pnl"] > 0 for t in subset)
+            gross_profit = sum(t["net_pnl"] for t in subset if t["net_pnl"] > 0)
+            gross_loss = -sum(t["net_pnl"] for t in subset if t["net_pnl"] < 0)
+            groups[str(key)] = {
+                "closed": len(subset),
+                "tp": sum(t["outcome"] == "TP" for t in subset),
+                "sl": sum(t["outcome"] == "SL" for t in subset),
+                "winRatePct": round(wins / len(subset) * 100, 2) if subset else None,
+                "netPnlUSDC": round(sum(t["net_pnl"] for t in subset), 4),
+                "profitFactor": round(gross_profit / gross_loss, 3) if gross_loss else None,
+                "averageNetUSDC": round(sum(t["net_pnl"] for t in subset) / len(subset), 4) if subset else None,
+            }
+        result[dimension] = groups
+    return result
 
 def main():
     rows = base.fetch_1m()
@@ -156,7 +215,9 @@ def main():
     results = []
     for chase in (False, True):
         results.append(replay(candidates, rows, chase, "TP_ONLY"))
-        results.append(replay(candidates, rows, chase, "SL_25PCT_MARGIN"))
+        sl_result = replay(candidates, rows, chase, "SL_25PCT_MARGIN")
+        sl_result["attribution"] = attribution(sl_result.pop("tradeDiagnostics"))
+        results.append(sl_result)
         for minutes in MAX_HOLD_MINUTES:
             results.append(replay(candidates, rows, chase, f"TIME_{minutes}M"))
     report = {
@@ -179,6 +240,7 @@ def main():
             "stop execution gap modeled conservatively using candle open when worse than stop",
             "single position at a time; exit scenarios are research-only, not production settings",
         ],
+        "diagnosticMethod": "one-variable descriptive grouping of executed SL_25PCT_MARGIN trades; no fitted model or causal claim",
         "results": results,
     }
     print("HAIPAI_EXIT_RISK_REPORT_BEGIN")

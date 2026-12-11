@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 import mtf_strategy as strategy
 
 BASE = "https://fapi.binance.com/fapi/v1/klines"
-DAYS = 7
+DAYS = 21
 LIMIT = 1500
 FEE_RATE = 0.0005
 SLIPPAGE_RATE = 0.0002
@@ -25,26 +25,28 @@ COST_RATE = FEE_RATE + SLIPPAGE_RATE
 
 
 def fetch_1m(days=DAYS):
-    # Use the immutable seven-day fixture retrieved through the connected
-    # Binance market-data source. This avoids regional HTTP 451 restrictions
-    # in GitHub-hosted runners and makes each replay reproducible.
-    fixture = HERE / "replay_data" / "btcusdc_1m_7d.csv"
-    if not fixture.exists():
-        raise RuntimeError(f"missing replay fixture: {fixture}")
-    rows = []
-    with fixture.open("r", encoding="utf-8") as handle:
-        header = next(handle, "")
-        if header.strip() != "open_time,open,high,low,close,close_time":
-            raise RuntimeError("unexpected replay fixture schema")
-        for line in handle:
-            parts = line.strip().split(",")
-            if len(parts) != 6:
-                raise RuntimeError("malformed replay fixture row")
-            opened, op, hi, lo, close, close_time = parts
-            rows.append([int(opened), op, hi, lo, close, "0",
-                         int(close_time), "0", 0, "0", "0", "0"])
-    rows.sort(key=lambda row: int(row[0]))
-    if len(rows) < 3000:
+    # Read immutable Binance fixtures retrieved through the connected market
+    # data source. This avoids regional HTTP 451 restrictions in CI and makes
+    # the historical sample reproducible.
+    fixture_dir = HERE / "replay_data"
+    fixtures = sorted(fixture_dir.glob("btcusdc_1m_*.csv"))
+    if not fixtures:
+        raise RuntimeError("missing BTCUSDC 1m replay fixtures")
+    unique = {}
+    for fixture in fixtures:
+        with fixture.open("r", encoding="utf-8") as handle:
+            header = next(handle, "")
+            if header.strip() != "open_time,open,high,low,close,close_time":
+                raise RuntimeError(f"unexpected replay fixture schema: {fixture.name}")
+            for line in handle:
+                parts = line.strip().split(",")
+                if len(parts) != 6:
+                    raise RuntimeError(f"malformed replay fixture row: {fixture.name}")
+                opened, op, hi, lo, close, close_time = parts
+                unique[int(opened)] = [int(opened), op, hi, lo, close, "0",
+                                       int(close_time), "0", 0, "0", "0", "0"]
+    rows = [unique[key] for key in sorted(unique)]
+    if len(rows) < days * 24 * 60 * 0.95:
         raise RuntimeError(f"insufficient 1m history: {len(rows)} rows")
     gaps = sum(1 for a, b in zip(rows, rows[1:])
                if int(b[0]) - int(a[0]) != 60000)

@@ -342,6 +342,37 @@ class DirectionalMultiPositionEntryTests(unittest.TestCase):
         self.assertFalse(entered)
         api.call.assert_not_called()
 
+    def test_mark_price_beyond_atr_chase_limit_blocks_entry_before_any_order(self):
+        state=live_engine.blank()
+        api=MagicMock()
+        api.info.return_value={"BTCUSDC":{"status":"TRADING","contractType":"PERPETUAL","marginAsset":"USDC"}}
+        api.candles.return_value=[]
+        api.mark.return_value=102.0
+        candidate={"symbol":"BTCUSDC","side":"BUY","price":100.0,"tp":103.0,
+                   "targetStructure":103.0,"candle_close":60000,"setup":"5M_PULLBACK_CONTINUATION",
+                   "snapshot":{"atr5_5m":10.0}}
+        controls={"leverage":30}
+        with patch.object(live_engine,"read_control",return_value=controls), \
+             patch.object(live_engine.live_control,"read",return_value={"enabled":True}), \
+             patch.object(live_engine.bot,"KILL_FILE",new=MagicMock(exists=lambda:False)), \
+             patch.object(live_engine,"adopt_exchange_positions"), \
+             patch.object(live_engine,"reconcile",return_value=[]), \
+             patch.object(live_engine,"wallet_assets",return_value=({"USDC":100.0},100.0)), \
+             patch.object(live_engine.live_settings,"read",return_value={"margin_usdc":10.0}), \
+             patch.object(live_engine,"user_strategy_signals",return_value=[candidate]), \
+             patch.object(live_engine,"strategy_diagnose",return_value={"status":"SIGNAL","reason":"test"}), \
+             patch.object(live_engine.bot,"margin_asset",return_value="USDC"), \
+             patch.object(live_engine,"entry_quantity") as sizing, \
+             patch.object(live_engine,"persist",return_value=None):
+            live_engine.tick(api,state,True)
+        self.assertEqual(state["last_scan"]["status"],"BLOCKED")
+        self.assertIn("超过ATR动态追价范围",state["last_scan"]["reason"])
+        self.assertEqual(state["last_scan"]["entryQuality"]["maximumDeviation"],0.2)
+        sizing.assert_not_called()
+        api.mark.assert_called_once_with("BTCUSDC")
+        api.call.assert_not_called()
+
+
 if __name__=="__main__":unittest.main()
 
 

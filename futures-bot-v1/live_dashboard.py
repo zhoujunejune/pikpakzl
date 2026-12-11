@@ -48,7 +48,7 @@ nav{display:flex;gap:12px}a{color:#8bc7ff}nav a{padding:10px;border-radius:9px;b
 <small>只监控 BTCUSDC 一个交易品种；最多一笔机器人记录的实盘持仓。关闭开关只停止新的开仓，不会替你平仓。</small></section>
 <section class="card"><h2>交易所实盘持仓（手动出场）</h2><div id="positions">加载中…</div>
 <small>仅显示机器人已记录并核对的持仓。显示价格和浮动盈亏为估算，订单成交以币安记录为准。</small></section>
-<section class="card"><h2>实盘交易统计（最近100笔）</h2><div class="grid"><div class="box"><small>样本笔数</small><b id="statCount">—</b></div><div class="box"><small>胜率</small><b id="statWinRate">—</b></div><div class="box"><small>累计净盈亏（USDC）</small><b id="statNet">—</b></div><div class="box"><small>盈利因子</small><b id="statPF">—</b></div><div class="box"><small>最大回撤（USDC）</small><b id="statDD">—</b></div><div class="box"><small>最大连续亏损</small><b id="statLossStreak">—</b></div></div><p class="muted" id="statScope">统计仅包含已平仓实盘记录，不含未平仓浮动盈亏。</p></section>
+<section class="card"><h2>实盘交易统计（最近100笔）</h2><div class="grid"><div class="box"><small>样本笔数</small><b id="statCount">—</b></div><div class="box"><small>胜率</small><b id="statWinRate">—</b></div><div class="box"><small>累计净盈亏（USDC）</small><b id="statNet">—</b></div><div class="box"><small>盈利因子</small><b id="statPF">—</b></div><div class="box"><small>最大回撤（USDC）</small><b id="statDD">—</b></div><div class="box"><small>最大连续亏损</small><b id="statLossStreak">—</b></div><div class="box"><small>平均最大有利波动 MFE</small><b id="statMfe">—</b></div><div class="box"><small>平均最大不利波动 MAE</small><b id="statMae">—</b></div><div class="box"><small>平均持仓时间</small><b id="statHold">—</b></div></div><p class="muted" id="statScope">统计仅包含已平仓实盘记录，不含未平仓浮动盈亏。</p></section>
 <section class="card"><h2>近期实盘平仓记录</h2><div id="trades">加载中…</div>
 <small>历史模拟交易不计入实盘盈亏。遇到订单结果不明、未归属真实持仓或交易所 API 异常时暂停新开仓，防止重复下单。</small></section>
 </main><script>
@@ -99,6 +99,9 @@ async function refresh(){
   $("statPF").textContent=st.profitFactor===null||st.profitFactor===undefined?"—":String(st.profitFactor);
   $("statDD").textContent=Number(st.maxDrawdownUSDC||0).toFixed(4);
   $("statLossStreak").textContent=String(st.maxConsecutiveLosses??0);
+  $("statMfe").textContent=st.averageMfePct===null||st.averageMfePct===undefined?"样本不足":Number(st.averageMfePct).toFixed(4)+"% ("+String(st.mfeSampleSize||0)+")";
+  $("statMae").textContent=st.averageMaePct===null||st.averageMaePct===undefined?"样本不足":Number(st.averageMaePct).toFixed(4)+"% ("+String(st.maeSampleSize||0)+")";
+  $("statHold").textContent=st.averageHoldingSeconds===null||st.averageHoldingSeconds===undefined?"样本不足":Number(st.averageHoldingSeconds).toFixed(0)+"秒 ("+String(st.holdingTimeSampleSize||0)+")";
   $("statScope").textContent=st.scope||"仅统计已平仓实盘记录，不含未平仓浮动盈亏。";
   const hist=d.lastClosedTrades||[];
   $("trades").innerHTML=hist.length?hist.slice().reverse().slice(0,15).map(t=>

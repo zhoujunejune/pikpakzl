@@ -201,3 +201,4 @@ if __name__=="__main__": main()
 # Post-recovery verification checkpoint.
 
 # Refresh production diagnostics after user-reported recurrent RuntimeError.
+# Manual read-only production status trigger; no runtime behavior change.

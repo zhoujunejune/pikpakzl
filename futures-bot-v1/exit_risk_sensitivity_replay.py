@@ -73,7 +73,7 @@ def replay(candidates, one, chase, exit_mode):
             op, hi, lo, cl = map(float, (bar[1], bar[2], bar[3], bar[4]))
             elapsed = (int(bar[0]) - start_ms) / 60000.0
             if candidate["side"] == "BUY":
-                sl_hit = lo <= sl
+                sl_hit = exit_mode != "TP_ONLY" and lo <= sl
                 tp_hit = hi >= tp
                 # Conservative gap handling; stop wins if both levels touched.
                 if sl_hit:
@@ -84,7 +84,7 @@ def replay(candidates, one, chase, exit_mode):
                     outcome, exit_idx, exit_px = "TP", j, tp
                     break
             else:
-                sl_hit = hi >= sl
+                sl_hit = exit_mode != "TP_ONLY" and hi >= sl
                 tp_hit = lo <= tp
                 if sl_hit:
                     outcome, exit_idx = "SL", j

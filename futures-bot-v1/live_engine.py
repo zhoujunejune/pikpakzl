@@ -26,7 +26,7 @@ SYMBOLS=("BTCUSDC",)
 MANUAL_EXIT_MODE=True
 TP_ONLY_MODE=True
 from mtf_strategy import (signals as user_strategy_signals, signal as user_strategy, diagnose as strategy_diagnose,
-                          STRATEGY_VERSION)
+                          STRATEGY_VERSION, max_entry_deviation)
 STATE_FILE=pathlib.Path(os.getenv("LIVE_STATE_FILE","/var/lib/zl-futures-bot/btcusdc-live-state.json"))
 MARKET_STREAM=None
 HEDGE_MODE=False
@@ -615,9 +615,14 @@ def enter(api,state,s,qty,info,hedge,leverage):
         if target<=entry if s["side"]=="BUY" else target>=entry:
             halt(state,"TP-only net-profit target invalid after fill")
             raise RuntimeError("TP target cannot meet the configured net-profit floor")
+        structure_distance=abs(structural_target-entry)
+        net_floor_extension=abs(target-structural_target)
         trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
             "qty":qty,"entry":entry,"stop":None,"tp":target,
             "target_structure":s.get("targetStructure"),"minimumNetProfitUSDC":0.5,
+            "minimumNetProfitTarget":min_profit_target,
+            "netFloorExtensionPct":net_floor_extension/entry*100,
+            "netFloorExtensionRatio":net_floor_extension/structure_distance if structure_distance>0 else None,
             "estimatedNetProfitAtTP":estimated_net_profit(s["side"],entry,target,qty),
             "at":int(time.time()),"opened_at_ms":int(time.time()*1000),"paper":False,
             "algo_ids":[],"tp_algo_id":None,"profit_plan":None,"exit_mode":"TP_ONLY"}
@@ -627,7 +632,9 @@ def enter(api,state,s,qty,info,hedge,leverage):
             halt(state,"TP-only placement failed; position preserved without stop: "+type(exc).__name__)
             bot.log("futures_tp_only_install_failed",symbol=sym,side=s["side"],errorClass=type(exc).__name__);raise
         bot.log("futures_live_entry_tp_only",symbol=sym,side=s["side"],qty=trade["qty"],
-            entry=entry,tp=target,tpAlgoId=aid,stopOrderCreated=False)
+            entry=entry,tp=target,targetStructure=structural_target,
+            minimumNetProfitTarget=min_profit_target,netFloorExtensionPct=trade["netFloorExtensionPct"],
+            tpAlgoId=aid,stopOrderCreated=False)
         return True
     if MANUAL_EXIT_MODE:
         trade={"symbol":sym,"side":s["side"],"positionSide":pos_side,
@@ -763,9 +770,36 @@ def tick(api,state,hedge):
         persist(state)
         price=api.mark(sym)
         state["last_scan"]["lastPrice"]=price
-        # Entry-only execution: use the current mark price; do not apply
-        # stop/target/reward-risk or chase-price filters.
-        state["last_scan"]["executionLevels"]={"valid":True,"entryPrice":price,"exitMode":"MANUAL"}
+        signal_price=float(s.get("price") or 0)
+        chase_limit=max_entry_deviation(s)
+        chase_deviation=abs(float(price)-signal_price) if signal_price>0 else None
+        if (chase_limit is None or chase_deviation is None or
+                chase_deviation>chase_limit):
+            state["last_scan"].update({
+                "status":"BLOCKED",
+                "reason":"当前Mark Price偏离1分钟信号确认价，超过ATR动态追价范围，本次不追价",
+                "entryQuality":{
+                    "signalPrice":signal_price,"markPrice":float(price),
+                    "deviation":chase_deviation,"maximumDeviation":chase_limit,
+                    "deviationPct":(chase_deviation/signal_price*100 if signal_price>0 else None),
+                    "atr5m":(s.get("snapshot") or {}).get("atr5_5m"),
+                    "rule":"MAX(0.02*ATR_5M, 0.005%*signal_price)",
+                },
+            })
+            bot.log("futures_entry_chase_rejected",symbol=sym,side=s["side"],
+                    signalPrice=signal_price,markPrice=float(price),
+                    deviation=chase_deviation,maximumDeviation=chase_limit,
+                    atr5m=(s.get("snapshot") or {}).get("atr5_5m"))
+            persist(state)
+            continue
+        state["last_scan"]["entryQuality"]={
+            "signalPrice":signal_price,"markPrice":float(price),
+            "deviation":chase_deviation,"maximumDeviation":chase_limit,
+            "deviationPct":chase_deviation/signal_price*100,
+            "atr5m":(s.get("snapshot") or {}).get("atr5_5m"),
+            "rule":"MAX(0.02*ATR_5M, 0.005%*signal_price)",
+        }
+        state["last_scan"]["executionLevels"]={"valid":True,"entryPrice":price,"exitMode":"TP_ONLY"}
         asset=bot.margin_asset(sym)
         wallet=available[asset]
         # The user-entered amount is isolated margin in USDC. Keep the

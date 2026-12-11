@@ -355,8 +355,15 @@ function eventError(error){
  }
  $("manualCheck").disabled=true;
 }
-// Only EVENT10 status contributes to the App connection indicator.
+function setHeaderConnection(connected,label){
+ const dot=$("healthDot");
+ if(dot)dot.className="dot "+(connected?"up":"down");
+ put("healthText",label);
+}
+// EVENT10 owns the header indicator only on the EVENT10 screen.
+// The BTCUSDC perpetual screen reports its own backend connection independently.
 function refreshConnectionBadge(){
+ if(location.hash==="#futures")return;
  const partial=!state.eventOnline&&state.eventLedgerOnline;
  $("healthDot").className="dot "+(state.eventOnline?"up":partial?"":"down");
  put("healthText",state.eventOnline?"已连接":partial?"记录可用·实时重连":"连接异常");
@@ -578,6 +585,7 @@ function futuresMoney(value){
 }
 function renderFuturesStatus(s){
  if(!s||typeof s!=="object")throw Error("永续机器人返回数据格式错误");
+ setHeaderConnection(true,"永续服务已连接");
  const live=s.liveControl?.enabled===true;
  const ctl=s.control||{};
  const liveReady=s.mode==="live"?(s.workerRunning===true&&s.workerError==null):(s.liveEngineAvailable===true&&s.liveWorkerRunning===true&&s.liveWorkerError==null);
@@ -741,16 +749,21 @@ async function refreshFutures(){
  if(futuresBusy)return;
  futuresBusy=true;
  $("futuresRefresh").disabled=true;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),8000);
  try{
-  const r=await fetch("/futures/status",{credentials:"same-origin",cache:"no-store"});
+  const r=await fetch("/futures/status",{credentials:"same-origin",cache:"no-store",signal:controller.signal});
   if(!r.ok)throw Error("HTTP "+r.status);
   renderFuturesStatus(await r.json());
  }catch(e){
   futuresSnapshot=null;
   syncFuturesButtons();
   put("futuresState","未连接");
-  futuresNotice("永续服务暂不可用："+String(e).slice(0,130));
+  setHeaderConnection(false,"永续连接异常");
+  const reason=e?.name==="AbortError"?"状态接口请求超时（8秒）":String(e).slice(0,100);
+  futuresNotice("永续服务暂不可用："+reason+"；系统会自动重试。");
  }finally{
+  clearTimeout(timer);
   futuresBusy=false;
   $("futuresRefresh").disabled=false;
   // renderFuturesStatus runs while the request is busy; refresh controls again

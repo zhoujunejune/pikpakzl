@@ -117,7 +117,7 @@ jobs:
               raise SystemExit(0)
           basic=base64.b64encode(('zl:'+password).encode()).decode()
           base='https://prediction.47-237-135-203.sslip.io'
-          for path,needle in (('/app/','新开仓由机器人设置一个结构位止盈委托'),('/app/app.js','新开仓：结构位自动止盈；不设置止损'),
+          for path,needle in (('/app/','id="futuresEntryRules"'),('/app/app.js','const activeStrategyVersion=scan.strategyVersion||s.strategyVersion||null;'),
                               ('/app/manifest.webmanifest','"standalone"'),
                               ('/app/icon.svg','data:image/png;base64,'),
                               ('/app/version.json','"updateType":"web"'),
@@ -126,6 +126,10 @@ jobs:
               with urllib.request.urlopen(req,timeout=14) as response:
                   body=response.read(240000).decode('utf8','replace')
                   assert response.status==200 and needle in body,(path,response.status)
+                  if path=='/app/':
+                      assert 'V5.6入场规则' not in body and 'V5.6入场策略判断' not in body
+                  if path=='/app/app.js':
+                      assert '策略版本待核验：服务端尚未返回有效版本' in body
               print('MOBILE_APP_PUBLIC_ASSET_OK',path)
           print('MOBILE_APP_PUBLIC_AUTHENTICATED_TESTS_PASS')
           import json,time

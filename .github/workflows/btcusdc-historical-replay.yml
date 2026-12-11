@@ -1,4 +1,5 @@
 name: BTCUSDC historical strategy replay
+# Re-run after entry-time snapshot attribution wiring.
 
 on:
   workflow_dispatch:

@@ -186,6 +186,7 @@ def replay(candidates, one, use_chase_gate, margin_usdc):
         trades.append({
             **candidate, "quantity": quantity, "target": target,
             "minimumNetProfitTarget": min_target,
+            "structuralTargetRebased": structural_target,
             "chaseDeviation": deviation, "chaseLimit": chase_limit,
             "status": status, "exit_time": exit_time, "net_pnl_usdc": net,
         })
@@ -194,6 +195,14 @@ def replay(candidates, one, use_chase_gate, margin_usdc):
     unresolved = [t for t in trades if t["status"] == "OPEN_AT_SAMPLE_END"]
     pnl = sum(t["net_pnl_usdc"] for t in closed)
     hold_minutes = [(t["exit_time"] - t["entry_time"]) / 60000 for t in closed]
+    extensions = [
+        abs(t["target"] - t["structuralTargetRebased"]) / t["entry"] * 100
+        for t in trades
+    ]
+    extended_count = sum(
+        1 for t in trades
+        if abs(t["target"] - t["structuralTargetRebased"]) > 1e-9
+    )
     return {
         "version": "V5.8" if use_chase_gate else "V5.6",
         "scenarioMarginUSDC": margin_usdc,
@@ -209,6 +218,15 @@ def replay(candidates, one, use_chase_gate, margin_usdc):
             if closed else None,
         "averageHoldingMinutes": round(sum(hold_minutes) / len(hold_minutes), 2)
             if hold_minutes else None,
+        "maximumHoldingHours": round(max(hold_minutes) / 60, 2) if hold_minutes else None,
+        "netFloorExtendedEntries": extended_count,
+        "netFloorExtendedPct": round(extended_count / len(trades) * 100, 2)
+            if trades else None,
+        "averageTargetDistancePct": round(sum(
+            abs(t["target"] - t["entry"]) / t["entry"] * 100 for t in trades
+        ) / len(trades), 4) if trades else None,
+        "averageNetFloorExtensionPct": round(
+            sum(extensions) / len(extensions), 4) if extensions else None,
         "trades": trades,
     }
 

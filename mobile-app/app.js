@@ -601,6 +601,13 @@ function renderFuturesStatus(s){
  const scan=s.liveSignal||{};
  const scanLabels={WAIT:"等待策略条件",SIGNAL:"已形成候选信号",CANDIDATE:"候选信号核验中",ORDERING:"正在提交订单",POSITION_OPEN:"已有持仓/已开仓",BLOCKED:"暂不允许开仓"};
  put("futuresSignalStatus","["+(scan.strategyVersion||s.strategyVersion||"版本待核验") +"] "+(scanLabels[scan.status]||"等待实盘扫描"));
+ const activeStrategyVersion=scan.strategyVersion||s.strategyVersion||null;
+ const versionLabel=activeStrategyVersion||"版本待核验";
+ const checksBox=$("futuresChecks");
+ if(checksBox)checksBox.setAttribute("aria-label",versionLabel+"入场策略判断");
+ put("futuresEntryRules",activeStrategyVersion
+  ?versionLabel+"入场规则：30分钟优先定方向；30分钟中性时采用15分钟方向；两者均中性时，仅在30分钟布林带低位（≤35%）做多或高位（≥65%）做空。5分钟入场形态与1分钟方向动能均须通过；15分钟反向不单独拦截。"
+  :"策略版本待核验：服务端尚未返回有效版本，暂不展示具体版本规则。");
  put("futuresSignalSide",scan.side==="BUY"?"做多":scan.side==="SELL"?"做空":"—");
  const priceFmt=v=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
  put("futuresSignalPrices",priceFmt(scan.signalPrice??scan.triggerPrice)+" / "+priceFmt(scan.lastPrice));

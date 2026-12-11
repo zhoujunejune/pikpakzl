@@ -5,11 +5,13 @@ becomes context rather than a hard veto; neutral 30m conditions may use BB locat
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_8_DYNAMIC_ENTRY_CHASE_TP_ONLY"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
 HIGH_ZONE_MIN = 0.70
+ENTRY_CHASE_ATR_MULTIPLIER = 0.02
+ENTRY_CHASE_MIN_PRICE_FRACTION = 0.00005
 LEVERAGE = 30.0
 MARGIN_LOSS_FRACTION = 0.25
 
@@ -218,6 +220,30 @@ def execution_levels(side, entry, target, leverage=LEVERAGE,
             "rewardDistance": reward_distance, "rewardRisk": rr}
 
 
+def _trend_context(trend30, trend15):
+    if trend30 in ("BUY", "SELL") and trend15 in ("BUY", "SELL"):
+        return "ALIGNED" if trend30 == trend15 else "30M_PRIMARY_15M_CONFLICT"
+    if trend30 in ("BUY", "SELL"):
+        return "30M_PRIMARY_15M_NEUTRAL"
+    if trend15 in ("BUY", "SELL"):
+        return "15M_FALLBACK"
+    return "BB_EXTREME_FALLBACK"
+
+
+def max_entry_deviation(candidate):
+    """Maximum allowed mark-price deviation from the confirmed 1m signal close."""
+    try:
+        reference = float(candidate.get("price"))
+        snapshot = candidate.get("snapshot") or {}
+        atr5 = float(snapshot.get("atr5_5m") or 0.0)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if reference <= 0 or atr5 < 0:
+        return None
+    return max(atr5 * ENTRY_CHASE_ATR_MULTIPLIER,
+               reference * ENTRY_CHASE_MIN_PRICE_FRACTION)
+
+
 def _evaluate(c30, c15, c5, c1):
     """Single source of truth for diagnostic eligibility and live signal rules."""
     counts = {"30m": len(c30), "15m": len(c15), "5m": len(c5), "1m": len(c1)}
@@ -315,7 +341,8 @@ def _evaluate(c30, c15, c5, c1):
     return {"checks": checks, "side": side, "setup": setup,
             "signal": signal_data, "ema20_30m": ema20_30, "ema50_30m": ema50_30,
             "ema20_15m": ema20_15, "ema50_15m": ema50_15,
-            "trend15_state": side15 or "NEUTRAL", "range_position_15m": None,
+            "trend15_state": side15 or "NEUTRAL", "trend_context": _trend_context(trend30, side15),
+            "range_position_15m": None,
             "bb_position_30m": bands30["position"] if bands30 else None,
             "bb_position_15m": bands15["position"] if bands15 else None,
             "target": target, "execution_levels": None,
@@ -343,7 +370,7 @@ def signals(c30,c15,c5,c1,now_ms=None):
         return []
     # 15m trend disagreement is recorded as context, not an unconditional veto.
     # The 5m completed setup and 1m directional trigger remain mandatory.
-    setup,_,_,_=_five_minute_setup(c5,side)
+    setup,_,_,atr5=_five_minute_setup(c5,side)
     if not setup:return []
     ok,_,_,_=_one_minute_confirm(c1,side)
     if not ok:return []
@@ -361,6 +388,7 @@ def signals(c30,c15,c5,c1,now_ms=None):
         "trend30":t30,"trend15":t15,"bbPosition30m":bb30["position"] if bb30 else None,
         "bbPosition15m":bb15["position"] if bb15 else None,"setup5m":setup,"entryTrigger1m":True,"trend30":t30,"trend15":t15,
         "setupGrade":("STRONG" if setup in ("5M_FALSE_BREAKDOWN_RECLAIM","5M_FALSE_BREAKOUT_REJECTION","5M_BREAKOUT_RETEST") else "STANDARD"),
+        "atr5_5m":atr5,"trendContext":_trend_context(t30,t15),
         "tpMode":"SINGLE_STRUCTURAL_TP_ONLY","exitMode":"TP_ONLY_NO_SL"}}]
 
 def signal(c30,c15,c5,c1,now_ms=None):
@@ -400,6 +428,7 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
             "signalId": (evaluation.get("signal") or {}).get("setup_id"),
             "rangePosition15m": evaluation.get("range_position_15m"),
             "bollingerPosition30m": evaluation.get("bb_position_30m"),
+            "trendContext": evaluation.get("trend_context"),
             "bollingerPosition15m": evaluation.get("bb_position_15m"),
             "targetPrice": evaluation.get("target"),
             "executionLevels": evaluation.get("execution_levels"),

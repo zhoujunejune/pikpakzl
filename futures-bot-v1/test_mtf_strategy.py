@@ -1,6 +1,6 @@
 import unittest
 from mtf_strategy import (_atr, _closed_klines, _five_minute_setup, _one_minute_confirm, _price_location, _structural_target_15m, _bollinger, _fifteen_minute_rejection,
-                          execution_levels, signal, signals, diagnose, STRATEGY_VERSION)
+                          execution_levels, signal, signals, diagnose, STRATEGY_VERSION, max_entry_deviation)
 from live_engine import STRATEGY_VERSION as LIVE_ENGINE_STRATEGY_VERSION
 
 
@@ -63,11 +63,11 @@ class MtfStrategyTests(unittest.TestCase):
         self.assertIn("数据不足", result["reason"])
 
     def test_strategy_version_is_v5(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY")
-        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_8_DYNAMIC_ENTRY_CHASE_TP_ONLY")
+        self.assertEqual(LIVE_ENGINE_STRATEGY_VERSION, "BTCUSDC_SCALP_V5_8_DYNAMIC_ENTRY_CHASE_TP_ONLY")
 
     def test_v56_strategy_version_and_entry_model(self):
-        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY")
+        self.assertEqual(STRATEGY_VERSION, "BTCUSDC_SCALP_V5_8_DYNAMIC_ENTRY_CHASE_TP_ONLY")
         rows = flat(100, 60000)
         result = diagnose(rows, rows, rows, rows, now_ms=10**12)
         self.assertEqual(result["entryModel"], "30M_BIAS_15M_CONTEXT_5M_SETUP_1M_TIMING")
@@ -228,6 +228,38 @@ class MtfStrategyTests(unittest.TestCase):
                                close - 2, close, 60000))
         accepted, _, _, _ = _one_minute_confirm(rows, "BUY")
         self.assertTrue(accepted)
+
+
+    def test_max_entry_deviation_uses_atr_and_price_floor(self):
+        self.assertAlmostEqual(
+            max_entry_deviation({"price": 100000, "snapshot": {"atr5_5m": 100}}),
+            5.0)
+        self.assertAlmostEqual(
+            max_entry_deviation({"price": 100000, "snapshot": {"atr5_5m": 1000}}),
+            20.0)
+        self.assertAlmostEqual(
+            max_entry_deviation({"price": 100000, "snapshot": {}}),
+            5.0)
+        self.assertIsNone(max_entry_deviation({"price": 0, "snapshot": {"atr5_5m": 10}}))
+
+    def test_diagnostics_require_five_minute_setup_for_signal_readiness(self):
+        now = 10**12
+        c30, c15, c1 = [], [], []
+        for i in range(100):
+            v = 90000 + i * 0.4
+            c30.append(candle(i * 1800000, v - 0.1, v + 0.5,
+                              v - 0.3, v, 1800000))
+            c15.append(candle(i * 900000, v - 0.1, v + 200.0,
+                              v - 0.3, v, 900000))
+            c1.append(candle(i * 60000, v - 0.1, v + 0.8,
+                             v - 0.2, v + 0.5, 60000))
+        c5 = flat(100, 300000, price=90000)
+        self.assertIsNone(signal(c30, c15, c5, c1, now_ms=now))
+        result = diagnose(c30, c15, c5, c1, now_ms=now)
+        self.assertEqual(result["side"], "BUY")
+        self.assertFalse(result["signalCandidate"])
+        self.assertNotEqual(result["status"], "SIGNAL")
+        self.assertIn("未满足", result["checks"]["5m入场形态"])
 
 
 if __name__ == "__main__":

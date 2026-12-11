@@ -5,7 +5,7 @@ becomes context rather than a hard veto; neutral 30m conditions may use BB locat
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_6_ENTRY_QUALITY_TP_ONLY"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_7_DIAGNOSTIC_PARITY_TP_ONLY"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
@@ -391,11 +391,13 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
         reason = "；".join(unmet)
     else:
         reason = evaluation.get("data_error") or "等待价格位置和反转条件"
-    return {"status": "WAIT", "reason": reason, "checks": checks,
+    return {"status": "SIGNAL" if evaluation.get("signal") else "WAIT", "reason": reason, "checks": checks,
             "klineCount": counts, "formingKlinesExcluded": excluded, "candleCloseAt": closes,
             "candleAgeSeconds": ages,
             "requiredKlines": {"30m": 55, "15m": 23, "5m": 22, "1m": 22},
             "side": evaluation.get("side"), "setup": evaluation.get("setup"),
+            "signalCandidate": bool(evaluation.get("signal")),
+            "signalId": (evaluation.get("signal") or {}).get("setup_id"),
             "rangePosition15m": evaluation.get("range_position_15m"),
             "bollingerPosition30m": evaluation.get("bb_position_30m"),
             "bollingerPosition15m": evaluation.get("bb_position_15m"),

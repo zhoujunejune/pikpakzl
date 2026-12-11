@@ -34,6 +34,18 @@ class PositionViewTests(unittest.TestCase):
     def test_missing_quote_not_fake_profit(self):
         d=view(TRADE,{"symbols":{}})
         self.assertIsNone(d["estimatedNetPnl"])
+
+    def test_live_excursion_metrics_are_exposed_without_affecting_pnl(self):
+        trade={**TRADE,"paper":False,"currentMovePct":-0.8,
+               "maxFavorableExcursionPct":1.2,"maxAdverseExcursionPct":2.4,
+               "holdingSeconds":3600,"lastMarkPrice":99200,"lastMarkAtMs":200000}
+        result=view(trade,quote(99200))
+        self.assertEqual(result["currentMovePct"],-0.8)
+        self.assertEqual(result["maxFavorableExcursionPct"],1.2)
+        self.assertEqual(result["maxAdverseExcursionPct"],2.4)
+        self.assertEqual(result["holdingSeconds"],3600)
+        self.assertEqual(result["excursionMarkPrice"],99200)
+
     def test_corrupt_side_and_prices_fail_closed(self):
         self.assertIsNone(view({**TRADE,"side":"WAIT"},quote(100200)))
         self.assertIsNone(view({**TRADE,"stop":105000},quote(100200)))

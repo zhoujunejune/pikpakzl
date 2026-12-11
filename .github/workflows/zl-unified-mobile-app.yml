@@ -90,7 +90,7 @@ jobs:
           print('MOBILE_APP_CI_TESTS_PASS')
           PY
   deploy-static:
-    if: github.event_name == 'workflow_dispatch'
+    if: needs.static-verify.result == 'success'
     needs: static-verify
     runs-on: ubuntu-latest
     timeout-minutes: 9
@@ -183,15 +183,12 @@ jobs:
           if [ "$VERIFY_RESULT" != success ]; then
             state=failure
             description="Mobile PWA verification failed: tests=$VERIFY_RESULT"
-          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$DEPLOY_RESULT" = success ]; then
+          elif [ "$DEPLOY_RESULT" = success ]; then
             state=success
             description="Current-branch PWA tests and Alibaba static deployment confirmed"
-          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          else
             state=failure
             description="Mobile PWA deployment not confirmed: deploy=$DEPLOY_RESULT"
-          else
-            state=success
-            description="Current-branch PWA CI tests passed; production deployment was not run"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state="$state" -f context="zl-unified-mobile-app-deploy" \

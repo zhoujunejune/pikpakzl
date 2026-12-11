@@ -85,37 +85,12 @@ def net_per_btc(side, entry, target):
     return gross - costs
 
 
-def replay(rows, frames, use_chase_gate):
-    trades = []
-    open_trade = None
-    signals_seen = 0
-    chase_rejected = 0
-    last_signal_candle = None
-    # The live engine consumes at most the latest 100 candles per timeframe.
+def replay(rows, frames, use_chase_gate, margin_usdc):
     one = frames["1m"]
-    by_open = {int(r[0]): i for i, r in enumerate(one)}
-    for i, candle in enumerate(one):
+    candidates = []
+    last_signal_candle = None
+    for i, candle in enumerate(one[:-1]):
         decision_ms = int(candle[6]) + 1
-        if i + 1 >= len(one):
-            break
-        # Resolve an existing TP before considering a new signal.
-        if open_trade is not None:
-            for future in one[open_trade["entry_index"] + 1:i + 1]:
-                if open_trade["side"] == "BUY":
-                    touched = float(future[2]) >= open_trade["target"]
-                else:
-                    touched = float(future[3]) <= open_trade["target"]
-                if touched:
-                    open_trade["exit_time"] = int(future[6])
-                    open_trade["exit_price"] = open_trade["target"]
-                    open_trade["status"] = "TP_HIT"
-                    open_trade["net_per_btc"] = net_per_btc(
-                        open_trade["side"], open_trade["entry"], open_trade["target"])
-                    trades.append(open_trade)
-                    open_trade = None
-                    break
-        if open_trade is not None:
-            continue
         current = {}
         for tf in ("30m", "15m", "5m", "1m"):
             eligible = [r for r in frames[tf] if int(r[6]) < decision_ms]
@@ -133,56 +108,104 @@ def replay(rows, frames, use_chase_gate):
         if candle_id == last_signal_candle:
             continue
         last_signal_candle = candle_id
-        signals_seen += 1
         next_candle = one[i + 1]
-        entry = float(next_candle[1])
-        signal_price = float(candidate["price"])
-        chase_limit = strategy.max_entry_deviation(candidate)
-        deviation = abs(entry - signal_price)
-        if use_chase_gate and (chase_limit is None or deviation > chase_limit):
-            chase_rejected += 1
-            continue
-        target = float(candidate["tp"])
-        # Entry must still be on the profitable side of the structural target.
-        if (candidate["side"] == "BUY" and target <= entry) or (
-                candidate["side"] == "SELL" and target >= entry):
-            continue
-        open_trade = {
+        candidates.append({
             "side": candidate["side"], "setup": candidate["setup"],
             "signal_time": int(candle[6]), "entry_time": int(next_candle[0]),
-            "entry_index": i + 1, "signal_price": signal_price,
-            "entry": entry, "target": target, "chase_deviation": deviation,
-            "chase_limit": chase_limit, "status": "OPEN",
-        }
-    if open_trade is not None:
-        open_trade["status"] = "OPEN_AT_SAMPLE_END"
-        open_trade["net_per_btc"] = None
-        trades.append(open_trade)
+            "entry_index": i + 1, "signal_price": float(candidate["price"]),
+            "entry": float(next_candle[1]), "structural_target": float(candidate["tp"]),
+            "atr5": float((candidate.get("snapshot") or {}).get("atr5_5m") or 0),
+        })
+
+    trades = []
+    chase_rejected = 0
+    occupied_until = -1
+    for candidate in candidates:
+        entry_index = candidate["entry_index"]
+        if entry_index <= occupied_until:
+            continue
+        entry = candidate["entry"]
+        signal_price = candidate["signal_price"]
+        deviation = abs(entry - signal_price)
+        chase_limit = max(
+            candidate["atr5"] * 0.02,
+            signal_price * 0.00005,
+        )
+        if use_chase_gate and deviation > chase_limit:
+            chase_rejected += 1
+            continue
+
+        # Match live_engine.enter(): rebase the structural distance to the
+        # actual fill, then extend the target if needed to meet the $0.50
+        # estimated net-profit floor. Quantity is derived from the scenario
+        # margin and the configured 30x leverage.
+        quantity = margin_usdc * 30.0 / entry
+        distance = (candidate["structural_target"] - signal_price
+                    if candidate["side"] == "BUY"
+                    else signal_price - candidate["structural_target"])
+        if distance <= 0:
+            continue
+        structural_target = (entry + distance if candidate["side"] == "BUY"
+                             else entry - distance)
+        cost = COST_RATE
+        if candidate["side"] == "BUY":
+            min_target = (0.5 / quantity + entry * (1 + cost)) / (1 - cost)
+            target = max(structural_target, min_target)
+        else:
+            min_target = (entry * (1 - cost) - 0.5 / quantity) / (1 + cost)
+            target = min(structural_target, min_target)
+        if target <= 0 or (candidate["side"] == "BUY" and target <= entry) or (
+                candidate["side"] == "SELL" and target >= entry):
+            continue
+
+        exit_index = None
+        for j in range(entry_index + 1, len(one)):
+            future = one[j]
+            touched = (float(future[2]) >= target if candidate["side"] == "BUY"
+                       else float(future[3]) <= target)
+            if touched:
+                exit_index = j
+                break
+        if exit_index is None:
+            status = "OPEN_AT_SAMPLE_END"
+            occupied_until = len(one) - 1
+            net = None
+            exit_time = None
+        else:
+            status = "TP_HIT"
+            occupied_until = exit_index
+            net = net_per_btc(candidate["side"], entry, target) * quantity
+            exit_time = int(one[exit_index][6])
+        trades.append({
+            **candidate, "quantity": quantity, "target": target,
+            "minimumNetProfitTarget": min_target,
+            "chaseDeviation": deviation, "chaseLimit": chase_limit,
+            "status": status, "exit_time": exit_time, "net_pnl_usdc": net,
+        })
+
     closed = [t for t in trades if t["status"] == "TP_HIT"]
     unresolved = [t for t in trades if t["status"] == "OPEN_AT_SAMPLE_END"]
-    pnl = sum(t["net_per_btc"] for t in closed)
-    wins = sum(1 for t in closed if t["net_per_btc"] > 0)
-    losses = sum(1 for t in closed if t["net_per_btc"] < 0)
+    pnl = sum(t["net_pnl_usdc"] for t in closed)
     hold_minutes = [
         (t["exit_time"] - t["entry_time"]) / 60000 for t in closed
     ]
     return {
         "version": "V5.8" if use_chase_gate else "V5.6",
-        "candidateSignals": signals_seen,
-        "chaseRejected": chase_rejected,
+        "scenarioMarginUSDC": margin_usdc,
+        "candidateSignalsAcrossSample": len(candidates),
+        "chaseRejectedWhileFlat": chase_rejected,
         "executedEntries": len(trades),
         "tpHit": len(closed),
         "openAtSampleEnd": len(unresolved),
-        "closedWinRatePct": round(wins / len(closed) * 100, 2) if closed else None,
-        "wins": wins, "losses": losses,
-        "netPnlPer1BTC_USDC": round(pnl, 4),
-        "averageHoldingMinutes": round(sum(hold_minutes) / len(hold_minutes), 2)
-            if hold_minutes else None,
         "tpHitRateOfEntriesPct": round(len(closed) / len(trades) * 100, 2)
             if trades else None,
+        "netPnlUSDC": round(pnl, 4),
+        "averageNetPnlPerClosedTradeUSDC": round(pnl / len(closed), 4)
+            if closed else None,
+        "averageHoldingMinutes": round(sum(hold_minutes) / len(hold_minutes), 2)
+            if hold_minutes else None,
         "trades": trades,
     }
-
 
 def main():
     rows = fetch_1m()
@@ -192,28 +215,36 @@ def main():
         "15m": resample(rows, 15),
         "30m": resample(rows, 30),
     }
-    v56 = replay(rows, frames, False)
-    v58 = replay(rows, frames, True)
+    scenarios = []
+    for margin in (1.0, 5.0, 10.0):
+        v56 = replay(rows, frames, False, margin)
+        v58 = replay(rows, frames, True, margin)
+        scenarios.append({
+            "marginUSDC_assumption_not_account_setting": margin,
+            "V5.6": {k: v for k, v in v56.items() if k != "trades"},
+            "V5.8": {k: v for k, v in v58.items() if k != "trades"},
+        })
     report = {
         "symbol": "BTCUSDC", "market": "Binance USD-M perpetual",
         "sampleDaysRequested": DAYS, "oneMinuteCandles": len(rows),
         "firstOpenTime": int(rows[0][0]), "lastCloseTime": int(rows[-1][6]),
         "feeRatePerSide": FEE_RATE, "slippageRatePerSide": SLIPPAGE_RATE,
+        "leverageAssumption": 30,
         "exitModel": "TP_ONLY_NO_SL; no forced exit; unresolved positions stay open",
         "entryModel": "next 1m open; V5.8 applies production ATR chase gate",
+        "targetModel": "structural target rebased to fill; extended to live_engine $0.50 estimated net-profit floor",
         "limitations": [
+            "margin scenarios are sensitivities, not a read of the user's current app setting",
             "next 1m open is a proxy for live mark-price execution",
             "TP touch is inferred from 1m high/low; actual order fills may differ",
-            "one open position at a time; no leverage or margin liquidation simulation",
+            "one open position at a time; no liquidation or funding simulation",
             "sample is short and is not a claim of long-run expectancy",
         ],
-        "V5.6": {k: v for k, v in v56.items() if k != "trades"},
-        "V5.8": {k: v for k, v in v58.items() if k != "trades"},
+        "scenarios": scenarios,
     }
     print("HAIPAI_REPLAY_REPORT_BEGIN")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     print("HAIPAI_REPLAY_REPORT_END")
-
 
 if __name__ == "__main__":
     main()

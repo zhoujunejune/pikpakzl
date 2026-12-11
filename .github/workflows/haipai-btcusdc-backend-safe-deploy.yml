@@ -1,5 +1,10 @@
 name: Haipai BTCUSDC backend safe deployment # TP-only entry and exit release
 on:
+  push:
+    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    paths:
+      - 'futures-bot-v1/**'
+      - '.github/workflows/haipai-btcusdc-backend-safe-deploy.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,8 +37,10 @@ jobs:
           print('BACKEND_SAFE_DEPLOY_GUARDS_PASS')
           PY
       - name: Install Alibaba SWAS SDK on runner
+        if: github.event_name == 'workflow_dispatch'
         run: python -m pip install -q alibabacloud_swas_open20200601==4.0.0
       - name: Deploy only to current Alibaba instance; defer safely if live trading is active
+        if: github.event_name == 'workflow_dispatch'
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}

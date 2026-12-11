@@ -7,6 +7,7 @@ on:
       - feature/haipai-btcusdc-futures-integration-20261206
     paths:
       - "futures-bot-v1/historical_strategy_replay.py"
+      - "futures-bot-v1/exit_risk_sensitivity_replay.py"
       - "futures-bot-v1/mtf_strategy.py"
       - ".github/workflows/btcusdc-historical-replay.yml"
 
@@ -22,5 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run read-only Binance historical replay
+      - name: Run baseline read-only Binance historical replay
         run: python futures-bot-v1/historical_strategy_replay.py
+      - name: Run isolated exit-risk sensitivity replay
+        run: python futures-bot-v1/exit_risk_sensitivity_replay.py

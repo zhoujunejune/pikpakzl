@@ -12,7 +12,7 @@ import time
 REGION="ap-southeast-1"
 INSTANCE="bc690db99d43448ea0aed4b55547aafc"
 REPO="https://github.com/zhoujunejune/pikpakzl.git"
-BRANCH="feature/haipai-btcusdc-futures-integration-20261206"
+BRANCH="hotfix/haipai-tp4130-production-20261212"
 
 def main():
     sha=os.getenv("GITHUB_SHA","").lower()
@@ -98,7 +98,7 @@ for attempt in range(20):
         klines=stream.get('klines') or {{}}
         ready=bool(stream.get('fresh') and all(
             (klines.get(tf) or {{}}).get('fresh')
-            for tf in ('1m','3m','5m','15m','30m')
+            for tf in ('1m','5m','15m','30m')
         ))
         if ready:
             break

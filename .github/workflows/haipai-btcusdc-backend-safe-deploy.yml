@@ -1,7 +1,7 @@
 name: Haipai BTCUSDC backend safe deployment # TP-only entry and exit release
 on:
   push:
-    branches: [feature/haipai-btcusdc-futures-integration-20261206]
+    branches: [hotfix/haipai-tp4130-production-20261212]
     paths:
       - 'futures-bot-v1/**'
       - '.github/workflows/haipai-btcusdc-backend-safe-deploy.yml'

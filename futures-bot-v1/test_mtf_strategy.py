@@ -260,3 +260,5 @@ class MtfStrategyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# Trigger full verification for the completed V5.7 strategy patch.

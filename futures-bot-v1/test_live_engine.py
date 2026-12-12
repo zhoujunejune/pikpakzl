@@ -397,3 +397,60 @@ class StaleManualExitLockRecoveryTests(unittest.TestCase):
         self.assertFalse(recovered)
         self.assertTrue(state["halt"])
         save.assert_not_called()
+
+
+class ExistingTakeProfitRecoveryTests(unittest.TestCase):
+    def test_minus_4130_reuses_only_matching_open_take_profit_without_cancel(self):
+        trade={"symbol":"BTCUSDC","side":"BUY","positionSide":"LONG",
+               "entry":50000.0,"qty":0.01,"tp":50100.0,"algo_ids":[]}
+        existing={"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG",
+                  "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+                  "triggerPrice":"50200.0","algoId":789,"clientAlgoId":"ZLTP_previous",
+                  "algoStatus":"NEW"}
+        class Fake:
+            def __init__(self): self.posts=0; self.cancels=0
+            def call(self,method,path,params=None,signed=False):
+                if method=="POST" and path=="/fapi/v1/algoOrder":
+                    self.posts+=1
+                    raise RuntimeError('HTTP 400: {"code":-4130,"msg":"An open stop or take profit order already exists."}')
+                if method=="DELETE": self.cancels+=1
+                return {}
+            def algo_open(self,symbol): return [existing]
+        api=Fake()
+        info={"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.1"}]}
+        aid=live_engine.install_tp_only(api,trade,info,True)
+        self.assertEqual(aid,789)
+        self.assertEqual(trade["tp"],50200.0)
+        self.assertTrue(trade["tp_reused_existing"])
+        self.assertEqual(trade["algo_ids"],[789])
+        self.assertEqual(api.posts,1)
+        self.assertEqual(api.cancels,0)
+
+    def test_minus_4130_does_not_adopt_wrong_hedge_side_or_ambiguous_orders(self):
+        trade={"symbol":"BTCUSDC","side":"BUY","positionSide":"LONG",
+               "entry":50000.0,"qty":0.01,"tp":50100.0,"algo_ids":[]}
+        wrong={"symbol":"BTCUSDC","side":"SELL","positionSide":"SHORT",
+               "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+               "triggerPrice":"50200.0","algoId":789,"algoStatus":"NEW"}
+        class Fake:
+            def call(self,method,path,params=None,signed=False):
+                raise RuntimeError('HTTP 400: {"code":-4130}')
+            def algo_open(self,symbol): return [wrong]
+        info={"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.1"}]}
+        with self.assertRaisesRegex(RuntimeError,"no unique matching order"):
+            live_engine.install_tp_only(Fake(),trade,info,True)
+
+    def test_multiple_matching_take_profits_are_not_adopted(self):
+        trade={"symbol":"BTCUSDC","side":"BUY","positionSide":"LONG",
+               "entry":50000.0,"qty":0.01,"tp":50100.0,"algo_ids":[]}
+        matching={"symbol":"BTCUSDC","side":"SELL","positionSide":"LONG",
+                  "orderType":"TAKE_PROFIT_MARKET","closePosition":True,
+                  "triggerPrice":"50200.0","algoId":789,"algoStatus":"NEW"}
+        class Fake:
+            def call(self,method,path,params=None,signed=False):
+                raise RuntimeError('HTTP 400: {"code":-4130}')
+            def algo_open(self,symbol): return [matching,dict(matching,algoId=790)]
+        info={"filters":[{"filterType":"PRICE_FILTER","tickSize":"0.1"}]}
+        with self.assertRaisesRegex(RuntimeError,"no unique matching order"):
+            live_engine.install_tp_only(Fake(),trade,info,True)
+

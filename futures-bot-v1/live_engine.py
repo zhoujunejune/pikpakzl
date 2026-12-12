@@ -172,6 +172,24 @@ def flatten(api,exchange_position,hedge):
     api.call("POST","/fapi/v1/order",params,signed=True)
     bot.log("futures_emergency_close_sent",symbol=sym)
 
+def _matching_open_take_profit(api,trade):
+    """Return only active close-position TP orders matching this hedge slot."""
+    expected_side="SELL" if trade["side"]=="BUY" else "BUY"
+    expected_position=trade.get("positionSide","BOTH")
+    matches=[]
+    for order in api.algo_open(trade["symbol"]):
+        order_type=str(order.get("orderType") or order.get("type") or "").upper()
+        close_position=str(order.get("closePosition",False)).lower()=="true"
+        if (order.get("symbol")==trade["symbol"]
+                and order.get("side")==expected_side
+                and str(order.get("positionSide","BOTH"))==str(expected_position)
+                and order_type=="TAKE_PROFIT_MARKET"
+                and close_position
+                and str(order.get("algoStatus","NEW")).upper() in ("NEW","WORKING")):
+            matches.append(order)
+    return matches
+
+
 def install_tp_only(api,trade,info,hedge):
     target=float(trade["tp"]); entry=float(trade["entry"])
     if target<=0 or (trade["side"]=="BUY" and target<=entry) or (trade["side"]=="SELL" and target>=entry):
@@ -181,9 +199,30 @@ def install_tp_only(api,trade,info,hedge):
         "triggerPrice":bot.price_tick(target,info),"closePosition":"true","workingType":"MARK_PRICE",
         "clientAlgoId":"ZLTP_"+uuid.uuid4().hex[:22]}
     if hedge:params["positionSide"]=trade["positionSide"]
-    result=api.call("POST","/fapi/v1/algoOrder",params,signed=True)
-    aid=result.get("algoId")
-    if not aid:raise RuntimeError("TP-only response has no algoId")
+    try:
+        result=api.call("POST","/fapi/v1/algoOrder",params,signed=True)
+        aid=result.get("algoId")
+        if not aid:raise RuntimeError("TP-only response has no algoId")
+    except Exception as exc:
+        if _binance_error_code(exc)!=-4130:
+            raise
+        matches=_matching_open_take_profit(api,trade)
+        if len(matches)!=1:
+            raise RuntimeError(
+                "Binance reports an existing TP but no unique matching order was found; manual review required"
+            ) from exc
+        existing=matches[0]
+        aid=existing.get("algoId")
+        existing_target=float(existing.get("triggerPrice") or 0)
+        if not aid or existing_target<=0:
+            raise RuntimeError("Existing take-profit order cannot be safely identified") from exc
+        # Adopt the exact existing exchange TP. Never cancel or replace it.
+        trade["tp"]=existing_target
+        trade["tp_reused_existing"]=True
+        trade["tp_existing_client_algo_id"]=existing.get("clientAlgoId")
+        bot.log("futures_tp_only_reused_existing_after_minus_4130",
+                symbol=trade["symbol"],positionSide=trade.get("positionSide","BOTH"),
+                algoId=aid,triggerPrice=existing_target)
     trade["algo_ids"]=[aid];trade["tp_algo_id"]=aid;trade["exit_mode"]="TP_ONLY"
     return aid
 

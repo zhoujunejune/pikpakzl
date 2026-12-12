@@ -1,4 +1,5 @@
 name: Haipai BTCUSDC post-deploy read-only verification
+# Triggered after V5.7 diagnostics-aligned production deployment.
 on:
   push:
     branches: [hotfix/haipai-tp4130-production-20261212]

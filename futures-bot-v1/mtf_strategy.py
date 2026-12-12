@@ -1,11 +1,11 @@
-"""BTCUSDC SCALP V5.6: multi-timeframe entry confirmation with structural TP-only exits.
+"""BTCUSDC SCALP V5.7: shared live-signal and diagnostic evaluation.
 
 Keeps the existing four timeframes and 5m setup / 1m trigger. The 15m trend
 becomes context rather than a hard veto; neutral 30m conditions may use BB location.
 """
 import time
 
-STRATEGY_VERSION = "BTCUSDC_SCALP_V5_6_ENTRY_QUALITY_TP_ONLY"
+STRATEGY_VERSION = "BTCUSDC_SCALP_V5_7_DIAGNOSTICS_ALIGNED_TP_ONLY"
 RANGE_LOOKBACK_15M = 32  # retained for existing 15m context/data requirements
 TP_TARGET_LOOKBACK_15M = 5
 LOW_ZONE_MAX = 0.30
@@ -218,140 +218,123 @@ def execution_levels(side, entry, target, leverage=LEVERAGE,
             "rewardDistance": reward_distance, "rewardRisk": rr}
 
 
+
 def _evaluate(c30, c15, c5, c1):
+    """Single source of truth for live eligibility and user-facing diagnostics."""
     counts = {"30m": len(c30), "15m": len(c15), "5m": len(c5), "1m": len(c1)}
     minimums = {"30m": 55, "15m": 23, "5m": 22, "1m": 22}
     insufficient = [f"{tf}数据不足（{counts[tf]}/{minimums[tf]}根K线）"
                     for tf in minimums if counts[tf] < minimums[tf]]
     if insufficient:
         checks = {
-            "30m趋势": f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待计算",
-            "15m趋势确认": f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "仅作背景参考",
-            "5m入场形态": f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "仅作辅助参考",
-            "1m入场确认": f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待入场触发",
+            "30m趋势": f"数据不足：{counts['30m']}/{minimums['30m']}根" if counts["30m"] < minimums["30m"] else "等待方向计算",
+            "15m趋势确认": f"数据不足：{counts['15m']}/{minimums['15m']}根" if counts["15m"] < minimums["15m"] else "背景参考",
+            "5m入场形态": f"数据不足：{counts['5m']}/{minimums['5m']}根" if counts["5m"] < minimums["5m"] else "等待形态判断",
+            "1m入场确认": f"数据不足：{counts['1m']}/{minimums['1m']}根" if counts["1m"] < minimums["1m"] else "等待触发判断",
+            "15m结构止盈": "等待有效K线数据",
         }
         return {"checks": checks, "side": None, "setup": None, "signal": None,
-                "data_error": "；".join(insufficient)}
+                "data_error": "；".join(insufficient), "target": None,
+                "execution_levels": None}
 
     price = float(c1[-1][4])
     trend30, ema20_30, ema50_30 = _trend_direction(c30, 20, 50)
-    side15, ema20_15, ema50_15 = _trend_direction(c15, 20, 50)
+    trend15, ema20_15, ema50_15 = _trend_direction(c15, 20, 50)
     bands30 = _bollinger(c30, price=price)
     bands15 = _bollinger(c15)
 
-    # 30m determines the primary bias; 15m is context. If trends are neutral,
-    # use 30m Bollinger location rather than blocking the entry.
+    # Preserve the current production hierarchy: 30m trend, 15m fallback,
+    # then only an extreme 30m Bollinger location when both trends are neutral.
     if trend30 in ("BUY", "SELL"):
         side = trend30
-        checks30 = f"通过：30分钟趋势方向 {'做多' if side == 'BUY' else '做空'}"
-    elif side15 in ("BUY", "SELL"):
-        side = side15
-        checks30 = f"通过：30分钟趋势中性，采用15分钟方向 {'做多' if side == 'BUY' else '做空'}"
-    elif bands30 is not None:
-        pos30 = bands30["position"]
-        side = "BUY" if price <= bands30["middle"] else "SELL"
-        checks30 = f"通过：30分钟趋势中性，按布林带位置选择 {'做多' if side == 'BUY' else '做空'}（{pos30:.0%}）"
+        checks30 = f"通过：30分钟主趋势方向{'做多' if side == 'BUY' else '做空'}"
+    elif trend15 in ("BUY", "SELL"):
+        side = trend15
+        checks30 = f"通过：30分钟中性，采用15分钟方向{'做多' if side == 'BUY' else '做空'}"
+    elif bands30 is not None and bands30["position"] <= 0.35:
+        side = "BUY"
+        checks30 = f"通过：30分钟趋势中性，布林带低位做多（{bands30['position']:.0%}）"
+    elif bands30 is not None and bands30["position"] >= 0.65:
+        side = "SELL"
+        checks30 = f"通过：30分钟趋势中性，布林带高位做空（{bands30['position']:.0%}）"
     else:
         side = None
-        checks30 = "未满足：30分钟方向和布林带数据均不可用"
+        checks30 = "未满足：趋势中性且30分钟布林带未到极值区"
 
-    if bands15 is None:
-        checks15 = "背景参考：15分钟布林带暂不可用，不单独阻断入场"
-    else:
-        pos15 = bands15["position"]
-        checks15 = f"背景参考：15分钟布林带位置 {pos15:.0%}，不作为硬性开仓门槛"
+    checks15 = ("参考：15分钟布林带暂不可用，不单独阻断入场"
+                if bands15 is None else
+                f"参考：15分钟布林带位置{bands15['position']:.0%}；趋势方向仅作背景，不单独阻断")
 
     setup, ema9_5, ema21_5, atr5 = (None, None, None, None)
+    confirmed, ema9_1, ema21_1 = False, None, None
     if side is not None:
         setup, ema9_5, ema21_5, atr5 = _five_minute_setup(c5, side)
+        confirmed, ema9_1, ema21_1, _ = _one_minute_confirm(c1, side)
 
-    # A 5m pattern is an optional label only. The actual trigger is the 1m
-    # directional confirmation so a missing textbook 5m pattern cannot veto it.
-    confirmed, ema9_1, ema21_1, atr1 = (False, None, None, None)
-    if side is not None:
-        confirmed, ema9_1, ema21_1, atr1 = _one_minute_confirm(c1, side)
+    checks5 = ("通过：" + setup if setup else "未满足：5分钟反转、回踩或延续形态未成立")
+    checks1 = ("通过：1分钟收盘方向与EMA9确认"
+               if confirmed else "未满足：等待1分钟收盘方向与EMA9确认")
 
-    if setup:
-        setup_label = setup
-        checks5 = "通过：5分钟入场形态 " + setup
-    else:
-        setup_label = "1M_DIRECTIONAL_TRIGGER"
-        checks5 = "未满足：5分钟入场形态未成立"
-    checks1 = ("通过：1分钟方向动能触发" if confirmed else
-               "未满足：等待1分钟收盘方向与EMA9确认")
+    structure = _structural_target_15m(c15, side, price) if side else None
+    fee_slip = price * (2 * 0.0005 + 0.0002)
+    target = None
+    if structure is not None:
+        target = structure - fee_slip if side == "BUY" else structure + fee_slip
+    target_ok = (target is not None and
+                 ((side == "BUY" and target > price) or
+                  (side == "SELL" and target < price)))
+    checks_target = ("通过：最近5根15分钟K线结构目标有效"
+                     if target_ok else "未满足：最近5根15分钟K线没有有效方向目标")
+
     checks = {"30m趋势": checks30, "15m趋势确认": checks15,
-              "5m入场形态": checks5, "1m入场确认": checks1}
-
+              "5m入场形态": checks5, "1m入场确认": checks1,
+              "15m结构止盈": checks_target}
     signal_data = None
-    if side is not None and confirmed:
+    if side is not None and setup and confirmed and target_ok:
         candle_time = int(c1[-1][0])
         signal_data = {
             "symbol": "BTCUSDC", "side": side, "price": price,
-            "candle_close": candle_time, "setup": setup_label,
+            "tp": target, "targetStructure": structure,
+            "candle_close": candle_time, "setup": setup,
             "setup_id": f"{STRATEGY_VERSION}-{side}-{candle_time}",
             "strategy_version": STRATEGY_VERSION,
             "snapshot": {
                 "ema20_30m": ema20_30, "ema50_30m": ema50_30,
                 "ema20_15m": ema20_15, "ema50_15m": ema50_15,
-                "trend30": trend30, "trend15": side15,
+                "trend30": trend30, "trend15": trend15,
                 "bbPosition30m": bands30["position"] if bands30 else None,
                 "bbPosition15m": bands15["position"] if bands15 else None,
                 "setup5m": setup, "entryTrigger1m": True,
+                "setupGrade": ("STRONG" if setup in (
+                    "5M_FALSE_BREAKDOWN_RECLAIM", "5M_FALSE_BREAKOUT_REJECTION",
+                    "5M_BREAKOUT_RETEST") else "STANDARD"),
+                "tpMode": "SINGLE_STRUCTURAL_TP_ONLY",
                 "exitMode": "TP_ONLY_NO_SL",
-            }
+            },
         }
-        checks["开仓条件"] = "通过：只判断方向和1分钟触发，不计算止盈、止损或盈亏比"
+        checks["开仓条件"] = "通过：诊断与真实开仓使用同一套条件"
 
-    return {"checks": checks, "side": side, "setup": setup_label if confirmed else setup,
-            "signal": signal_data, "ema20_30m": ema20_30, "ema50_30m": ema50_30,
-            "ema20_15m": ema20_15, "ema50_15m": ema50_15,
-            "trend15_state": side15 or "NEUTRAL",
-            "range_position_15m": None,
-            "bb_position_30m": bands30["position"] if bands30 else None,
-            "bb_position_15m": bands15["position"] if bands15 else None,
-            "target": _structural_target_15m(c15, side, price) if side and len(c15)>=5 else None, "execution_levels": None,
-            "ema9_5m": ema9_5, "ema21_5m": ema21_5,
-            "ema9_1m": ema9_1, "ema21_1m": ema21_1}
+    return {
+        "checks": checks, "side": side, "setup": setup,
+        "signal": signal_data, "ema20_30m": ema20_30, "ema50_30m": ema50_30,
+        "ema20_15m": ema20_15, "ema50_15m": ema50_15,
+        "trend15_state": trend15 or "NEUTRAL",
+        "range_position_15m": None,
+        "bb_position_30m": bands30["position"] if bands30 else None,
+        "bb_position_15m": bands15["position"] if bands15 else None,
+        "target": target, "execution_levels": None,
+        "ema9_5m": ema9_5, "ema21_5m": ema21_5,
+        "ema9_1m": ema9_1, "ema21_1m": ema21_1,
+    }
 
-def signals(c30,c15,c5,c1,now_ms=None):
-    """30m bias, 15m confirmation, 5m setup, 1m timing; attach structural TP."""
-    now_ms=int(time.time()*1000) if now_ms is None else int(now_ms)
-    c30,c15,c5,c1=[_closed_klines(x,now_ms)[0] for x in (c30,c15,c5,c1)]
-    if any(len(x)<n for x,n in zip((c30,c15,c5,c1),(55,23,22,22))):return []
-    price=float(c1[-1][4]); t30,e20_30,e50_30=_trend_direction(c30,20,50)
-    t15,e20_15,e50_15=_trend_direction(c15,20,50); bb30,bb15=_bollinger(c30,price=price),_bollinger(c15)
-    # 30m trend remains primary. If it is neutral, use 15m trend; if both are
-    # neutral, only take an extreme 30m BB location (<=35% long, >=65% short).
-    if t30 in ("BUY","SELL"):
-        side=t30
-    elif t15 in ("BUY","SELL"):
-        side=t15
-    elif bb30 is not None and bb30["position"]<=0.35:
-        side="BUY"
-    elif bb30 is not None and bb30["position"]>=0.65:
-        side="SELL"
-    else:
-        return []
-    # 15m trend disagreement is recorded as context, not an unconditional veto.
-    # The 5m completed setup and 1m directional trigger remain mandatory.
-    setup,_,_,_=_five_minute_setup(c5,side)
-    if not setup:return []
-    ok,_,_,_=_one_minute_confirm(c1,side)
-    if not ok:return []
-    structure=_structural_target_15m(c15,side,price)
-    if structure is None:return []
-    fee_slip=price*(2*.0005+.0002)
-    tp=structure-fee_slip if side=="BUY" else structure+fee_slip
-    if (side=="BUY" and tp<=price) or (side=="SELL" and tp>=price):return []
-    ts=int(c1[-1][0])
-    return [{"symbol":"BTCUSDC","side":side,"price":price,"tp":tp,"targetStructure":structure,
-        "candle_close":ts,"setup":setup,"setup_id":f"{STRATEGY_VERSION}-{side}-{ts}",
-        "strategy_version":STRATEGY_VERSION,
-        "snapshot":{"ema20_30m":e20_30,"ema50_30m":e50_30,"ema20_15m":e20_15,"ema50_15m":e50_15,
-        "trend30":t30,"trend15":t15,"bbPosition30m":bb30["position"] if bb30 else None,
-        "bbPosition15m":bb15["position"] if bb15 else None,"setup5m":setup,"entryTrigger1m":True,"trend30":t30,"trend15":t15,
-        "setupGrade":("STRONG" if setup in ("5M_FALSE_BREAKDOWN_RECLAIM","5M_FALSE_BREAKOUT_REJECTION","5M_BREAKOUT_RETEST") else "STANDARD"),
-        "tpMode":"SINGLE_STRUCTURAL_TP_ONLY","exitMode":"TP_ONLY_NO_SL"}}]
+
+def signals(c30, c15, c5, c1, now_ms=None):
+    """Generate live entries through the exact same evaluation used by diagnose()."""
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    closed = [_closed_klines(x, now_ms)[0] for x in (c30, c15, c5, c1)]
+    candidate = _evaluate(*closed).get("signal")
+    return [candidate] if candidate else []
+
 
 def signal(c30,c15,c5,c1,now_ms=None):
     found=signals(c30,c15,c5,c1,now_ms=now_ms)
@@ -376,11 +359,11 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
     unmet = [f"{key}：{value}" for key, value in checks.items()
              if not value.startswith("通过")]
     if evaluation.get("signal"):
-        reason = "30分钟方向与1分钟触发通过，形成纯开仓候选信号"
+        reason = "全部真实开仓条件通过，已形成候选信号"
     elif unmet:
         reason = "；".join(unmet)
     else:
-        reason = evaluation.get("data_error") or "等待价格位置和反转条件"
+        reason = evaluation.get("data_error") or "等待有效入场条件"
     return {"status": "WAIT", "reason": reason, "checks": checks,
             "klineCount": counts, "formingKlinesExcluded": excluded, "candleCloseAt": closes,
             "candleAgeSeconds": ages,

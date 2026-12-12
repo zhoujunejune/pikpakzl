@@ -71,7 +71,8 @@ test("live panel accurately displays structural TP-only for new entries and pres
 
 test("live panel exposes current signal scan and concrete no-entry diagnostics",()=>{
   for(const id of ["futuresSignalStatus","futuresSignalSide","futuresSignalPrices","futuresSignalStops",
-    "futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m","futuresSignalReason"])
+    "futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m","futuresCheck15mTP",
+    "futuresBollingerContext","futuresTargetPrice","futuresSignalReason"])
     assert.ok(html.includes('id="'+id+'"'),id);
   for(const field of ["s.liveSignal","scan.reason","scan.checks","scan.updatedAt"])
     assert.ok(js.includes(field),field);
@@ -83,10 +84,12 @@ test("futures check cards never pass an empty CSS class token",()=>{
   assert.ok(!js.includes('card.classList.add(/^通过/.test(message)?"pass":/^未满足|等待|数据不足/.test(message)?"wait":"")'));
 });
 
-test("live panel diagnostics are wired to V5.3 four timeframes, not legacy 3m",()=>{
+test("live panel diagnostics are wired to V5.7 four timeframes plus structural TP, not legacy 3m",()=>{
   for(const id of ["futuresCheck30m","futuresCheck15m","futuresCheck5m","futuresCheck1m"]) assert.ok(html.includes(`id="${id}"`),id);
   assert.ok(!html.includes("futuresCheck3m"));
   assert.ok(js.includes('["30m","15m","5m","1m"].map(tf=>tf+'));
-  for(const key of ["30m趋势","15m趋势确认","5m入场形态","1m入场确认"]) assert.ok(js.includes(key),key);
+  for(const key of ["30m趋势","15m趋势确认","5m入场形态","1m入场确认","15m结构止盈"]) assert.ok(js.includes(key),key);
+  assert.ok(html.includes("15分钟背景参考（不单独阻断）"));
+  assert.ok(js.includes("BTCUSDC_SCALP_V5_7_DIAGNOSTICS_ALIGNED_TP_ONLY"));
   assert.ok(js.includes("scan.klineCount") && js.includes("scan.requiredKlines"));
 });

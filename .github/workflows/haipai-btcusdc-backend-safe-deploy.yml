@@ -31,7 +31,7 @@ jobs:
           from pathlib import Path
           p=Path('futures-bot-v1/aliyun_deploy.py').read_text()
           assert 'bc690db99d43448ea0aed4b55547aafc' in p
-          assert 'feature/haipai-btcusdc-futures-integration-20261206' in p
+          assert 'hotfix/haipai-tp4130-production-20261212' in p
           assert 'DEPLOY_DEFERRED' in p
           assert 'LIVE_OWNER_SWITCH_IS_ON_ABORT_REDEPLOY' in Path('futures-bot-v1/install_aliyun.sh').read_text()
           print('BACKEND_SAFE_DEPLOY_GUARDS_PASS')

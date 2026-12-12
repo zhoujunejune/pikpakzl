@@ -10,7 +10,7 @@ import time
 
 REGION = "ap-southeast-1"
 INSTANCE = "bc690db99d43448ea0aed4b55547aafc"
-BRANCH = "feature/haipai-btcusdc-futures-integration-20261206"
+BRANCH = "hotfix/haipai-tp4130-production-20261212"
 
 REMOTE = r"""#!/usr/bin/env bash
 set -Eeuo pipefail

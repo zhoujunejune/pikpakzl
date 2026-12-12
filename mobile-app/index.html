@@ -230,12 +230,15 @@ button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:poin
    <div class="kvline"><span class="label">信号方向</span><span class="value" id="futuresSignalSide">—</span></div>
    <div class="kvline"><span class="label">信号价 / 最新价</span><span class="value" id="futuresSignalPrices">—</span></div>
    <div class="kvline"><span class="label">策略出场方式</span><span class="value" id="futuresSignalStops">新开仓：结构位自动止盈，不设置止损</span></div>
-   <div class="futures-checks" aria-label="V5.4纯开仓策略判断">
+   <div class="futures-checks" aria-label="V5.7真实开仓诊断">
     <div class="futures-check"><span>30分钟趋势背景</span><strong id="futuresCheck30m">—</strong></div>
-    <div class="futures-check"><span>15分钟趋势确认</span><strong id="futuresCheck15m">—</strong></div>
+    <div class="futures-check"><span>15分钟背景参考（不单独阻断）</span><strong id="futuresCheck15m">—</strong></div>
     <div class="futures-check"><span>5分钟入场形态</span><strong id="futuresCheck5m">—</strong></div>
-    <div class="futures-check"><span>1分钟入场确认（核心）</span><strong id="futuresCheck1m">—</strong></div>
+    <div class="futures-check"><span>1分钟入场确认</span><strong id="futuresCheck1m">—</strong></div>
+    <div class="futures-check"><span>15分钟结构止盈</span><strong id="futuresCheck15mTP">—</strong></div>
    </div>
+   <div class="kvline"><span class="label">布林带位置（30m / 15m）</span><span class="value" id="futuresBollingerContext">—</span></div>
+   <div class="kvline"><span class="label">结构止盈参考价</span><span class="value" id="futuresTargetPrice">—</span></div>
    <p class="site-footnote futures-diagnostics" id="futuresSignalReason">等待策略扫描…</p>
    <p class="site-footnote" id="futuresCandleData" hidden></p>
   </div>

@@ -364,7 +364,8 @@ def diagnose(c30, c15, c5, c1, now_ms=None):
         reason = "；".join(unmet)
     else:
         reason = evaluation.get("data_error") or "等待有效入场条件"
-    return {"status": "WAIT", "reason": reason, "checks": checks,
+    return {"status": "SIGNAL" if evaluation.get("signal") else "WAIT", "reason": reason, "checks": checks,
+            "signal": evaluation.get("signal"),
             "klineCount": counts, "formingKlinesExcluded": excluded, "candleCloseAt": closes,
             "candleAgeSeconds": ages,
             "requiredKlines": {"30m": 55, "15m": 23, "5m": 22, "1m": 22},
